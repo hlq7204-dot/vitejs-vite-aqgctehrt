@@ -1,9 +1,6 @@
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import {
-  Layers,
-  Timer,
   SlidersHorizontal,
-  Target,
   Home,
   ChevronRight,
   Folder as FolderIcon,
@@ -18,19 +15,34 @@ import {
   EyeOff,
   Eye,
   Plus,
+  Star,
+  Copy,
+  Download,
+  RotateCcw,
+  Search,
+  X,
+  Volume2,
+  CalendarDays,
+  CheckSquare,
+  Square,
+  GraduationCap,
+  Bell,
+  ArrowRight,
+  Clock,
 } from 'lucide-react';
 import type {
   ActivityMap,
   CalendarEventItem,
+  CalendarRecurrence,
   CardStats,
   CustomStudyConfig,
   Deck,
+  EventPriority,
   Folder,
   ItemToDelete,
   ItemToMove,
 } from '../../types';
 import { FOLDER_THEMES, DECK_THEMES } from '../../constants/themes';
-import { isCardUnlearned } from '../../utils/fsrs';
 import {
   applyDailyNewLimit,
   getCardStats,
@@ -39,7 +51,6 @@ import {
   getTodayStr,
 } from '../../utils/helpers';
 import { MobileBottomNav } from '../Header';
-import { TodayAgendaWidget } from '../TodayAgendaWidget';
 import { StatsView } from '../stats/StatsWidgets';
 import { ReportsView } from './ReportsView';
 
@@ -54,7 +65,6 @@ interface DashboardViewProps {
   dailyGoal: number;
   remainingNewQuota?: number | null;
   getDailyCount: (dateStr: string) => number;
-  getDailyCountFiltered: (dateStr: string, deckId: string) => number;
   getDecksInFolder: (folderId: string | null) => Deck[];
   getFolderStats: (folderId: string | null) => CardStats;
   breadcrumbs: Folder[];
@@ -69,13 +79,26 @@ interface DashboardViewProps {
   startReview: (
     deckId: string | null,
     forceAll?: boolean,
-    folderId?: string | null
+    folderId?: string | null,
+    studyAllGlobal?: boolean
   ) => void;
   openEditModal: (
     type: 'folder' | 'deck',
     item: Folder | Deck,
     e: React.MouseEvent
   ) => void;
+  onTogglePinItem?: (
+    type: 'folder' | 'deck',
+    item: Folder | Deck,
+    e: React.MouseEvent
+  ) => void;
+  onDuplicateItem?: (
+    type: 'folder' | 'deck',
+    item: Folder | Deck,
+    e: React.MouseEvent
+  ) => void;
+  onExportSingleDeck?: (deck: Deck, e: React.MouseEvent) => void;
+  onResetDeckProgress?: (deck: Deck, e: React.MouseEvent) => void;
   setItemToMove: (item: ItemToMove | null) => void;
   setMoveTargetFolderId: (id: string | null) => void;
   setIsMoveModalOpen: (open: boolean) => void;
@@ -84,6 +107,7 @@ interface DashboardViewProps {
   setModalType: (type: 'folder' | 'deck') => void;
   setNewItemColor: (color: string) => void;
   setIsModalOpen: (open: boolean) => void;
+  onOpenCreateModal?: (type: 'folder' | 'deck', parentId?: string | null) => void;
   onOpenDeckDetail: (deckId: string) => void;
   toggleIgnoreDeck: (deck: Deck, e: React.MouseEvent) => void;
   calendarMonth: Date;
@@ -97,12 +121,44 @@ interface DashboardViewProps {
   activityMap: ActivityMap;
   reportPeriod: string;
   setReportPeriod: (period: string) => void;
-  reportDeckId: string;
-  setReportDeckId: (deckId: string) => void;
+  reportSelectedDeckIds: string[] | null;
+  setReportSelectedDeckIds: React.Dispatch<
+    React.SetStateAction<string[] | null>
+  >;
   desiredRetention: number;
   calendarEvents?: Record<string, CalendarEventItem[]>;
   onUpdateCalendarEvents?: (newEvents: Record<string, CalendarEventItem[]>) => void;
 }
+
+type SortMode = 'featured' | 'due' | 'name' | 'mastery';
+
+const PRIORITY_RANK: Record<EventPriority, number> = {
+  high: 0,
+  normal: 1,
+  low: 2,
+};
+
+const matchesRecurrenceOnDate = (
+  originDateStr: string,
+  targetDateStr: string,
+  recurrence?: CalendarRecurrence,
+  recurrenceDays?: number[]
+): boolean => {
+  if (!recurrence || recurrence === 'none') return false;
+  if (targetDateStr <= originDateStr) return false;
+  const targetDate = new Date(targetDateStr + 'T12:00:00');
+  const targetDow = targetDate.getDay();
+  if (recurrence === 'daily') return true;
+  if (recurrence === 'weekdays') return targetDow >= 1 && targetDow <= 5;
+  if (recurrence === 'weekly') {
+    const originDate = new Date(originDateStr + 'T12:00:00');
+    return targetDow === originDate.getDay();
+  }
+  if (recurrence === 'custom_days') {
+    return Array.isArray(recurrenceDays) && recurrenceDays.includes(targetDow);
+  }
+  return false;
+};
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   mainTab,
@@ -115,17 +171,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   dailyGoal,
   remainingNewQuota = null,
   getDailyCount,
-  getDailyCountFiltered,
   getDecksInFolder,
   getFolderStats,
   breadcrumbs,
   activeMenuId,
   setActiveMenuId,
   openCustomStudyModal,
-  setCustomStudyConfig,
-  setIsCustomStudyModalOpen,
   startReview,
   openEditModal,
+  onTogglePinItem,
+  onDuplicateItem,
+  onExportSingleDeck,
+  onResetDeckProgress,
   setItemToMove,
   setMoveTargetFolderId,
   setIsMoveModalOpen,
@@ -134,6 +191,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   setModalType,
   setNewItemColor,
   setIsModalOpen,
+  onOpenCreateModal,
   onOpenDeckDetail,
   toggleIgnoreDeck,
   calendarMonth,
@@ -147,23 +205,113 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   activityMap,
   reportPeriod,
   setReportPeriod,
-  reportDeckId,
-  setReportDeckId,
+  reportSelectedDeckIds,
+  setReportSelectedDeckIds,
   desiredRetention,
   calendarEvents = {},
   onUpdateCalendarEvents,
 }) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortMode, setSortMode] = useState<SortMode>('featured');
+
+  const todayStr = getTodayStr();
+
+  // Compromissos de hoje já ordenados por Prioridade (Alta -> Média -> Baixa) e Horário
+  const todayFocusItems = useMemo(() => {
+    const eventsMap =
+      calendarEvents &&
+      typeof calendarEvents === 'object' &&
+      !Array.isArray(calendarEvents)
+        ? calendarEvents
+        : {};
+    const list: (CalendarEventItem & {
+      originDate: string;
+      isCompletedToday: boolean;
+    })[] = [];
+
+    const direct = Array.isArray(eventsMap[todayStr]) ? eventsMap[todayStr] : [];
+    direct.forEach((item) => {
+      if ((item.excludedDates || []).includes(todayStr)) return;
+      const isRec = item.recurrence && item.recurrence !== 'none';
+      const isCompletedToday = isRec
+        ? (item.completedDates || []).includes(todayStr) || !!item.completed
+        : !!item.completed;
+      list.push({ ...item, originDate: todayStr, isCompletedToday });
+    });
+
+    Object.entries(eventsMap).forEach(([originDate, items]) => {
+      if (originDate >= todayStr || !Array.isArray(items)) return;
+      items.forEach((item) => {
+        if ((item.excludedDates || []).includes(todayStr)) return;
+        if (
+          matchesRecurrenceOnDate(
+            originDate,
+            todayStr,
+            item.recurrence,
+            item.recurrenceDays
+          )
+        ) {
+          list.push({
+            ...item,
+            originDate,
+            isCompletedToday: (item.completedDates || []).includes(todayStr),
+          });
+        }
+      });
+    });
+
+    return list.sort((a, b) => {
+      if (a.isCompletedToday !== b.isCompletedToday) {
+        return a.isCompletedToday ? 1 : -1;
+      }
+      const pA = PRIORITY_RANK[a.priority || 'normal'];
+      const pB = PRIORITY_RANK[b.priority || 'normal'];
+      if (pA !== pB) return pA - pB;
+      return (a.time || '99:99').localeCompare(b.time || '99:99');
+    });
+  }, [calendarEvents, todayStr]);
+
+  const handleToggleTodayItem = (target: {
+    id: string;
+    originDate: string;
+    recurrence?: CalendarRecurrence;
+  }) => {
+    if (!onUpdateCalendarEvents) return;
+    const originItems = Array.isArray(calendarEvents[target.originDate])
+      ? calendarEvents[target.originDate]
+      : [];
+    const isRec = target.recurrence && target.recurrence !== 'none';
+    const updated = originItems.map((item) => {
+      if (item.id !== target.id) return item;
+      if (isRec) {
+        const prevDates = new Set(item.completedDates || []);
+        if (prevDates.has(todayStr)) prevDates.delete(todayStr);
+        else prevDates.add(todayStr);
+        return {
+          ...item,
+          completedDates: Array.from(prevDates),
+          completed:
+            target.originDate === todayStr
+              ? prevDates.has(todayStr)
+              : item.completed,
+        };
+      }
+      return { ...item, completed: !item.completed };
+    });
+    onUpdateCalendarEvents({ ...calendarEvents, [target.originDate]: updated });
+  };
+
   const renderStatBadges = (rawStats: CardStats) => {
     const stats = applyDailyNewLimit(rawStats, remainingNewQuota);
     if (calculateTotalDue(stats) === 0) return null;
     return (
       <div
-        className="flex flex-wrap gap-1.5"
+        className="flex items-center gap-1"
         onClick={(e) => e.stopPropagation()}
       >
         {stats.new > 0 && (
           <span
-            className="bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-bold px-2 py-0.5 rounded shadow-[0_0_8px_rgba(59,130,246,0.15)]"
+            className="bg-blue-500/15 text-blue-400 text-[11px] font-bold px-2 py-0.5 rounded-md tabular-nums"
             title="Novos"
           >
             {stats.new}
@@ -171,16 +319,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         )}
         {stats.learning > 0 && (
           <span
-            className="bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-bold px-2 py-0.5 rounded shadow-[0_0_8px_rgba(244,63,94,0.15)]"
-            title="Aprender"
+            className="bg-rose-500/15 text-rose-400 text-[11px] font-bold px-2 py-0.5 rounded-md tabular-nums"
+            title="Aprendendo"
           >
             {stats.learning}
           </span>
         )}
         {stats.review > 0 && (
           <span
-            className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-bold px-2 py-0.5 rounded shadow-[0_0_8px_rgba(16,185,129,0.15)]"
-            title="Revisar"
+            className="bg-emerald-500/15 text-emerald-400 text-[11px] font-bold px-2 py-0.5 rounded-md tabular-nums"
+            title="Para Revisar"
           >
             {stats.review}
           </span>
@@ -189,26 +337,138 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     );
   };
 
-  const currentFolders = folders.filter((f) => f.parentId === currentFolderId);
-  const currentDecks = validDecks.filter((d) => d.parentId === currentFolderId);
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+
+  const displayedFolders = useMemo(() => {
+    const base = normalizedSearch
+      ? folders.filter(
+          (f) =>
+            f.name.toLowerCase().includes(normalizedSearch) ||
+            (f.description || '').toLowerCase().includes(normalizedSearch)
+        )
+      : folders.filter((f) => f.parentId === currentFolderId);
+
+    return [...base].sort((a, b) => {
+      if (Boolean(a.isPinned) !== Boolean(b.isPinned)) {
+        return a.isPinned ? -1 : 1;
+      }
+      if (sortMode === 'name') return a.name.localeCompare(b.name, 'pt-BR');
+      if (sortMode === 'due') {
+        return (
+          calculateTotalDue(getFolderStats(b.id)) -
+          calculateTotalDue(getFolderStats(a.id))
+        );
+      }
+      if (sortMode === 'mastery') {
+        const aCards = getDecksInFolder(a.id).flatMap((d) => d.cards || []);
+        const bCards = getDecksInFolder(b.id).flatMap((d) => d.cards || []);
+        const aM = aCards.length
+          ? getCardStats(aCards).learned / aCards.length
+          : 0;
+        const bM = bCards.length
+          ? getCardStats(bCards).learned / bCards.length
+          : 0;
+        return bM - aM;
+      }
+      return 0;
+    });
+  }, [folders, currentFolderId, normalizedSearch, sortMode, getFolderStats, getDecksInFolder]);
+
+  const displayedDecks = useMemo(() => {
+    const base = normalizedSearch
+      ? validDecks.filter(
+          (d) =>
+            d.name.toLowerCase().includes(normalizedSearch) ||
+            (d.description || '').toLowerCase().includes(normalizedSearch)
+        )
+      : validDecks.filter((d) => d.parentId === currentFolderId);
+
+    return [...base].sort((a, b) => {
+      if (Boolean(a.isPinned) !== Boolean(b.isPinned)) {
+        return a.isPinned ? -1 : 1;
+      }
+      if (sortMode === 'name') return a.name.localeCompare(b.name, 'pt-BR');
+      if (sortMode === 'due') {
+        return (
+          calculateTotalDue(getCardStats(b.cards)) -
+          calculateTotalDue(getCardStats(a.cards))
+        );
+      }
+      if (sortMode === 'mastery') {
+        const aM = a.cards?.length
+          ? getCardStats(a.cards).learned / a.cards.length
+          : 0;
+        const bM = b.cards?.length
+          ? getCardStats(b.cards).learned / b.cards.length
+          : 0;
+        return bM - aM;
+      }
+      return 0;
+    });
+  }, [validDecks, currentFolderId, normalizedSearch, sortMode]);
+
   const totalGlobalDue = calculateTotalDue(globalStats);
-  const totalUnlearnedGlobal = validDecks
-    .filter((d) => !d.isIgnored)
-    .flatMap((d) => d.cards || [])
-    .filter((c) => isCardUnlearned(c)).length;
-  const todayDone = getDailyCount(getTodayStr());
+  const todayDone = getDailyCount(todayStr);
   const goalPct = Math.min(
-    Math.round((todayDone / (dailyGoal || 1)) * 100),
+    Math.round((todayDone / Math.max(dailyGoal, 1)) * 100),
     100
   );
 
+  const triggerCreate = (
+    type: 'folder' | 'deck',
+    parentIdOverride: string | null = currentFolderId
+  ) => {
+    if (onOpenCreateModal) {
+      onOpenCreateModal(type, parentIdOverride);
+      return;
+    }
+    setModalMode('create');
+    setModalType(type);
+    setNewItemColor(
+      type === 'folder' ? FOLDER_THEMES[0].color : DECK_THEMES[0].color
+    );
+    setIsModalOpen(true);
+  };
+
+  const currentFolderObj =
+    currentFolderId !== null
+      ? folders.find((f) => f.id === currentFolderId) || null
+      : null;
   const currentFolderEffectiveStats =
     currentFolderId !== null
       ? applyDailyNewLimit(getFolderStats(currentFolderId), remainingNewQuota)
       : null;
 
+  const todayFormatted = new Date().toLocaleDateString('pt-BR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+
+  const priorityBadgeStyle = (p?: EventPriority) => {
+    if (p === 'high') {
+      return {
+        label: 'Alta',
+        cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+        stripe: 'border-l-4 border-l-rose-500',
+      };
+    }
+    if (p === 'low') {
+      return {
+        label: 'Baixa',
+        cls: 'bg-teal-500/15 text-teal-400 border-teal-500/30',
+        stripe: 'border-l-4 border-l-teal-500',
+      };
+    }
+    return {
+      label: 'Média',
+      cls: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+      stripe: 'border-l-4 border-l-amber-400',
+    };
+  };
+
   return (
-    <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-16 sm:pb-0 animate-in fade-in duration-300">
+    <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 pt-5 pb-24 md:pb-10 animate-in fade-in duration-300">
       <MobileBottomNav
         mainTab={mainTab}
         onSelectTab={(tabId) => {
@@ -218,353 +478,673 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       />
 
       {mainTab === 'home' && (
-        <div className="animate-in fade-in duration-300 pb-10 space-y-6">
-          {currentFolderId === null && (
-            <div className="rounded-2xl p-5 sm:p-6 border border-slate-800/80 bg-slate-900/50 shadow-lg">
-              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-                <div className="flex flex-col items-start text-left space-y-3">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <h2 className="text-xl sm:text-2xl font-bold text-slate-100 tracking-tight text-left">
-                      {getGreeting()}
-                    </h2>
-                    <span className="text-xs font-medium text-slate-500 bg-slate-950/80 border border-slate-800/80 px-2.5 py-1 rounded-lg">
-                      Resumo de hoje
-                    </span>
-                  </div>
+        <div className="space-y-8">
+          {/* TOPO LIMPO DIRETO NO CANVAS (SEM CAIXAS EMPILHADAS) */}
+          {currentFolderId === null ? (
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+              <div>
+                <p className="text-[13px] font-medium text-slate-400 first-letter:uppercase">
+                  {todayFormatted}
+                </p>
+                <h1 className="text-[28px] sm:text-[32px] font-semibold text-slate-100 tracking-[-0.02em] leading-tight mt-0.5">
+                  {getGreeting()}
+                </h1>
+              </div>
 
-                  <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-slate-300">
-                    <div className="flex items-center gap-2 bg-slate-950 border border-slate-800/90 px-3 py-1.5 rounded-xl">
-                      <span className="w-2 h-2 rounded-full bg-indigo-400"></span>
-                      <span>
-                        <strong className="text-white font-bold">
-                          {totalGlobalDue}
-                        </strong>{' '}
-                        pendentes
-                      </span>
-                    </div>
-
-                    {totalUnlearnedGlobal > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomStudyConfig({
-                            sourceType: 'all',
-                            sourceId: null,
-                            preset: 'unlearned',
-                            cardType: 'all',
-                            tag: 'all',
-                            limit: 20,
-                          });
-                          setIsCustomStudyModalOpen(true);
-                        }}
-                        className="flex items-center gap-2 bg-slate-950 hover:bg-slate-800 border border-slate-800/90 text-slate-300 px-3 py-1.5 rounded-xl transition-colors"
-                      >
-                        <Layers className="w-3.5 h-3.5 text-rose-400" />
-                        <span>
-                          <strong className="font-bold text-rose-400">
-                            {totalUnlearnedGlobal}
-                          </strong>{' '}
-                          não aprendidos
-                        </span>
-                      </button>
-                    )}
-
-                    {totalGlobalDue > 0 && (
-                      <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800/90 text-slate-300 px-3 py-1.5 rounded-xl">
-                        <Timer className="w-3.5 h-3.5 text-amber-400" />
-                        <span>
-                          ~
-                          <strong>
-                            {Math.max(1, Math.ceil(totalGlobalDue * 0.33))} min
-                          </strong>
-                        </span>
-                      </div>
-                    )}
-
+              {/* Busca + Ordenação + Criação em uma única linha limpa */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative flex-grow sm:flex-grow-0 sm:w-60">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar..."
+                    className="w-full vivid-card border text-slate-100 text-[13px] rounded-xl py-2.5 pl-9 pr-8 focus:outline-none placeholder:text-slate-500"
+                  />
+                  {searchQuery && (
                     <button
                       type="button"
-                      onClick={() => openCustomStudyModal('all', null)}
-                      className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold transition-all active:scale-95"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100"
                     >
-                      <SlidersHorizontal className="w-3.5 h-3.5" /> Estudo
-                      Personalizado
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <select
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as SortMode)}
+                  className="vivid-card border text-slate-200 text-[13px] font-medium rounded-xl px-3 py-2.5 focus:outline-none"
+                  title="Ordenar por"
+                >
+                  <option value="featured">Destaques</option>
+                  <option value="due">Mais Pendentes</option>
+                  <option value="name">Nome (A–Z)</option>
+                  <option value="mastery">Maior Domínio</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => triggerCreate('folder', null)}
+                  className="vivid-card vivid-card-hover border text-slate-200 hover:text-slate-100 text-[13px] font-medium px-3.5 py-2.5 rounded-xl inline-flex items-center gap-2"
+                >
+                  <FolderPlus className="w-4 h-4 text-slate-400" /> Nova Coleção
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => triggerCreate('deck', null)}
+                  className="vivid-card vivid-card-hover border text-slate-100 text-[13px] font-semibold px-4 py-2.5 rounded-xl inline-flex items-center gap-1.5 active:scale-95"
+                >
+                  <Plus
+                    className="w-4 h-4"
+                    style={{ color: 'var(--accent-primary)' }}
+                  />{' '}
+                  Novo Baralho
+                </button>
+              </div>
+            </div>
+          ) : (
+            /* NAVEGAÇÃO QUANDO DENTRO DE UMA COLEÇÃO */
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-400 overflow-x-auto custom-scrollbar">
+                <button
+                  onClick={() => setCurrentFolderId(null)}
+                  className="flex items-center gap-1.5 hover:text-slate-100 transition-colors whitespace-nowrap"
+                >
+                  <Home className="w-4 h-4" /> Biblioteca
+                </button>
+                {breadcrumbs.map((crumb) => (
+                  <React.Fragment key={crumb.id}>
+                    <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
+                    <button
+                      onClick={() => setCurrentFolderId(crumb.id)}
+                      className={`transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+                        currentFolderId === crumb.id
+                          ? 'text-slate-100 font-bold'
+                          : 'hover:text-slate-100'
+                      }`}
+                    >
+                      {crumb.icon && <span>{crumb.icon}</span>}
+                      <span>{crumb.name}</span>
+                    </button>
+                  </React.Fragment>
+                ))}
+              </div>
+
+              {currentFolderObj && currentFolderEffectiveStats && (
+                <div className="vivid-card border p-5 sm:p-6 rounded-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <div
+                      className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0 ${
+                        currentFolderObj.color || FOLDER_THEMES[0].color
+                      }`}
+                    >
+                      {currentFolderObj.icon ? (
+                        <span>{currentFolderObj.icon}</span>
+                      ) : (
+                        <FolderIcon className="w-6 h-6" />
+                      )}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-xl sm:text-2xl font-semibold text-slate-100 tracking-[-0.01em]">
+                          {currentFolderObj.name}
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={(e) =>
+                            openEditModal('folder', currentFolderObj, e)
+                          }
+                          className="p-1.5 rounded-lg app-inset border text-slate-400 hover:text-slate-100 transition-colors"
+                          title="Personalizar coleção"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+                        {currentFolderObj.description ||
+                          `${calculateTotalDue(
+                            currentFolderEffectiveStats
+                          )} cartões pendentes nesta coleção`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                    <button
+                      onClick={() => startReview(null, false, currentFolderId)}
+                      disabled={
+                        calculateTotalDue(currentFolderEffectiveStats) === 0
+                      }
+                      className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all ${
+                        calculateTotalDue(currentFolderEffectiveStats) > 0
+                          ? 'app-btn-primary shadow-sm active:scale-95'
+                          : 'app-inset border text-slate-500 cursor-not-allowed'
+                      }`}
+                    >
+                      <Play className="w-4 h-4 fill-current" /> Estudar Coleção
+                    </button>
+                    <button
+                      onClick={() => startReview(null, true, currentFolderId)}
+                      className="px-3.5 py-2.5 app-inset border text-slate-200 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 hover:text-slate-100 transition-colors"
+                    >
+                      <FastForward className="w-4 h-4" /> Modo Livre
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => triggerCreate('folder', currentFolderId)}
+                      className="px-3.5 py-2.5 app-inset border text-slate-100 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 hover:opacity-90 transition-all active:scale-95"
+                    >
+                      <FolderPlus
+                        className="w-4 h-4"
+                        style={{ color: 'var(--accent-primary)' }}
+                      />{' '}
+                      Subcoleção
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => triggerCreate('deck', currentFolderId)}
+                      className="px-3.5 py-2.5 app-btn-primary rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-sm active:scale-95"
+                    >
+                      <Plus className="w-4 h-4" /> Novo Baralho
                     </button>
                   </div>
                 </div>
-
-                <div className="w-full lg:w-80 xl:w-96 bg-slate-950/70 border border-slate-800/80 p-4 rounded-xl flex flex-col justify-center gap-2.5 shrink-0">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Target className="w-4 h-4 text-indigo-400" />
-                      <span className="text-xs sm:text-sm font-semibold text-slate-200">
-                        Meta Diária
-                      </span>
-                    </div>
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-base sm:text-lg font-bold text-white">
-                        {todayDone}
-                      </span>
-                      <span className="text-xs font-medium text-slate-500">
-                        / {dailyGoal}
-                      </span>
-                      <span className="text-[11px] font-semibold text-indigo-400 ml-1.5">
-                        ({goalPct}%)
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-800">
-                    <div
-                      className="bg-indigo-500 h-full rounded-full transition-all duration-700"
-                      style={{ width: `${goalPct}%` }}
-                    ></div>
-                  </div>
-                </div>
-              </div>
+              )}
             </div>
           )}
 
-          {currentFolderId === null && (
-            <TodayAgendaWidget
-              calendarEvents={calendarEvents}
-              onUpdateCalendarEvents={onUpdateCalendarEvents}
-              validDecks={validDecks}
-              folders={folders}
-              getDecksInFolder={getDecksInFolder}
-              startReview={startReview}
-              onOpenCalendarTab={() => setMainTab('stats')}
-            />
-          )}
-
-          {currentFolderId !== null && (
-            <div className="flex items-center gap-2 text-sm font-medium text-slate-400 bg-slate-900/60 px-4 py-3 rounded-2xl border border-slate-800/90 w-full overflow-x-auto custom-scrollbar">
-              <button
-                onClick={() => setCurrentFolderId(null)}
-                className="flex items-center gap-2 transition-colors whitespace-nowrap hover:text-white font-semibold"
-              >
-                <Home className="w-4 h-4 text-indigo-400" /> Início
-              </button>
-              {breadcrumbs.map((crumb) => (
-                <React.Fragment key={crumb.id}>
-                  <ChevronRight className="w-4 h-4 text-slate-600 flex-shrink-0" />
-                  <button
-                    onClick={() => setCurrentFolderId(crumb.id)}
-                    className={`transition-colors whitespace-nowrap font-semibold ${
-                      currentFolderId === crumb.id
-                        ? 'text-indigo-400'
-                        : 'hover:text-white'
-                    }`}
-                  >
-                    {crumb.name}
-                  </button>
-                </React.Fragment>
-              ))}
-            </div>
-          )}
-
-          {currentFolderId !== null && currentFolderEffectiveStats && (
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-slate-900/70 border border-slate-800 p-5 sm:p-6 rounded-2xl shadow-lg gap-4">
-              <div className="flex items-center gap-4">
-                <div className="w-11 h-11 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-indigo-400 shrink-0">
-                  <FolderIcon className="w-5 h-5" />
-                </div>
+          {/* RESUMO DO DIA: 3 CARTÕES LIMPOS */}
+          {currentFolderId === null && !normalizedSearch && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Para revisar hoje */}
+              <div className="vivid-card border rounded-2xl p-5 flex flex-col justify-between gap-5">
                 <div>
-                  <h2 className="text-xl font-bold text-white">
-                    {folders.find((f) => f.id === currentFolderId)?.name}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
-                    <strong className="text-indigo-400">
-                      {calculateTotalDue(currentFolderEffectiveStats)}
-                    </strong>{' '}
-                    pendentes
-                  </p>
+                  <span className="text-[13px] font-medium text-slate-400">
+                    Para revisar hoje
+                  </span>
+                  <div className="flex items-baseline gap-2 mt-2">
+                    <span className="text-[40px] font-semibold text-slate-100 tabular-nums tracking-[-0.03em] leading-none">
+                      {totalGlobalDue}
+                    </span>
+                    <span className="text-[13px] text-slate-400">
+                      {totalGlobalDue > 0
+                        ? `cartões · ~${Math.max(1, Math.ceil(totalGlobalDue * 0.33))} min`
+                        : 'tudo em dia'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3.5 mt-3 text-xs text-slate-400">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+                      {globalStats.new} novos
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                      {globalStats.learning} aprendendo
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      {globalStats.review} revisões
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <div className="flex gap-2.5 w-full sm:w-auto flex-wrap">
+
                 <button
-                  onClick={() => startReview(null, false, currentFolderId)}
-                  disabled={calculateTotalDue(currentFolderEffectiveStats) === 0}
-                  className={`flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all ${
-                    calculateTotalDue(currentFolderEffectiveStats) > 0
-                      ? 'bg-indigo-600 hover:bg-indigo-500 text-white active:scale-95'
-                      : 'bg-slate-800 text-slate-600 cursor-not-allowed'
+                  type="button"
+                  disabled={totalGlobalDue === 0}
+                  onClick={() => startReview(null, false, null, true)}
+                  className={`w-full py-2.5 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 transition-all ${
+                    totalGlobalDue > 0
+                      ? 'app-btn-primary active:scale-[0.98]'
+                      : 'app-inset text-slate-500 cursor-not-allowed'
                   }`}
                 >
-                  <Play className="w-4 h-4" fill="currentColor" /> Estudar Tudo
+                  <Play className="w-3.5 h-3.5 fill-current" /> Começar revisão
                 </button>
-                <button
-                  onClick={() => startReview(null, true, currentFolderId)}
-                  disabled={
-                    calculateTotalDue(getFolderStats(currentFolderId)) === 0 &&
-                    getFolderStats(currentFolderId).learned === 0
-                  }
-                  className="flex-1 sm:flex-none px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all active:scale-95"
-                >
-                  <FastForward className="w-4 h-4" fill="currentColor" /> Modo
-                  Livre
-                </button>
-                <button
-                  onClick={() => openCustomStudyModal('folder', currentFolderId)}
-                  className="flex-1 sm:flex-none px-4 py-2.5 bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-800 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all active:scale-95"
-                >
-                  <SlidersHorizontal className="w-4 h-4" /> Personalizar
-                </button>
+              </div>
+
+              {/* Meta diária */}
+              <div className="vivid-card border rounded-2xl p-5 flex flex-col justify-between gap-5">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[13px] font-medium text-slate-400">
+                      Meta diária
+                    </span>
+                    <span className="text-[13px] font-semibold tabular-nums text-slate-300">
+                      {goalPct}%
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-1.5 mt-2">
+                    <span className="text-[40px] font-semibold text-slate-100 tabular-nums tracking-[-0.03em] leading-none">
+                      {todayDone}
+                    </span>
+                    <span className="text-[13px] text-slate-400">
+                      de {dailyGoal} cartões
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full app-inset overflow-hidden mt-4">
+                    <div
+                      className="h-full rounded-full transition-all duration-700"
+                      style={{
+                        width: `${goalPct}%`,
+                        backgroundColor: 'var(--accent-primary)',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400">
+                    {goalPct >= 100
+                      ? 'Meta concluída hoje'
+                      : `Faltam ${Math.max(0, dailyGoal - todayDone)}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openCustomStudyModal('all', null)}
+                    className="font-medium inline-flex items-center gap-1.5 text-slate-300 hover:text-slate-100 transition-colors"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" /> Treino livre
+                  </button>
+                </div>
+              </div>
+
+              {/* Hoje na agenda */}
+              <div className="vivid-card border rounded-2xl p-5 flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-medium text-slate-400">
+                    Hoje na agenda
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMainTab('stats')}
+                    className="text-xs font-medium inline-flex items-center gap-1 text-slate-400 hover:text-slate-100 transition-colors"
+                  >
+                    Ver tudo <ArrowRight className="w-3 h-3" />
+                  </button>
+                </div>
+
+                {todayFocusItems.length === 0 ? (
+                  <div className="flex-1 flex flex-col items-center justify-center text-center gap-2.5 py-3">
+                    <CalendarDays className="w-5 h-5 text-slate-500" />
+                    <span className="text-xs text-slate-400">
+                      Nada agendado para hoje
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMainTab('stats')}
+                      className="text-xs font-medium px-3 py-1.5 rounded-lg app-inset text-slate-300 hover:text-slate-100 transition-colors"
+                    >
+                      Adicionar
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex-1 flex flex-col">
+                    {todayFocusItems.slice(0, 3).map((item, idx) => {
+                      const pInfo = priorityBadgeStyle(item.priority);
+                      const dotCls =
+                        item.priority === 'high'
+                          ? 'bg-rose-500'
+                          : item.priority === 'low'
+                          ? 'bg-teal-400'
+                          : 'bg-amber-400';
+                      return (
+                        <div
+                          key={`${item.originDate}-${item.id}`}
+                          className={`flex items-center justify-between gap-2 py-2 ${
+                            idx > 0 ? 'border-t' : ''
+                          } ${item.isCompletedToday ? 'opacity-50' : ''}`}
+                          style={
+                            idx > 0
+                              ? { borderColor: 'var(--border-subtle)' }
+                              : undefined
+                          }
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {item.type === 'task' ? (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleTodayItem(item)}
+                                className="text-slate-400 hover:text-slate-100 shrink-0"
+                                title="Concluir"
+                              >
+                                {item.isCompletedToday ? (
+                                  <CheckSquare className="w-4 h-4 text-emerald-400" />
+                                ) : (
+                                  <Square className="w-4 h-4" />
+                                )}
+                              </button>
+                            ) : item.type === 'exam' ? (
+                              <GraduationCap className="w-4 h-4 text-purple-400 shrink-0" />
+                            ) : (
+                              <Bell className="w-4 h-4 text-slate-400 shrink-0" />
+                            )}
+                            <span
+                              className={`text-[13px] font-medium truncate ${
+                                item.isCompletedToday
+                                  ? 'line-through text-slate-500'
+                                  : 'text-slate-100'
+                              }`}
+                            >
+                              {item.title}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {item.time && (
+                              <span className="text-[11px] text-slate-400 inline-flex items-center gap-1 tabular-nums">
+                                <Clock className="w-3 h-3" />
+                                {item.time}
+                              </span>
+                            )}
+                            <span
+                              className="inline-flex items-center gap-1.5 text-[11px] text-slate-400"
+                              title={`Prioridade ${pInfo.label}`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full ${dotCls}`} />
+                              {pInfo.label}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {todayFocusItems.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() => setMainTab('stats')}
+                        className="mt-auto pt-1 text-left text-[11px] font-medium text-slate-400 hover:text-slate-100"
+                      >
+                        +{todayFocusItems.length - 3} na agenda
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
 
           {/* SEÇÃO DE COLEÇÕES */}
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <FolderIcon className="w-4 h-4 text-indigo-400" />
-                <h2 className="text-base font-bold text-slate-200">Coleções</h2>
-                <span className="text-xs font-semibold text-slate-500 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-full">
-                  {currentFolders.length}
-                </span>
+          {displayedFolders.length > 0 ? (
+            <section className="space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[15px] font-semibold text-slate-100 tracking-[-0.01em]">
+                  {currentFolderId ? 'Subcoleções' : 'Coleções'} ({displayedFolders.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => triggerCreate('folder', currentFolderId)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium app-ghost text-slate-400 hover:text-slate-100 transition-colors"
+                >
+                  <FolderPlus className="w-3.5 h-3.5 text-slate-400" />
+                  {currentFolderId ? 'Nova Subcoleção' : 'Nova Coleção'}
+                </button>
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
-              {currentFolders.map((folder, index) => {
-                const isMenuOpen = activeMenuId === folder.id;
-                const colorClass = folder.color || FOLDER_THEMES[0].color;
-                const folderDecksCount = getDecksInFolder(folder.id).length;
-                return (
-                  <div
-                    key={folder.id}
-                    onClick={() => setCurrentFolderId(folder.id)}
-                    className="bg-slate-900/60 rounded-2xl p-5 border border-slate-800/90 hover:border-slate-700 cursor-pointer flex flex-col justify-between min-h-[136px] group animate-pop hover:-translate-y-0.5 transition-all duration-200"
-                    style={{ animationDelay: `${index * 40}ms` }}
-                  >
-                    <div className="flex items-start justify-between gap-2 mb-3 w-full">
-                      <div className={`p-2.5 rounded-xl shrink-0 ${colorClass}`}>
-                        <FolderIcon className="w-5 h-5" />
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {renderStatBadges(getFolderStats(folder.id))}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {displayedFolders.map((folder) => {
+                  const isMenuOpen = activeMenuId === folder.id;
+                  const colorClass = folder.color || FOLDER_THEMES[0].color;
+                  const nestedDecks = getDecksInFolder(folder.id);
+                  const folderDecksCount = nestedDecks.length;
+                  const fStats = getFolderStats(folder.id);
+                  const totalFolderCards = nestedDecks.reduce(
+                    (acc, d) => acc + (d.cards?.length || 0),
+                    0
+                  );
+                  const folderMastery =
+                    totalFolderCards > 0
+                      ? Math.round((fStats.learned / totalFolderCards) * 100)
+                      : 0;
+                  const folderDue = calculateTotalDue(
+                    applyDailyNewLimit(fStats, remainingNewQuota)
+                  );
+
+                  return (
+                    <div
+                      key={folder.id}
+                      onClick={() => {
+                        setSearchQuery('');
+                        setCurrentFolderId(folder.id);
+                      }}
+                      className="vivid-card vivid-card-hover rounded-2xl p-5 border cursor-pointer flex flex-col justify-between min-h-[156px] group relative"
+                    >
+                      <div className="flex items-start justify-between gap-2">
                         <div
-                          className="relative"
-                          onClick={(e) => e.stopPropagation()}
+                          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-xl ${colorClass}`}
                         >
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActiveMenuId(isMenuOpen ? null : folder.id);
-                            }}
-                            className={`p-1.5 text-slate-400 hover:text-slate-200 rounded-lg transition-all border border-transparent ${
-                              isMenuOpen
-                                ? 'opacity-100 bg-slate-800 border-slate-700 text-slate-200'
-                                : 'opacity-0 group-hover:opacity-100 hover:bg-slate-800/80 hover:border-slate-700'
-                            }`}
-                          >
-                            <MoreVertical className="w-4 h-4" />
-                          </button>
-                          {isMenuOpen && (
-                            <div className="absolute right-0 top-full mt-2 w-44 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-100 z-50">
-                              <button
-                                onClick={(e) => {
-                                  openEditModal('folder', folder, e);
-                                  setActiveMenuId(null);
-                                }}
-                                className="w-full text-left px-4 py-2.5 text-sm text-slate-200 hover:bg-slate-800 flex items-center gap-2"
-                              >
-                                <Pencil className="w-4 h-4 text-indigo-400" />{' '}
-                                Editar
-                              </button>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setItemToMove({
-                                    id: folder.id,
-                                    type: 'folder',
-                                    name: folder.name,
-                                    parentId: folder.parentId,
-                                  });
-                                  setMoveTargetFolderId(folder.parentId);
-                                  setIsMoveModalOpen(true);
-                                  setActiveMenuId(null);
-                                }}
-                                className="w-full text-left px-4 py-2.5 text-sm text-slate-200 hover:bg-slate-800 flex items-center gap-2"
-                              >
-                                <CornerUpRight className="w-4 h-4 text-slate-400" />{' '}
-                                Mover
-                              </button>
-                              <div className="h-px bg-slate-800 w-full"></div>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setItemToDelete({
-                                    id: folder.id,
-                                    type: 'folder',
-                                    name: folder.name,
-                                  });
-                                  setActiveMenuId(null);
-                                }}
-                                className="w-full text-left px-4 py-2.5 text-sm text-rose-400 hover:bg-rose-500/10 flex items-center gap-2"
-                              >
-                                <Trash2 className="w-4 h-4" /> Eliminar
-                              </button>
-                            </div>
+                          {folder.icon ? (
+                            <span className="leading-none select-none">
+                              {folder.icon}
+                            </span>
+                          ) : (
+                            <FolderIcon className="w-5 h-5" />
                           )}
                         </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {folder.isPinned && (
+                            <Star className="w-3.5 h-3.5 text-amber-400 fill-current" />
+                          )}
+                          {renderStatBadges(fStats)}
+                          <div
+                            className="relative"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveMenuId(isMenuOpen ? null : folder.id);
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-slate-100 rounded-lg transition-colors"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+                            {isMenuOpen && (
+                              <div className="absolute right-0 top-full mt-1.5 w-56 vivid-card app-popover border rounded-xl overflow-hidden z-50 p-1">
+                                {onTogglePinItem && (
+                                  <button
+                                    onClick={(e) => {
+                                      onTogglePinItem('folder', folder, e);
+                                      setActiveMenuId(null);
+                                    }}
+                                    className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                  >
+                                    <Star
+                                      className={`w-3.5 h-3.5 text-amber-400 ${
+                                        folder.isPinned ? 'fill-current' : ''
+                                      }`}
+                                    />
+                                    {folder.isPinned
+                                      ? 'Desafixar do Topo'
+                                      : 'Fixar no Topo'}
+                                  </button>
+                                )}
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    triggerCreate('folder', folder.id);
+                                    setActiveMenuId(null);
+                                  }}
+                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                >
+                                  <FolderPlus
+                                    className="w-3.5 h-3.5"
+                                    style={{ color: 'var(--accent-primary)' }}
+                                  />{' '}
+                                  Nova Subcoleção
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    triggerCreate('deck', folder.id);
+                                    setActiveMenuId(null);
+                                  }}
+                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                >
+                                  <Plus className="w-3.5 h-3.5 text-emerald-400" />{' '}
+                                  Novo Baralho Aqui
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    openEditModal('folder', folder, e);
+                                    setActiveMenuId(null);
+                                  }}
+                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                >
+                                  <Pencil className="w-3.5 h-3.5 text-indigo-400" />{' '}
+                                  Personalizar
+                                </button>
+                                {onDuplicateItem && (
+                                  <button
+                                    onClick={(e) => {
+                                      onDuplicateItem('folder', folder, e);
+                                      setActiveMenuId(null);
+                                    }}
+                                    className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                  >
+                                    <Copy className="w-3.5 h-3.5 text-cyan-400" />{' '}
+                                    Duplicar
+                                  </button>
+                                )}
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setItemToMove({
+                                      id: folder.id,
+                                      type: 'folder',
+                                      name: folder.name,
+                                      parentId: folder.parentId,
+                                    });
+                                    setMoveTargetFolderId(folder.parentId);
+                                    setIsMoveModalOpen(true);
+                                    setActiveMenuId(null);
+                                  }}
+                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                >
+                                  <CornerUpRight className="w-3.5 h-3.5 text-slate-400" />{' '}
+                                  Mover
+                                </button>
+                                <div
+                                  className="h-px my-1"
+                                  style={{ backgroundColor: 'var(--border-subtle)' }}
+                                />
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setItemToDelete({
+                                      id: folder.id,
+                                      type: 'folder',
+                                      name: folder.name,
+                                    });
+                                    setActiveMenuId(null);
+                                  }}
+                                  className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-medium text-rose-400 hover:bg-rose-500/10 flex items-center gap-2.5"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" /> Eliminar
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="my-2">
+                        <h3
+                          className="font-semibold text-slate-100 text-[15px] truncate"
+                          title={folder.name}
+                        >
+                          {folder.name}
+                        </h3>
+                        {folder.description && (
+                          <p className="text-xs text-slate-400 line-clamp-1 mt-0.5">
+                            {folder.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <div
+                        className="pt-2.5 border-t flex items-center justify-between gap-2"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
+                        <span className="text-xs text-slate-400 font-medium">
+                          {folderDecksCount}{' '}
+                          {folderDecksCount === 1 ? 'baralho' : 'baralhos'} •{' '}
+                          {folderMastery}%
+                        </span>
+
+                        {folderDue > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              startReview(null, false, folder.id);
+                            }}
+                            className="px-2.5 py-1 rounded-lg text-xs font-medium app-inset border text-slate-200 hover:text-slate-100 flex items-center gap-1.5 transition-all active:scale-95"
+                          >
+                            <Play
+                              className="w-2.5 h-2.5 fill-current"
+                              style={{ color: 'var(--accent-primary)' }}
+                            />{' '}
+                            Estudar
+                          </button>
+                        )}
                       </div>
                     </div>
-
-                    <div className="w-full text-left mt-auto">
-                      <h3
-                        className="font-bold text-slate-100 group-hover:text-indigo-300 transition-colors text-base truncate w-full"
-                        title={folder.name}
-                      >
-                        {folder.name}
-                      </h3>
-                      <span className="text-xs text-slate-500 font-medium block mt-0.5">
-                        {folderDecksCount}{' '}
-                        {folderDecksCount === 1 ? 'baralho' : 'baralhos'}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-              <div
-                onClick={() => {
-                  setModalMode('create');
-                  setModalType('folder');
-                  setNewItemColor(FOLDER_THEMES[0].color);
-                  setIsModalOpen(true);
-                }}
-                className="bg-slate-900/20 rounded-2xl p-5 border border-dashed border-slate-800 hover:border-slate-700 cursor-pointer flex flex-col items-center justify-center min-h-[136px] gap-2 text-slate-500 hover:text-slate-300 animate-pop transition-colors"
-              >
-                <div className="p-2.5 bg-slate-950/60 rounded-xl border border-slate-800/80">
-                  <FolderPlus className="w-5 h-5" />
-                </div>
-                <span className="font-semibold text-sm">Nova Coleção</span>
-              </div>
-            </div>
-          </div>
-
-          {/* SEÇÃO DE BARALHOS (APENAS DENTRO DE UMA COLEÇÃO) */}
-          {currentFolderId !== null && (
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-indigo-400" />
-                  <h2 className="text-base font-bold text-slate-200">
-                    Baralhos
-                  </h2>
-                  <span className="text-xs font-semibold text-slate-500 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-full">
-                    {currentDecks.length}
-                  </span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-5">
-                {currentDecks.map((deck, index) => {
-                  const rawStats = getCardStats(deck.cards);
-                  const effectiveStats = applyDailyNewLimit(
-                    rawStats,
-                    remainingNewQuota
                   );
+                })}
+              </div>
+            </section>
+          ) : (
+            !normalizedSearch &&
+            displayedDecks.length > 0 && (
+              <div className="flex items-center justify-between gap-3 py-2.5 px-4 rounded-2xl app-inset border">
+                <span className="text-xs font-medium text-slate-400">
+                  {currentFolderId
+                    ? 'Quer dividir esta coleção em tópicos menores?'
+                    : 'Organize seus baralhos agrupando-os em coleções temáticas.'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => triggerCreate('folder', currentFolderId)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold vivid-card border text-slate-100 hover:opacity-90 shrink-0 active:scale-95"
+                >
+                  <FolderPlus
+                    className="w-3.5 h-3.5"
+                    style={{ color: 'var(--accent-primary)' }}
+                  />
+                  {currentFolderId ? 'Criar Subcoleção' : 'Criar Coleção'}
+                </button>
+              </div>
+            )
+          )}
+
+          {/* SEÇÃO DE BARALHOS */}
+          {displayedDecks.length > 0 && (
+            <section className="space-y-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[15px] font-semibold text-slate-100 tracking-[-0.01em]">
+                  Baralhos ({displayedDecks.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => triggerCreate('deck', currentFolderId)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium app-ghost text-slate-400 hover:text-slate-100 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5 text-slate-400" />
+                  Novo Baralho
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {displayedDecks.map((deck) => {
+                  const rawStats = getCardStats(deck.cards);
+                  const deckQuota =
+                    typeof deck.dailyNewLimitOverride === 'number'
+                      ? deck.dailyNewLimitOverride
+                      : remainingNewQuota;
+                  const effectiveStats = applyDailyNewLimit(rawStats, deckQuota);
                   const due = calculateTotalDue(effectiveStats);
                   const isMenuOpen = activeMenuId === deck.id;
                   const colorClass = deck.color || DECK_THEMES[0].color;
@@ -579,25 +1159,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div
                       key={deck.id}
                       onClick={() => onOpenDeckDetail(deck.id)}
-                      className={`bg-slate-900/60 rounded-2xl p-5 border border-slate-800/90 hover:border-slate-700 cursor-pointer flex flex-col h-full group relative animate-pop hover:-translate-y-0.5 transition-all duration-200 ${
-                        deck.isIgnored ? 'opacity-60 grayscale-[0.3]' : ''
+                      className={`vivid-card vivid-card-hover rounded-2xl p-5 border cursor-pointer flex flex-col justify-between min-h-[188px] group relative ${
+                        deck.isIgnored ? 'opacity-55' : ''
                       }`}
-                      style={{ animationDelay: `${index * 40}ms` }}
                     >
-                      <div className="flex items-start justify-between mb-4 w-full">
+                      <div className="flex items-start justify-between mb-3 w-full">
                         <div
-                          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${colorClass}`}
+                          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-xl ${colorClass}`}
                         >
-                          <BookOpen className="w-5 h-5" />
+                          {deck.icon ? (
+                            <span className="leading-none select-none">
+                              {deck.icon}
+                            </span>
+                          ) : (
+                            <BookOpen className="w-5 h-5" />
+                          )}
                         </div>
+
                         <div className="flex items-center gap-1.5">
+                          {deck.isPinned && (
+                            <Star className="w-3.5 h-3.5 text-amber-400 fill-current" />
+                          )}
                           {deck.isIgnored ? (
-                            <span className="bg-slate-800 text-slate-400 text-[11px] font-bold px-2 py-0.5 rounded-lg border border-slate-700 flex items-center gap-1">
+                            <span className="app-inset text-slate-400 text-[10px] font-bold px-2 py-0.5 rounded-md border flex items-center gap-1">
                               <EyeOff className="w-3 h-3" /> Ignorado
                             </span>
                           ) : (
                             renderStatBadges(rawStats)
                           )}
+
                           <div
                             className="relative"
                             onClick={(e) => e.stopPropagation()}
@@ -607,31 +1197,39 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 e.stopPropagation();
                                 setActiveMenuId(isMenuOpen ? null : deck.id);
                               }}
-                              className={`p-1.5 text-slate-400 hover:text-slate-200 rounded-lg transition-all border border-transparent ${
-                                isMenuOpen
-                                  ? 'opacity-100 bg-slate-800 border-slate-700 text-slate-200'
-                                  : 'opacity-0 group-hover:opacity-100 hover:bg-slate-800/80 hover:border-slate-700'
-                              }`}
+                              className="p-1.5 text-slate-400 hover:text-slate-100 rounded-lg transition-colors"
                             >
                               <MoreVertical className="w-4 h-4" />
                             </button>
                             {isMenuOpen && (
-                              <div className="absolute right-0 top-full mt-2 w-48 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-100 z-50">
+                              <div className="absolute right-0 top-full mt-1.5 w-56 vivid-card app-popover border rounded-xl overflow-hidden z-50 p-1">
+                                {onTogglePinItem && (
+                                  <button
+                                    onClick={(e) => {
+                                      onTogglePinItem('deck', deck, e);
+                                      setActiveMenuId(null);
+                                    }}
+                                    className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                  >
+                                    <Star
+                                      className={`w-3.5 h-3.5 text-amber-400 ${
+                                        deck.isPinned ? 'fill-current' : ''
+                                      }`}
+                                    />
+                                    {deck.isPinned
+                                      ? 'Desafixar do Topo'
+                                      : 'Fixar no Topo'}
+                                  </button>
+                                )}
                                 <button
                                   onClick={(e) => {
-                                    toggleIgnoreDeck(deck, e);
+                                    openEditModal('deck', deck, e);
                                     setActiveMenuId(null);
                                   }}
-                                  className="w-full text-left px-4 py-2.5 text-sm text-slate-200 hover:bg-slate-800 flex items-center gap-2"
+                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
                                 >
-                                  {deck.isIgnored ? (
-                                    <Eye className="w-4 h-4 text-emerald-400" />
-                                  ) : (
-                                    <EyeOff className="w-4 h-4 text-slate-400" />
-                                  )}
-                                  {deck.isIgnored
-                                    ? 'Ativar Baralho'
-                                    : 'Ignorar Baralho'}
+                                  <Pencil className="w-3.5 h-3.5 text-indigo-400" />{' '}
+                                  Personalizar
                                 </button>
                                 <button
                                   onClick={(e) => {
@@ -639,22 +1237,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     openCustomStudyModal('deck', deck.id);
                                     setActiveMenuId(null);
                                   }}
-                                  className="w-full text-left px-4 py-2.5 text-sm text-slate-200 hover:bg-slate-800 flex items-center gap-2"
+                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
                                 >
-                                  <SlidersHorizontal className="w-4 h-4 text-amber-400" />{' '}
-                                  Estudo Personalizado
+                                  <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />{' '}
+                                  Treino Personalizado
                                 </button>
-                                <div className="h-px bg-slate-800 w-full"></div>
-                                <button
-                                  onClick={(e) => {
-                                    openEditModal('deck', deck, e);
-                                    setActiveMenuId(null);
-                                  }}
-                                  className="w-full text-left px-4 py-2.5 text-sm text-slate-200 hover:bg-slate-800 flex items-center gap-2"
-                                >
-                                  <Pencil className="w-4 h-4 text-indigo-400" />{' '}
-                                  Editar
-                                </button>
+                                {onDuplicateItem && (
+                                  <button
+                                    onClick={(e) => {
+                                      onDuplicateItem('deck', deck, e);
+                                      setActiveMenuId(null);
+                                    }}
+                                    className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                  >
+                                    <Copy className="w-3.5 h-3.5 text-cyan-400" />{' '}
+                                    Duplicar
+                                  </button>
+                                )}
+                                {onExportSingleDeck && (
+                                  <button
+                                    onClick={(e) => {
+                                      onExportSingleDeck(deck, e);
+                                      setActiveMenuId(null);
+                                    }}
+                                    className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                  >
+                                    <Download className="w-3.5 h-3.5 text-emerald-400" />{' '}
+                                    Exportar (.json)
+                                  </button>
+                                )}
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -668,12 +1279,41 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     setIsMoveModalOpen(true);
                                     setActiveMenuId(null);
                                   }}
-                                  className="w-full text-left px-4 py-2.5 text-sm text-slate-200 hover:bg-slate-800 flex items-center gap-2"
+                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
                                 >
-                                  <CornerUpRight className="w-4 h-4 text-slate-400" />{' '}
+                                  <CornerUpRight className="w-3.5 h-3.5 text-slate-400" />{' '}
                                   Mover
                                 </button>
-                                <div className="h-px bg-slate-800 w-full"></div>
+                                <button
+                                  onClick={(e) => {
+                                    toggleIgnoreDeck(deck, e);
+                                    setActiveMenuId(null);
+                                  }}
+                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                >
+                                  {deck.isIgnored ? (
+                                    <Eye className="w-3.5 h-3.5 text-emerald-400" />
+                                  ) : (
+                                    <EyeOff className="w-3.5 h-3.5 text-slate-400" />
+                                  )}
+                                  {deck.isIgnored ? 'Reativar' : 'Ignorar'}
+                                </button>
+                                {onResetDeckProgress && totalDeckCards > 0 && (
+                                  <button
+                                    onClick={(e) => {
+                                      onResetDeckProgress(deck, e);
+                                      setActiveMenuId(null);
+                                    }}
+                                    className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-medium text-amber-400 hover:bg-amber-500/10 flex items-center gap-2.5"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" /> Zerar
+                                    Progresso
+                                  </button>
+                                )}
+                                <div
+                                  className="h-px my-1"
+                                  style={{ backgroundColor: 'var(--border-subtle)' }}
+                                />
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -684,9 +1324,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     });
                                     setActiveMenuId(null);
                                   }}
-                                  className="w-full text-left px-4 py-2.5 text-sm text-rose-400 hover:bg-rose-500/10 flex items-center gap-2"
+                                  className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-medium text-rose-400 hover:bg-rose-500/10 flex items-center gap-2.5"
                                 >
-                                  <Trash2 className="w-4 h-4" /> Eliminar
+                                  <Trash2 className="w-3.5 h-3.5" /> Eliminar
                                 </button>
                               </div>
                             )}
@@ -694,77 +1334,123 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </div>
                       </div>
 
-                      <h3
-                        className="text-base font-bold text-slate-100 mb-1.5 group-hover:text-indigo-300 transition-colors line-clamp-2 break-words w-full"
-                        title={deck.name}
-                      >
-                        {deck.name}
-                      </h3>
-                      {deck.description ? (
-                        <p
-                          className="text-slate-400 text-xs flex-grow line-clamp-2 w-full mb-4"
-                          title={deck.description}
-                        >
-                          {deck.description}
-                        </p>
-                      ) : (
-                        <div className="flex-grow mb-2" />
-                      )}
-
-                      {totalDeckCards > 0 && (
-                        <div className="w-full mb-3">
-                          <div className="flex justify-between text-[10px] font-semibold text-slate-500 mb-1">
-                            <span>Domínio</span>
-                            <span className="text-slate-400">{masteryPct}%</span>
-                          </div>
-                          <div className="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800/80">
-                            <div
-                              className="h-full bg-indigo-500 rounded-full transition-all duration-700"
-                              style={{ width: `${masteryPct}%` }}
-                            />
-                          </div>
+                      <div className="mb-2">
+                        <div className="flex items-center gap-1.5">
+                          <h3
+                            className="text-[15px] font-semibold text-slate-100 line-clamp-2 break-words"
+                            title={deck.name}
+                          >
+                            {deck.name}
+                          </h3>
+                          {deck.autoPlayAudio && (
+                            <span
+                              className="shrink-0"
+                              title="Áudio automático ativado"
+                            >
+                              <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
+                            </span>
+                          )}
                         </div>
-                      )}
+                        {deck.description && (
+                          <p className="text-slate-400 text-xs line-clamp-1 mt-0.5">
+                            {deck.description}
+                          </p>
+                        )}
+                      </div>
 
-                      <div className="pt-3 border-t border-slate-800/60 flex justify-between items-center text-xs font-semibold text-slate-400 w-full mt-auto">
-                        <span>
-                          {totalDeckCards}{' '}
-                          {totalDeckCards === 1 ? 'cartão' : 'cartões'}
-                        </span>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            startReview(deck.id);
-                          }}
-                          disabled={playDisabled}
-                          className={`px-3.5 py-1.5 rounded-xl font-semibold flex items-center gap-1.5 transition-all ${
-                            !playDisabled
-                              ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
-                              : 'bg-slate-800/60 text-slate-600 cursor-not-allowed'
-                          }`}
+                      <div className="mt-auto space-y-2.5">
+                        {totalDeckCards > 0 && (
+                          <div className="w-full">
+                            <div className="flex justify-between text-[10px] font-bold text-slate-400 mb-1">
+                              <span>Domínio</span>
+                              <span>{masteryPct}%</span>
+                            </div>
+                            <div className="w-full h-1.5 rounded-full app-inset overflow-hidden">
+                              <div
+                                className="h-full rounded-full transition-all duration-700"
+                                style={{
+                                  width: `${masteryPct}%`,
+                                  backgroundColor: 'var(--accent-primary)',
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        <div
+                          className="pt-2.5 border-t flex justify-between items-center text-xs font-semibold text-slate-400"
+                          style={{ borderColor: 'var(--border-subtle)' }}
                         >
-                          <Play className="w-3.5 h-3.5" fill="currentColor" />{' '}
-                          Estudar
-                        </button>
+                          <span>
+                            {totalDeckCards}{' '}
+                            {totalDeckCards === 1 ? 'cartão' : 'cartões'}
+                          </span>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              startReview(deck.id);
+                            }}
+                            disabled={playDisabled}
+                            className={`px-3.5 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition-all ${
+                              !playDisabled
+                                ? 'app-btn-primary active:scale-95'
+                                : 'app-inset border text-slate-500 cursor-not-allowed'
+                            }`}
+                          >
+                            <Play className="w-3 h-3 fill-current" /> Estudar
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
                 })}
-                <div
-                  onClick={() => {
-                    setModalMode('create');
-                    setModalType('deck');
-                    setNewItemColor(DECK_THEMES[0].color);
-                    setIsModalOpen(true);
-                  }}
-                  className="bg-slate-900/20 rounded-2xl p-6 border border-dashed border-slate-800 flex flex-col items-center justify-center text-slate-500 hover:text-slate-300 hover:border-slate-700 transition-colors cursor-pointer min-h-[190px] animate-pop"
-                >
-                  <div className="w-11 h-11 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center mb-2.5">
-                    <Plus className="w-5 h-5" />
-                  </div>
-                  <span className="font-semibold text-sm">Novo Baralho</span>
-                </div>
               </div>
+            </section>
+          )}
+
+          {/* ESTADO VAZIO LIMPO (APENAS QUANDO NÃO HÁ NENHUM ITEM) */}
+          {displayedFolders.length === 0 && displayedDecks.length === 0 && (
+            <div className="vivid-card border rounded-2xl p-10 text-center flex flex-col items-center gap-3">
+              {normalizedSearch ? (
+                <>
+                  <Search className="w-7 h-7 text-slate-400" />
+                  <p className="text-sm text-slate-200 font-semibold">
+                    Nenhum resultado para &ldquo;{searchQuery}&rdquo;.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="text-xs font-bold underline"
+                    style={{ color: 'var(--accent-primary)' }}
+                  >
+                    Limpar busca
+                  </button>
+                </>
+              ) : (
+                <>
+                  <BookOpen className="w-8 h-8 text-slate-400" />
+                  <p className="text-sm text-slate-200 font-semibold">
+                    Esta pasta ainda está vazia.
+                  </p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <button
+                      type="button"
+                      onClick={() => triggerCreate('deck', currentFolderId)}
+                      className="app-btn-primary text-xs font-bold px-4 py-2 rounded-xl inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="w-4 h-4" /> Criar Baralho
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => triggerCreate('folder', currentFolderId)}
+                      className="app-inset border text-slate-200 text-xs font-bold px-4 py-2 rounded-xl inline-flex items-center gap-1.5"
+                    >
+                      <FolderPlus className="w-4 h-4" />{' '}
+                      {currentFolderId ? 'Criar Subcoleção' : 'Criar Coleção'}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -793,13 +1479,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {mainTab === 'reports' && (
         <ReportsView
           validDecks={validDecks}
+          folders={folders}
           activityMap={activityMap}
           reportPeriod={reportPeriod}
           setReportPeriod={setReportPeriod}
-          reportDeckId={reportDeckId}
-          setReportDeckId={setReportDeckId}
+          selectedDeckIds={reportSelectedDeckIds}
+          setSelectedDeckIds={setReportSelectedDeckIds}
           desiredRetention={desiredRetention}
-          getDailyCountFiltered={getDailyCountFiltered}
         />
       )}
     </div>

@@ -17,18 +17,17 @@ import {
   Trash2,
   Pencil,
   Check,
-  X,
   History,
   Play,
   GraduationCap,
   BookOpen,
   Folder as FolderIcon,
-  Layers,
   Repeat,
   AlertCircle,
   ArrowRight,
-  ChevronDown,
   ChevronUp,
+  AlignLeft,
+  ArrowUpDown,
 } from 'lucide-react';
 import type {
   Deck,
@@ -36,6 +35,7 @@ import type {
   CalendarEventItem,
   CalendarEventType,
   CalendarRecurrence,
+  EventPriority,
 } from '../../types';
 import { checkCardDue, isCardBuried } from '../../utils/fsrs';
 import { getCardStats, getTodayStr } from '../../utils/helpers';
@@ -49,6 +49,72 @@ interface DisplayCalendarItem extends CalendarEventItem {
 }
 
 const WEEKDAY_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const WEEKDAY_FULL = [
+  'Domingo',
+  'Segunda-feira',
+  'Terça-feira',
+  'Quarta-feira',
+  'Quinta-feira',
+  'Sexta-feira',
+  'Sábado',
+];
+const MONTH_NAMES = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+];
+
+const PRIORITY_RANK: Record<EventPriority, number> = {
+  high: 0,
+  normal: 1,
+  low: 2,
+};
+
+const PRIORITY_META: Record<
+  EventPriority,
+  {
+    label: string;
+    shortDesc: string;
+    badgeCls: string;
+    selectorActiveCls: string;
+    stripeCls: string;
+    next: EventPriority;
+  }
+> = {
+  high: {
+    label: '▲ Alta',
+    shortDesc: 'Urgente • Fica no topo e prioriza meta',
+    badgeCls: 'bg-rose-500/15 text-rose-400 border-rose-500/35 hover:bg-rose-500/25',
+    selectorActiveCls: 'bg-rose-500/20 text-rose-400 border-rose-500/40',
+    stripeCls: 'border-l-4 border-l-rose-500',
+    next: 'low',
+  },
+  normal: {
+    label: '● Média',
+    shortDesc: 'Importante • Prioridade padrão do dia',
+    badgeCls: 'bg-amber-500/15 text-amber-400 border-amber-500/35 hover:bg-amber-500/25',
+    selectorActiveCls: 'bg-amber-500/20 text-amber-400 border-amber-500/40',
+    stripeCls: 'border-l-4 border-l-amber-400',
+    next: 'high',
+  },
+  low: {
+    label: '▽ Baixa',
+    shortDesc: 'Leve • Opcional / fazer se sobrar tempo',
+    badgeCls: 'bg-teal-500/15 text-teal-400 border-teal-500/35 hover:bg-teal-500/25',
+    selectorActiveCls: 'bg-teal-500/20 text-teal-400 border-teal-500/40',
+    stripeCls: 'border-l-4 border-l-teal-500',
+    next: 'normal',
+  },
+};
 
 const RECURRENCE_LABELS: Record<CalendarRecurrence, string> = {
   none: 'Não se repete',
@@ -133,7 +199,13 @@ export const StatsView: React.FC<StatsViewProps> = ({
   onUpdateCalendarEvents,
 }) => {
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayStr());
+  const [calendarViewMode, setCalendarViewMode] = useState<'month' | 'week'>('month');
+  const [agendaSortBy, setAgendaSortBy] = useState<'priority' | 'time'>('priority');
+  const [priorityFilter, setPriorityFilter] = useState<'all' | EventPriority>('all');
+  const [isComposerOpen, setIsComposerOpen] = useState(true);
   const [newItemTitle, setNewItemTitle] = useState('');
+  const [newItemNotes, setNewItemNotes] = useState('');
+  const [newItemPriority, setNewItemPriority] = useState<EventPriority>('normal');
   const [newItemType, setNewItemType] = useState<CalendarEventType>('task');
   const [newItemTime, setNewItemTime] = useState('');
   const [newItemLink, setNewItemLink] = useState('');
@@ -161,7 +233,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
     [validDecks]
   );
 
-  // Lista todos os itens recorrentes cadastrados para projeção nas datas seguintes
   const recurringOrigins = useMemo(() => {
     const list: { originDate: string; item: CalendarEventItem }[] = [];
     Object.entries(eventsMap).forEach(([dateStr, items]) => {
@@ -175,7 +246,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
     return list;
   }, [eventsMap]);
 
-  // Resolve os itens diretos + recorrentes de qualquer data (respeitando datas excluídas)
   const getItemsForDate = (targetDateStr: string): DisplayCalendarItem[] => {
     const rawDirect = Array.isArray(eventsMap[targetDateStr])
       ? eventsMap[targetDateStr]
@@ -216,12 +286,26 @@ export const StatsView: React.FC<StatsViewProps> = ({
       }
     });
 
-    return [...directItems, ...projectedItems].sort((a, b) =>
-      (a.time || '99:99').localeCompare(b.time || '99:99')
-    );
+    // Ordenação efetiva: pendentes primeiro -> por Prioridade (Alta > Média > Baixa) ou Horário
+    return [...directItems, ...projectedItems].sort((a, b) => {
+      if (a.isCompletedOnDate !== b.isCompletedOnDate) {
+        return a.isCompletedOnDate ? 1 : -1;
+      }
+      if (agendaSortBy === 'priority') {
+        const pA = PRIORITY_RANK[a.priority || 'normal'];
+        const pB = PRIORITY_RANK[b.priority || 'normal'];
+        if (pA !== pB) return pA - pB;
+        return (a.time || '99:99').localeCompare(b.time || '99:99');
+      }
+      const timeCmp = (a.time || '99:99').localeCompare(b.time || '99:99');
+      if (timeCmp !== 0) return timeCmp;
+      return (
+        PRIORITY_RANK[a.priority || 'normal'] -
+        PRIORITY_RANK[b.priority || 'normal']
+      );
+    });
   };
 
-  // Tarefas únicas de dias anteriores que ainda não foram concluídas
   const overdueTasks = useMemo(() => {
     const todayStr = getTodayStr();
     const list: { originDate: string; item: CalendarEventItem }[] = [];
@@ -239,10 +323,13 @@ export const StatsView: React.FC<StatsViewProps> = ({
       });
     });
 
-    return list;
+    return list.sort(
+      (a, b) =>
+        PRIORITY_RANK[a.item.priority || 'normal'] -
+        PRIORITY_RANK[b.item.priority || 'normal']
+    );
   }, [eventsMap]);
 
-  // Mapa de revisões previstas pelo FSRS por data (YYYY-MM-DD)
   const forecastByDateStr = useMemo(() => {
     const map: Record<string, number> = {};
     const todayStr = getTodayStr();
@@ -272,21 +359,29 @@ export const StatsView: React.FC<StatsViewProps> = ({
     return map;
   }, [activeDecksList]);
 
-  // Próxima prova futura cadastrada na agenda
   const nextUpcomingExam = useMemo(() => {
     const todayStr = getTodayStr();
     const futureDates = Object.keys(eventsMap)
       .filter((d) => d >= todayStr)
       .sort();
 
+    const upcomingExams: { dateStr: string; exam: CalendarEventItem }[] = [];
     for (const dateStr of futureDates) {
       const items = Array.isArray(eventsMap[dateStr]) ? eventsMap[dateStr] : [];
-      const exam = items.find((i) => i.type === 'exam');
-      if (exam) {
-        return { dateStr, exam };
-      }
+      items
+        .filter((i) => i.type === 'exam')
+        .forEach((exam) => upcomingExams.push({ dateStr, exam }));
     }
-    return null;
+    if (upcomingExams.length === 0) return null;
+    // Prioriza provas de Alta prioridade caso sejam na mesma semana, ou a mais próxima
+    upcomingExams.sort((a, b) => {
+      if (a.dateStr !== b.dateStr) return a.dateStr.localeCompare(b.dateStr);
+      return (
+        PRIORITY_RANK[a.exam.priority || 'normal'] -
+        PRIORITY_RANK[b.exam.priority || 'normal']
+      );
+    });
+    return upcomingExams[0];
   }, [eventsMap]);
 
   const updateEvents = (nextMap: Record<string, CalendarEventItem[]>) => {
@@ -298,6 +393,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
   const resetFormInputs = (targetDateStr = selectedDate) => {
     setNewItemTitle('');
+    setNewItemNotes('');
+    setNewItemPriority('normal');
     setNewItemTime('');
     setNewItemLink('');
     setNewItemRecurrence('none');
@@ -318,7 +415,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
     });
   };
 
-  // Encontra a primeira data (a partir de baseDateStr) que coincide com os dias da semana selecionados
   const findFirstMatchingDateStr = (
     baseDateStr: string,
     daysOfWeek: number[]
@@ -343,6 +439,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
     if (!newItemTitle.trim()) return;
 
     const trimmedTime = newItemTime.trim();
+    const trimmedNotes = newItemNotes.trim();
     const effectiveRecurrence: CalendarRecurrence =
       newItemType === 'exam' ? 'none' : newItemRecurrence;
 
@@ -371,6 +468,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
         const updatedItem: CalendarEventItem = {
           id: item.id,
           title: newItemTitle.trim(),
+          notes: trimmedNotes || undefined,
+          priority: newItemPriority,
           type: newItemType,
           completed: newItemType === 'task' ? !!item.completed : false,
           recurrence: effectiveRecurrence,
@@ -402,6 +501,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
       const newItem: CalendarEventItem = {
         id: `ev-${Date.now()}`,
         title: newItemTitle.trim(),
+        notes: trimmedNotes || undefined,
+        priority: newItemPriority,
         type: newItemType,
         completed: false,
         recurrence: effectiveRecurrence,
@@ -425,6 +526,21 @@ export const StatsView: React.FC<StatsViewProps> = ({
       }
       resetFormInputs(startDateStr);
     }
+  };
+
+  // Alterna a prioridade em 1 clique direto no cartão da lista (Baixa -> Média -> Alta)
+  const handleCycleItemPriority = (displayItem: DisplayCalendarItem) => {
+    const originDate = displayItem.originDate;
+    const originItems = Array.isArray(eventsMap[originDate])
+      ? eventsMap[originDate]
+      : [];
+    const currentP: EventPriority = displayItem.priority || 'normal';
+    const nextP = PRIORITY_META[currentP].next;
+
+    const updated = originItems.map((item) =>
+      item.id === displayItem.id ? { ...item, priority: nextP } : item
+    );
+    updateEvents({ ...eventsMap, [originDate]: updated });
   };
 
   const handleToggleTask = (displayItem: DisplayCalendarItem) => {
@@ -455,7 +571,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
     updateEvents({ ...eventsMap, [originDate]: updated });
   };
 
-  // Exclui toda a série (ou um evento único)
   const handleDeleteEntireSeries = (displayItem: DisplayCalendarItem) => {
     const originDate = displayItem.originDate;
     const originItems = Array.isArray(eventsMap[originDate])
@@ -475,7 +590,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
     }
   };
 
-  // Exclui o evento recorrente apenas na data selecionada (mantendo os outros dias)
   const handleDeleteOnlyThisDate = (displayItem: DisplayCalendarItem) => {
     const originDate = displayItem.originDate;
     const originItems = Array.isArray(eventsMap[originDate])
@@ -513,9 +627,12 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
   const handleStartEditItem = (displayItem: DisplayCalendarItem) => {
     setPendingDeleteKey(null);
+    setIsComposerOpen(true);
     setEditingItemId(displayItem.id);
     setEditingOriginDate(displayItem.originDate);
     setNewItemTitle(displayItem.title);
+    setNewItemNotes(displayItem.notes || '');
+    setNewItemPriority(displayItem.priority || 'normal');
     setNewItemType(displayItem.type || 'task');
     setNewItemTime(displayItem.time || '');
     setNewItemRecurrence(displayItem.recurrence || 'none');
@@ -531,7 +648,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
       ]);
     }
     if (displayItem.deckId) setNewItemLink(`deck:${displayItem.deckId}`);
-    else if (displayItem.folderId) setNewItemLink(`folder:${displayItem.folderId}`);
+    else if (displayItem.folderId)
+      setNewItemLink(`folder:${displayItem.folderId}`);
     else setNewItemLink('');
   };
 
@@ -637,6 +755,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
     return null;
   };
 
+  // Cálculo inteligente de ritmo de prova levando em conta a Prioridade escolhida:
+  // - Alta: reserva margem de segurança de 2 dias antes da prova para revisão final
+  // - Média: distribui até a véspera
+  // - Baixa: ritmo flexível / simulado leve
   const getExamMetrics = (examDateStr: string, item: CalendarEventItem) => {
     const todayStr = getTodayStr();
     const todayNoon = new Date(todayStr + 'T12:00:00');
@@ -646,90 +768,25 @@ export const StatsView: React.FC<StatsViewProps> = ({
     );
     const target = resolveLinkedTarget(item);
     const newCardsCount = target ? target.newCardsCount : 0;
+    const p = item.priority || 'normal';
+
+    const studyWindowDays =
+      p === 'high' && daysLeft > 2
+        ? daysLeft - 2
+        : Math.max(daysLeft, 1);
+
     const newPerDay =
       daysLeft > 0 && newCardsCount > 0
-        ? Math.ceil(newCardsCount / daysLeft)
+        ? Math.ceil(newCardsCount / studyWindowDays)
         : 0;
 
-    return { daysLeft, target, newCardsCount, newPerDay };
-  };
-
-  const renderMastery = () => {
-    const gCards = activeDecksList.flatMap((d) => d.cards || []);
-    const gStats = getCardStats(gCards);
-    const totalC = gCards.length || 1;
-    return (
-      <div className="bg-slate-900/60 backdrop-blur-sm rounded-3xl p-5 sm:p-6 border border-slate-800 shadow-xl relative overflow-hidden group flex flex-col h-full justify-between animate-pop delay-300">
-        <div className="absolute top-0 right-0 p-32 bg-blue-500/5 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none"></div>
-        <div>
-          <div className="flex justify-between items-center mb-6 relative z-10">
-            <h3 className="font-bold text-slate-100 flex items-center gap-2">
-              <PieChart className="w-5 h-5 text-blue-400" /> Domínio Global
-            </h3>
-            <span className="text-xl font-black text-blue-400">
-              {gCards.length}{' '}
-              <span className="text-sm text-slate-500">cartões</span>
-            </span>
-          </div>
-          <div className="w-full flex h-4 rounded-full overflow-hidden border border-slate-800 mb-6 relative z-10">
-            <div
-              title={`Novos: ${gStats.new}`}
-              className="bg-blue-500"
-              style={{ width: `${(gStats.new / totalC) * 100}%` }}
-            ></div>
-            <div
-              title={`Aprender: ${gStats.learning}`}
-              className="bg-rose-500"
-              style={{ width: `${(gStats.learning / totalC) * 100}%` }}
-            ></div>
-            <div
-              title={`Revisar: ${gStats.review}`}
-              className="bg-emerald-400"
-              style={{ width: `${(gStats.review / totalC) * 100}%` }}
-            ></div>
-            <div
-              title={`Aprendidos: ${gStats.learned}`}
-              className="bg-slate-600"
-              style={{ width: `${(gStats.learned / totalC) * 100}%` }}
-            ></div>
-          </div>
-        </div>
-        <div className="grid grid-cols-4 gap-2 text-center relative z-10 mt-auto">
-          <div className="flex flex-col">
-            <span className="text-[10px] uppercase text-slate-500 font-bold mb-1">
-              Novos
-            </span>
-            <span className="text-sm font-semibold text-blue-400">
-              {gStats.new}
-            </span>
-          </div>
-          <div className="flex flex-col">
-            <span className="text-[10px] uppercase text-slate-500 font-bold mb-1">
-              Aprender
-            </span>
-            <span className="text-sm font-semibold text-rose-400">
-              {gStats.learning}
-            </span>
-          </div>
-          <div className="flex flex-col">
-            <span className="text-[10px] uppercase text-slate-500 font-bold mb-1">
-              Revisar
-            </span>
-            <span className="text-sm font-semibold text-emerald-400">
-              {gStats.review}
-            </span>
-          </div>
-          <div className="flex flex-col">
-            <span className="text-[10px] uppercase text-slate-500 font-bold mb-1">
-              Prontos
-            </span>
-            <span className="text-sm font-semibold text-slate-400">
-              {gStats.learned}
-            </span>
-          </div>
-        </div>
-      </div>
-    );
+    return {
+      daysLeft,
+      target,
+      newCardsCount,
+      newPerDay,
+      hasSafetyBuffer: p === 'high' && daysLeft > 2,
+    };
   };
 
   const renderCalendar = () => {
@@ -737,182 +794,237 @@ export const StatsView: React.FC<StatsViewProps> = ({
     const month = calendarMonth.getMonth();
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const firstDay = new Date(year, month, 1).getDay();
-    const prevMonth = () => setCalendarMonth(new Date(year, month - 1, 1));
-    const nextMonth = () => setCalendarMonth(new Date(year, month + 1, 1));
-    const monthNames = [
-      'Janeiro',
-      'Fevereiro',
-      'Março',
-      'Abril',
-      'Maio',
-      'Junho',
-      'Julho',
-      'Agosto',
-      'Setembro',
-      'Outubro',
-      'Novembro',
-      'Dezembro',
-    ];
-    const dayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-    const cells: React.ReactNode[] = [];
-    let monthTotalRevisions = 0;
 
-    for (let i = 0; i < firstDay; i++) {
-      cells.push(<div key={`empty-${i}`} className="p-2"></div>);
-    }
+    const prevPeriod = () => {
+      if (calendarViewMode === 'week') {
+        const cur = new Date(selectedDate + 'T12:00:00');
+        cur.setDate(cur.getDate() - 7);
+        const y = cur.getFullYear();
+        const m = String(cur.getMonth() + 1).padStart(2, '0');
+        const d = String(cur.getDate()).padStart(2, '0');
+        const nextStr = `${y}-${m}-${d}`;
+        setSelectedDate(nextStr);
+        setCalendarMonth(new Date(y, cur.getMonth(), 1));
+      } else {
+        setCalendarMonth(new Date(year, month - 1, 1));
+      }
+    };
+
+    const nextPeriod = () => {
+      if (calendarViewMode === 'week') {
+        const cur = new Date(selectedDate + 'T12:00:00');
+        cur.setDate(cur.getDate() + 7);
+        const y = cur.getFullYear();
+        const m = String(cur.getMonth() + 1).padStart(2, '0');
+        const d = String(cur.getDate()).padStart(2, '0');
+        const nextStr = `${y}-${m}-${d}`;
+        setSelectedDate(nextStr);
+        setCalendarMonth(new Date(y, cur.getMonth(), 1));
+      } else {
+        setCalendarMonth(new Date(year, month + 1, 1));
+      }
+    };
+
     const todayStr = getTodayStr();
     const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
     const nowDate = new Date();
     const isCurrentMonthView =
       year === nowDate.getFullYear() && month === nowDate.getMonth();
 
+    let monthTotalRevisions = 0;
+    let monthActiveDays = 0;
+    let monthCompletedTasks = 0;
+
     for (let d = 1; d <= daysInMonth; d++) {
-      const dateObj = new Date(year, month, d, 12, 0, 0);
+      const y = year;
+      const m = String(month + 1).padStart(2, '0');
+      const dy = String(d).padStart(2, '0');
+      const dStr = `${y}-${m}-${dy}`;
+      const c = getDailyCount(dStr);
+      monthTotalRevisions += c;
+      if (c > 0 || streakRecoveries.includes(dStr)) monthActiveDays++;
+      const dItems = getItemsForDate(dStr);
+      monthCompletedTasks += dItems.filter(
+        (i) => i.type === 'task' && i.isCompletedOnDate
+      ).length;
+    }
+
+    const buildDayCell = (dateObj: Date, tallMode = false) => {
       const y = dateObj.getFullYear();
       const m = String(dateObj.getMonth() + 1).padStart(2, '0');
       const dy = String(dateObj.getDate()).padStart(2, '0');
       const dateStr = `${y}-${m}-${dy}`;
+      const dayNum = dateObj.getDate();
 
       const count = getDailyCount(dateStr);
       const forecastCount = forecastByDateStr[dateStr] || 0;
       const isToday = dateStr === todayStr;
       const isFuture = dateStr > todayStr;
       const isSelected = dateStr === selectedDate;
-      monthTotalRevisions += count;
-
-      const isPast = dateObj < todayStart;
       const isRecovered = streakRecoveries.includes(dateStr);
       const isCompleted = count > 0 || isRecovered;
 
       const dayItems = getItemsForDate(dateStr);
-      const tasks = dayItems.filter((i) => i.type === 'task');
-      const pendingTasksCount = tasks.filter((t) => !t.isCompletedOnDate).length;
-      const completedTasksCount = tasks.filter((t) => t.isCompletedOnDate).length;
-      const remindersCount = dayItems.filter((i) => i.type === 'reminder').length;
+      const pendingItems = dayItems.filter((i) => !i.isCompletedOnDate);
+      const hasHighPriorityPending = pendingItems.some(
+        (i) => i.priority === 'high'
+      );
+      const hasNormalPriorityPending = pendingItems.some(
+        (i) => (i.priority || 'normal') === 'normal'
+      );
+      const hasLowPriorityPending = pendingItems.some(
+        (i) => i.priority === 'low'
+      );
       const examsCount = dayItems.filter((i) => i.type === 'exam').length;
 
-      let bg = 'bg-slate-900/50 border-slate-800 text-slate-400 hover:border-slate-700';
+      let cellClasses = 'app-inset border text-slate-200 hover:opacity-95';
       if (isCompleted) {
         if (count === 0 && isRecovered) {
-          bg = 'bg-indigo-900/60 border-indigo-500/40 text-indigo-200';
-        } else if (count > 0 && count < 5) {
-          bg = 'bg-emerald-900/60 border-emerald-900 text-emerald-200';
-        } else if (count >= 5 && count < 15) {
-          bg = 'bg-emerald-700/80 border-emerald-700 text-emerald-100';
-        } else if (count >= 15 && count < 30) {
-          bg = 'bg-emerald-500 border-emerald-400 text-white';
-        } else if (count >= 30) {
-          bg =
-            'bg-emerald-400 border-emerald-300 shadow-[0_0_10px_rgba(52,211,153,0.4)] text-slate-900 font-bold';
+          cellClasses = 'glass-pill-accent';
+        } else if (count > 0 && count < 10) {
+          cellClasses = 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400';
+        } else {
+          cellClasses = 'bg-emerald-500/30 border-emerald-500/50 text-emerald-300 font-bold';
         }
       } else if (examsCount > 0) {
-        bg = 'bg-purple-950/50 border-purple-500/40 text-purple-200 hover:border-purple-400/60';
+        cellClasses = 'bg-purple-500/15 border-purple-400/40 text-purple-300';
+      } else if (hasHighPriorityPending) {
+        cellClasses = 'bg-rose-500/10 border-rose-400/40 text-slate-100';
       }
 
-      cells.push(
+      return (
         <div
-          key={d}
+          key={dateStr}
           tabIndex={0}
           onClick={() => {
             setSelectedDate(dateStr);
             resetFormInputs(dateStr);
           }}
-          className={`relative flex flex-col items-center justify-center h-14 w-full rounded-xl border transition-all group cursor-pointer focus:outline-none hover:scale-105 hover:z-20 ${bg} ${
-            isSelected
-              ? 'ring-2 ring-indigo-400 ring-offset-2 ring-offset-slate-950 z-10'
-              : ''
+          className={`relative flex flex-col justify-between p-2 ${
+            tallMode ? 'min-h-[140px]' : 'h-16 sm:h-[74px]'
+          } w-full rounded-xl border transition-all group cursor-pointer focus:outline-none ${cellClasses} ${
+            isSelected ? 'z-10 scale-[1.02]' : ''
           }`}
+          style={
+            isSelected
+              ? {
+                  borderColor: 'var(--accent-primary)',
+                  boxShadow:
+                    '0 0 0 2px var(--accent-primary), 0 8px 20px -6px var(--accent-glow)',
+                }
+              : undefined
+          }
         >
-          <span className="text-sm pointer-events-none leading-none">{d}</span>
-
-          {isFuture && forecastCount > 0 && (
-            <span className="text-[9px] font-bold text-indigo-300/80 leading-none mt-1 pointer-events-none">
-              {forecastCount}p
+          <div className="flex items-center justify-between gap-1 w-full">
+            <span className="text-xs sm:text-sm font-bold leading-none text-slate-100">
+              {dayNum}
             </span>
-          )}
 
-          <div className="flex items-center gap-1 mt-1 pointer-events-none">
-            {isToday && (
+            {isToday ? (
               <span
-                className="w-1.5 h-1.5 rounded-full bg-indigo-400"
-                title="Hoje"
-              />
-            )}
-            {examsCount > 0 && (
+                className="text-[8px] font-extrabold uppercase px-1.5 py-0.5 rounded-full"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  color: 'var(--accent-primary)',
+                }}
+              >
+                Hoje
+              </span>
+            ) : hasHighPriorityPending ? (
               <span
-                className="w-1.5 h-1.5 rounded-full bg-purple-400 shadow-[0_0_5px_rgba(192,132,252,0.9)]"
-                title={`${examsCount} prova(s)`}
-              />
-            )}
-            {pendingTasksCount > 0 && (
-              <span
-                className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_4px_rgba(251,191,36,0.8)]"
-                title={`${pendingTasksCount} tarefa(s) pendente(s)`}
-              />
-            )}
-            {pendingTasksCount === 0 && completedTasksCount > 0 && (
-              <span
-                className="w-1.5 h-1.5 rounded-full bg-emerald-300"
-                title="Todas as tarefas concluídas"
-              />
-            )}
-            {remindersCount > 0 && (
-              <span
-                className="w-1.5 h-1.5 rounded-full bg-rose-400 shadow-[0_0_4px_rgba(251,113,133,0.8)]"
-                title={`${remindersCount} lembrete(s)`}
-              />
-            )}
+                className="text-[9px] font-black text-rose-400 leading-none"
+                title="Possui item de Alta Prioridade"
+              >
+                ▲
+              </span>
+            ) : examsCount > 0 ? (
+              <GraduationCap className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+            ) : null}
           </div>
 
-          <div className="absolute bottom-full mb-1.5 opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-all duration-200 translate-y-1 group-hover:translate-y-0 group-focus:translate-y-0 bg-slate-800/95 text-slate-200 text-[10px] font-medium px-2.5 py-1.5 rounded-lg pointer-events-none whitespace-nowrap z-50 shadow-xl border border-slate-700/80 flex flex-col items-center backdrop-blur-md">
-            {isFuture ? (
-              <span
-                className={
-                  forecastCount > 0
-                    ? 'text-indigo-300 font-bold text-xs'
-                    : 'text-slate-400'
-                }
-              >
-                {forecastCount} {forecastCount === 1 ? 'revisão prevista' : 'revisões previstas'}
+          {tallMode && dayItems.length > 0 && (
+            <div className="flex flex-col gap-1 my-1 overflow-hidden">
+              {dayItems.slice(0, 3).map((ev) => {
+                const pMeta = PRIORITY_META[ev.priority || 'normal'];
+                return (
+                  <div
+                    key={`${ev.originDate}-${ev.id}`}
+                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded app-surface border ${pMeta.stripeCls} truncate ${
+                      ev.isCompletedOnDate ? 'line-through opacity-50' : 'text-slate-100'
+                    }`}
+                  >
+                    {ev.title}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-1 w-full mt-auto">
+            {count > 0 ? (
+              <span className="text-[9px] sm:text-[10px] font-bold text-emerald-400 leading-none tabular-nums">
+                {count}r
+              </span>
+            ) : isFuture && forecastCount > 0 ? (
+              <span className="text-[9px] sm:text-[10px] font-semibold text-slate-400 leading-none tabular-nums">
+                +{forecastCount}
               </span>
             ) : (
-              <span
-                className={
-                  count > 0 ? 'text-emerald-400 font-bold text-xs' : 'text-slate-400'
-                }
-              >
-                {count} revisões
-                {isToday && forecastCount > 0 ? ` • ${forecastCount} pendentes` : ''}
-              </span>
+              <span />
             )}
-            {dayItems.length > 0 && (
-              <span className="text-amber-300 text-[9px] mt-0.5 font-semibold">
-                {[
-                  examsCount > 0 ? `${examsCount} prova(s)` : '',
-                  tasks.length > 0 ? `${tasks.length} tarefa(s)` : '',
-                  remindersCount > 0 ? `${remindersCount} lembrete(s)` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' • ')}
-              </span>
-            )}
-            {isRecovered && count === 0 && (
-              <span className="text-indigo-300 text-[9px] mt-0.5 uppercase tracking-wider">
-                Recuperada
-              </span>
-            )}
-            {isPast && !isCompleted && (
-              <span className="text-indigo-300 text-[9px] mt-0.5 uppercase tracking-wider">
-                Clique p/ agenda ou recuperar
-              </span>
-            )}
+
+            {/* Indicadores coloridos por nível de prioridade */}
+            <div className="flex items-center gap-1">
+              {hasHighPriorityPending && (
+                <span
+                  className="w-2 h-2 rounded-full bg-rose-500"
+                  title="Prioridade Alta"
+                />
+              )}
+              {hasNormalPriorityPending && (
+                <span
+                  className="w-2 h-2 rounded-full bg-amber-400"
+                  title="Prioridade Média"
+                />
+              )}
+              {hasLowPriorityPending && (
+                <span
+                  className="w-2 h-2 rounded-full bg-teal-400"
+                  title="Prioridade Baixa"
+                />
+              )}
+            </div>
           </div>
         </div>
       );
+    };
+
+    const monthCells: React.ReactNode[] = [];
+    for (let i = 0; i < firstDay; i++) {
+      monthCells.push(<div key={`empty-${i}`} className="p-2" />);
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      monthCells.push(buildDayCell(new Date(year, month, d, 12, 0, 0), false));
     }
 
-    const selectedDayItems = getItemsForDate(selectedDate);
     const selectedDateObj = new Date(selectedDate + 'T12:00:00');
+    const weekStartObj = new Date(selectedDateObj);
+    weekStartObj.setDate(selectedDateObj.getDate() - selectedDateObj.getDay());
+    const weekCells: React.ReactNode[] = [];
+    for (let i = 0; i < 7; i++) {
+      const wd = new Date(weekStartObj);
+      wd.setDate(weekStartObj.getDate() + i);
+      weekCells.push(buildDayCell(wd, true));
+    }
+
+    const allSelectedDayItems = getItemsForDate(selectedDate);
+    const filteredDayItems =
+      priorityFilter === 'all'
+        ? allSelectedDayItems
+        : allSelectedDayItems.filter(
+            (i) => (i.priority || 'normal') === priorityFilter
+          );
+
     const selectedIsPast = selectedDateObj < todayStart;
     const selectedIsFuture = selectedDate > todayStr;
     const selectedCount = getDailyCount(selectedDate);
@@ -921,627 +1033,886 @@ export const StatsView: React.FC<StatsViewProps> = ({
     const selectedCanRecover =
       selectedIsPast && selectedCount === 0 && !selectedIsRecovered;
     const formattedSelectedDate = selectedDate.split('-').reverse().join('/');
+    const selectedWeekdayName = WEEKDAY_FULL[selectedDateObj.getDay()];
 
     return (
-      <div className="bg-slate-900/60 backdrop-blur-sm rounded-3xl p-5 sm:p-6 border border-slate-800 shadow-xl overflow-hidden flex flex-col h-full relative animate-pop delay-100">
-        <div className="absolute top-0 right-0 p-32 bg-emerald-500/5 rounded-full blur-3xl -mr-16 -mt-16 pointer-events-none"></div>
-        <div className="flex justify-between items-start mb-5 relative z-10">
-          <div>
-            <h3 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-              <CalendarDays className="w-5 h-5 text-emerald-400" /> Calendário & Agenda
-            </h3>
-            <div className="flex items-center gap-3 mt-3 flex-wrap">
-              <button
-                type="button"
-                onClick={prevMonth}
-                className="p-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-300 transition-colors"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="text-sm font-semibold text-slate-200 uppercase tracking-wider min-w-[130px] text-center">
-                {monthNames[month]} {year}
-              </span>
-              <button
-                type="button"
-                onClick={nextMonth}
-                className="p-1.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-300 transition-colors"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              {(selectedDate !== todayStr || !isCurrentMonthView) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const current = new Date();
-                    setCalendarMonth(
-                      new Date(current.getFullYear(), current.getMonth(), 1)
-                    );
-                    setSelectedDate(todayStr);
-                    resetFormInputs(todayStr);
-                  }}
-                  className="text-[11px] font-bold text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-2.5 py-1 rounded-lg transition-colors"
-                >
-                  Ir para Hoje
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="text-right bg-slate-950/50 px-4 py-2 rounded-2xl border border-slate-800/80">
-            <span className="text-2xl font-black text-emerald-400">
-              {monthTotalRevisions}
-            </span>
-            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">
-              Revisões no Mês
-            </p>
-          </div>
-        </div>
-
-        <div className="relative z-10 w-full">
-          <div className="grid grid-cols-7 gap-1.5 mb-2">
-            {dayNames.map((day) => (
-              <div
-                key={day}
-                className="text-center text-[10px] font-bold text-slate-500 uppercase tracking-widest"
-              >
-                {day}
+      <div className="vivid-card rounded-3xl p-5 sm:p-7 border overflow-hidden relative">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 xl:gap-8">
+          {/* COLUNA ESQUERDA: CALENDÁRIO */}
+          <div className="xl:col-span-7 flex flex-col gap-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-xl font-black text-slate-100">
+                  Calendário & Rotina
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Organize revisões, tarefas e provas por prioridade
+                </p>
               </div>
-            ))}
-          </div>
-          <div className="grid grid-cols-7 gap-1.5">{cells}</div>
-        </div>
 
-        <div className="mt-6 pt-5 border-t border-slate-800/80 relative z-10 flex flex-col gap-4">
-          {/* Aviso de tarefas atrasadas de dias anteriores */}
-          {overdueTasks.length > 0 && (
-            <div className="bg-amber-950/30 border border-amber-500/35 rounded-2xl px-3.5 py-2.5 flex flex-col gap-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-amber-200">
-                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>
-                    {overdueTasks.length === 1
-                      ? '1 tarefa pendente de dia anterior'
-                      : `${overdueTasks.length} tarefas pendentes de dias anteriores`}
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex glass-segment p-1 rounded-xl gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setCalendarViewMode('month')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                      calendarViewMode === 'month'
+                        ? 'glass-segment-active'
+                        : 'border-transparent text-slate-400 hover:text-slate-100'
+                    }`}
+                  >
+                    Mês
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCalendarViewMode('week')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                      calendarViewMode === 'week'
+                        ? 'glass-segment-active'
+                        : 'border-transparent text-slate-400 hover:text-slate-100'
+                    }`}
+                  >
+                    Semana
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1 app-inset p-1 rounded-xl border">
+                  <button
+                    type="button"
+                    onClick={prevPeriod}
+                    className="p-1.5 hover:bg-slate-800/30 rounded-lg text-slate-300"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <span className="text-xs sm:text-sm font-bold text-slate-100 px-2 min-w-[125px] text-center">
+                    {MONTH_NAMES[month]} {year}
                   </span>
-                </div>
-                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setShowOverdueDetails((prev) => !prev)}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 hover:text-amber-200 px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 transition-colors"
+                    onClick={nextPeriod}
+                    className="p-1.5 hover:bg-slate-800/30 rounded-lg text-slate-300"
                   >
-                    {showOverdueDetails ? (
-                      <>
-                        Ocultar <ChevronUp className="w-3.5 h-3.5" />
-                      </>
-                    ) : (
-                      <>
-                        Ver <ChevronDown className="w-3.5 h-3.5" />
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleMoveAllOverdueToToday}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 px-2.5 py-1 rounded-lg transition-all active:scale-95"
-                  >
-                    Mover para hoje <ArrowRight className="w-3.5 h-3.5" />
+                    <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
-              </div>
 
-              {showOverdueDetails && (
-                <div className="flex flex-col gap-1.5 pt-2 border-t border-amber-500/20 max-h-36 overflow-y-auto custom-scrollbar">
-                  {overdueTasks.map(({ originDate, item }) => (
-                    <div
-                      key={`${originDate}-${item.id}`}
-                      className="flex items-center justify-between gap-2 bg-slate-950/70 border border-slate-800/90 rounded-xl px-3 py-1.5 text-xs"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[10px] font-bold text-amber-400/90 bg-amber-500/10 px-1.5 py-0.5 rounded shrink-0">
-                          {originDate.split('-').reverse().slice(0, 2).join('/')}
-                        </span>
-                        <span className="text-slate-200 truncate font-medium">
-                          {item.title}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCompleteSingleOverdue(originDate, item)
-                          }
-                          className="p-1 text-slate-400 hover:text-emerald-400 rounded-lg hover:bg-slate-800 transition-colors"
-                          title="Marcar como concluída"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleMoveSingleOverdueToToday(originDate, item)
-                          }
-                          className="text-[10px] font-bold text-indigo-300 hover:text-white bg-indigo-500/15 hover:bg-indigo-600 px-2 py-1 rounded-lg border border-indigo-500/30 transition-colors"
-                        >
-                          Hoje
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                {(selectedDate !== todayStr || !isCurrentMonthView) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const current = new Date();
+                      setCalendarMonth(
+                        new Date(current.getFullYear(), current.getMonth(), 1)
+                      );
+                      setSelectedDate(todayStr);
+                      resetFormInputs(todayStr);
+                    }}
+                    className="text-xs font-bold px-3 py-2 rounded-xl border app-inset text-slate-200 hover:text-slate-100"
+                  >
+                    Hoje
+                  </button>
+                )}
+              </div>
             </div>
-          )}
 
-          {nextUpcomingExam && (
-            <div
-              onClick={() => {
-                const examDate = new Date(nextUpcomingExam.dateStr + 'T12:00:00');
-                setCalendarMonth(
-                  new Date(examDate.getFullYear(), examDate.getMonth(), 1)
-                );
-                setSelectedDate(nextUpcomingExam.dateStr);
-                resetFormInputs(nextUpcomingExam.dateStr);
-              }}
-              className="flex flex-wrap items-center justify-between gap-2 bg-purple-950/30 hover:bg-purple-950/45 border border-purple-500/30 rounded-2xl px-3.5 py-2.5 cursor-pointer transition-colors"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <GraduationCap className="w-4 h-4 text-purple-400 shrink-0" />
-                <span className="text-xs font-bold text-purple-200 truncate">
-                  Próxima Prova: {nextUpcomingExam.exam.title}
+            {/* Resumo do mês */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="app-inset border rounded-2xl px-3.5 py-2.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Revisões no Mês
                 </span>
-                <span className="text-[11px] text-purple-300/80 font-semibold shrink-0">
-                  ({nextUpcomingExam.dateStr.split('-').reverse().join('/')})
+                <span className="text-xl font-black text-emerald-400 tabular-nums">
+                  {monthTotalRevisions}
                 </span>
               </div>
-              {(() => {
-                const { daysLeft, newPerDay, newCardsCount } = getExamMetrics(
-                  nextUpcomingExam.dateStr,
-                  nextUpcomingExam.exam
-                );
-                return (
-                  <div className="flex items-center gap-2 text-[11px] font-bold">
-                    <span className="bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded-lg">
-                      {daysLeft === 0
-                        ? 'É hoje!'
-                        : daysLeft === 1
-                        ? 'Falta 1 dia'
-                        : `Faltam ${daysLeft} dias`}
-                    </span>
-                    {newPerDay > 0 && (
-                      <span className="text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-lg">
-                        ~{newPerDay} novos/dia ({newCardsCount})
-                      </span>
-                    )}
+              <div className="app-inset border rounded-2xl px-3.5 py-2.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Dias Ativos
+                </span>
+                <span className="text-xl font-black text-slate-100 tabular-nums">
+                  {monthActiveDays}
+                  <span className="text-xs font-semibold text-slate-500 ml-1">
+                    /{daysInMonth}
+                  </span>
+                </span>
+              </div>
+              <div className="app-inset border rounded-2xl px-3.5 py-2.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                  Tarefas Concluídas
+                </span>
+                <span className="text-xl font-black text-amber-400 tabular-nums">
+                  {monthCompletedTasks}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <div className="grid grid-cols-7 gap-2 mb-2">
+                {WEEKDAY_SHORT.map((day) => (
+                  <div
+                    key={day}
+                    className="text-center text-[10px] font-extrabold text-slate-400 uppercase tracking-widest"
+                  >
+                    {day}
                   </div>
-                );
-              })()}
+                ))}
+              </div>
+              <div className="grid grid-cols-7 gap-2">
+                {calendarViewMode === 'week' ? weekCells : monthCells}
+              </div>
             </div>
-          )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-bold text-slate-100">
-                {selectedDate === todayStr
-                  ? `Hoje (${formattedSelectedDate})`
-                  : `Dia ${formattedSelectedDate}`}
-              </span>
-              {!selectedIsFuture && (
-                <span className="text-xs font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-lg">
-                  {selectedCount} {selectedCount === 1 ? 'revisão' : 'revisões'}
+            {/* Legenda das prioridades */}
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t text-[11px] text-slate-400"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="flex flex-wrap items-center gap-3 font-semibold">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-rose-500" /> Alta
+                  (Urgente)
                 </span>
-              )}
-              {(selectedIsFuture || selectedDate === todayStr) &&
-                selectedForecastCount > 0 && (
-                  <span className="text-xs font-semibold text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded-lg">
-                    {selectedForecastCount}{' '}
-                    {selectedDate === todayStr
-                      ? 'pendentes'
-                      : selectedForecastCount === 1
-                      ? 'revisão prevista'
-                      : 'revisões previstas'}
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-amber-400" /> Média
+                  (Rotina)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-teal-400" /> Baixa
+                  (Opcional)
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* COLUNA DIREITA: AGENDA DO DIA + FORMULÁRIO COM PRIORIDADES REAIS */}
+          <div className="xl:col-span-5 flex flex-col gap-4 app-inset border rounded-2xl p-4 sm:p-5">
+            <div
+              className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div>
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                  {selectedDate === todayStr ? 'Hoje • ' : ''}
+                  {selectedWeekdayName}
+                </span>
+                <h4 className="text-lg font-black text-slate-100 mt-0.5">
+                  {formattedSelectedDate}
+                </h4>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {!selectedIsFuture && (
+                  <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 rounded-xl">
+                    {selectedCount} rev.
                   </span>
                 )}
+                {(selectedIsFuture || selectedDate === todayStr) &&
+                  selectedForecastCount > 0 && (
+                    <span className="text-xs font-bold glass-pill-accent px-2.5 py-1 rounded-xl">
+                      {selectedForecastCount}{' '}
+                      {selectedDate === todayStr ? 'pend.' : 'prev.'}
+                    </span>
+                  )}
+                <button
+                  type="button"
+                  onClick={() => setIsComposerOpen((prev) => !prev)}
+                  className="p-2 rounded-xl app-surface border text-slate-200 hover:text-slate-100"
+                  title={isComposerOpen ? 'Recolher formulário' : 'Novo item'}
+                >
+                  {isComposerOpen ? (
+                    <ChevronUp className="w-4 h-4" />
+                  ) : (
+                    <Plus className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {selectedCanRecover && (
               <button
                 type="button"
                 onClick={() => setStreakRecoveryDate(selectedDate)}
-                className="flex items-center gap-1.5 text-xs font-bold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 px-3 py-1.5 rounded-xl transition-all active:scale-95"
+                className="w-full flex items-center justify-center gap-2 text-xs font-bold glass-pill-accent hover:opacity-90 px-3.5 py-2 rounded-xl transition-all"
               >
-                <History className="w-3.5 h-3.5" /> Recuperar Ofensiva deste dia
+                <History className="w-4 h-4" /> Recuperar Ofensiva deste dia
               </button>
             )}
-          </div>
 
-          <form
-            onSubmit={handleSaveCalendarItem}
-            className="flex flex-col gap-2 bg-slate-950/70 p-3 rounded-2xl border border-slate-800/90"
-          >
-            <div className="flex flex-col sm:flex-row gap-2">
-              <div className="flex bg-slate-900 p-1 rounded-xl border border-slate-800 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setNewItemType('task')}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                    newItemType === 'task'
-                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <CheckSquare className="w-3.5 h-3.5" /> Tarefa
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNewItemType('reminder')}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                    newItemType === 'reminder'
-                      ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Bell className="w-3.5 h-3.5" /> Lembrete
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewItemType('exam');
-                    setNewItemRecurrence('none');
-                  }}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                    newItemType === 'exam'
-                      ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <GraduationCap className="w-3.5 h-3.5" /> Prova
-                </button>
-              </div>
-
-              <input
-                type="text"
-                value={newItemTitle}
-                onChange={(e) => setNewItemTitle(e.target.value)}
-                placeholder={
-                  newItemType === 'task'
-                    ? 'Título da tarefa...'
-                    : newItemType === 'reminder'
-                    ? 'Título do lembrete...'
-                    : 'Título da prova...'
-                }
-                className="flex-grow bg-slate-900 border border-slate-800 text-slate-100 text-xs sm:text-sm rounded-xl px-3 py-2 focus:outline-none focus:border-indigo-500 transition-colors"
-              />
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-wrap">
-              <select
-                value={newItemLink}
-                onChange={(e) => setNewItemLink(e.target.value)}
-                className="flex-grow min-w-[180px] bg-slate-900 border border-slate-800 text-slate-300 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-indigo-500 transition-colors"
-                title="Vincular a um baralho ou coleção (opcional)"
-              >
-                <option value="">Sem vínculo com baralho/coleção</option>
-                {folders.length > 0 && (
-                  <optgroup label="Coleções">
-                    {folders.map((f) => (
-                      <option key={f.id} value={`folder:${f.id}`}>
-                        Coleção: {f.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {activeDecksList.length > 0 && (
-                  <optgroup label="Baralhos">
-                    {activeDecksList.map((d) => (
-                      <option key={d.id} value={`deck:${d.id}`}>
-                        Baralho: {d.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
-
-              {newItemType !== 'exam' && (
-                <select
-                  value={newItemRecurrence}
-                  onChange={(e) => {
-                    const val = e.target.value as CalendarRecurrence;
-                    setNewItemRecurrence(val);
-                    if (val === 'custom_days' && newItemRecurrenceDays.length === 0) {
-                      setNewItemRecurrenceDays([
-                        new Date(selectedDate + 'T12:00:00').getDay(),
-                      ]);
-                    }
-                  }}
-                  className="bg-slate-900 border border-slate-800 text-slate-300 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-indigo-500 transition-colors"
-                  title="Repetição automática"
-                >
-                  <option value="none">Não se repete</option>
-                  <option value="daily">Diariamente</option>
-                  <option value="weekdays">Dias úteis (Seg–Sex)</option>
-                  <option value="weekly">Semanalmente</option>
-                  <option value="custom_days">Dias específicos</option>
-                </select>
-              )}
-
-              <div className="flex items-center gap-2 shrink-0 ml-auto">
-                <input
-                  type="time"
-                  value={newItemTime}
-                  onChange={(e) => setNewItemTime(e.target.value)}
-                  className="bg-slate-900 border border-slate-800 text-slate-300 text-xs rounded-xl px-2.5 py-2 focus:outline-none focus:border-indigo-500"
-                  title="Horário opcional"
-                />
-                {editingItemId && (
-                  <button
-                    type="button"
-                    onClick={() => resetFormInputs(selectedDate)}
-                    className="p-2 text-slate-400 hover:text-slate-200 bg-slate-900 border border-slate-800 rounded-xl"
-                    title="Cancelar edição"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-                <button
-                  type="submit"
-                  disabled={!newItemTitle.trim()}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
-                    newItemTitle.trim()
-                      ? 'bg-indigo-600 hover:bg-indigo-500 text-white active:scale-95'
-                      : 'bg-slate-800 text-slate-600 cursor-not-allowed'
-                  }`}
-                >
-                  {editingItemId ? (
-                    <>
-                      <Check className="w-4 h-4" /> Salvar
-                    </>
-                  ) : (
-                    <>
-                      <Plus className="w-4 h-4" /> Adicionar
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Seletor de dias específicos da semana */}
-            {newItemType !== 'exam' && newItemRecurrence === 'custom_days' && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="text-[11px] font-semibold text-slate-400 mr-1">
-                  Repetir em:
-                </span>
-                {WEEKDAY_SHORT.map((label, idx) => {
-                  const active = newItemRecurrenceDays.includes(idx);
-                  return (
+            {overdueTasks.length > 0 && (
+              <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-3.5 py-2.5 flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-amber-400">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>
+                      {overdueTasks.length === 1
+                        ? '1 tarefa atrasada'
+                        : `${overdueTasks.length} tarefas atrasadas`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
                     <button
-                      key={label}
                       type="button"
-                      onClick={() => toggleWeekdaySelection(idx)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
-                        active
-                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40 shadow-sm'
-                          : 'bg-slate-900 text-slate-500 border-slate-800 hover:text-slate-300'
-                      }`}
+                      onClick={() => setShowOverdueDetails((prev) => !prev)}
+                      className="text-[11px] font-bold text-amber-400 px-2 py-0.5 rounded bg-amber-500/15"
                     >
-                      {label}
+                      {showOverdueDetails ? 'Ocultar' : 'Ver'}
                     </button>
-                  );
-                })}
+                    <button
+                      type="button"
+                      onClick={handleMoveAllOverdueToToday}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold bg-amber-500 text-slate-950 px-2.5 py-0.5 rounded"
+                    >
+                      Trazer p/ Hoje <ArrowRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+
+                {showOverdueDetails && (
+                  <div className="flex flex-col gap-1.5 pt-2 border-t border-amber-500/20 max-h-32 overflow-y-auto custom-scrollbar">
+                    {overdueTasks.map(({ originDate, item }) => {
+                      const pMeta = PRIORITY_META[item.priority || 'normal'];
+                      return (
+                        <div
+                          key={`${originDate}-${item.id}`}
+                          className={`flex items-center justify-between gap-2 app-surface border ${pMeta.stripeCls} rounded-lg px-2.5 py-1.5 text-xs`}
+                        >
+                          <span className="text-slate-100 truncate font-medium">
+                            <strong className="text-amber-400 mr-1.5">
+                              {originDate.split('-').reverse().slice(0, 2).join('/')}
+                            </strong>
+                            {item.title}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCompleteSingleOverdue(originDate, item)
+                              }
+                              className="p-1 text-slate-400 hover:text-emerald-400"
+                              title="Concluir"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleMoveSingleOverdueToToday(originDate, item)
+                              }
+                              className="text-[10px] font-bold glass-pill-accent px-2 py-0.5 rounded"
+                            >
+                              Hoje
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
-          </form>
 
-          {selectedDayItems.length === 0 ? (
-            <div className="text-center py-4 text-xs text-slate-500 bg-slate-950/40 rounded-2xl border border-dashed border-slate-800/80">
-              Nenhuma tarefa, lembrete ou prova agendada para {formattedSelectedDate}.
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2 max-h-72 overflow-y-auto custom-scrollbar pr-1">
-              {selectedDayItems.map((item) => {
-                const isTask = item.type === 'task';
-                const isExam = item.type === 'exam';
-                const hasRecurrence =
-                  item.recurrence && item.recurrence !== 'none';
-                const itemKey = `${item.originDate}-${item.id}`;
-                const isConfirmingDelete = pendingDeleteKey === itemKey;
-                const linkedTarget = resolveLinkedTarget(item);
-                const examMetrics = isExam
-                  ? getExamMetrics(selectedDate, item)
-                  : null;
-
-                return (
-                  <div
-                    key={itemKey}
-                    className={`flex flex-col gap-2 px-3.5 py-2.5 rounded-xl border transition-all ${
-                      isTask && item.isCompletedOnDate
-                        ? 'bg-slate-950/40 border-slate-800/60 opacity-60'
-                        : isExam
-                        ? 'bg-purple-950/25 border-purple-500/35 hover:border-purple-400/50'
-                        : isTask
-                        ? 'bg-slate-950/80 border-slate-800 hover:border-amber-500/30'
-                        : 'bg-rose-950/20 border-rose-500/20 hover:border-rose-500/40'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0 flex-grow flex-wrap">
-                        {isTask ? (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleTask(item)}
-                            className={`shrink-0 transition-colors ${
-                              item.isCompletedOnDate
-                                ? 'text-emerald-400'
-                                : 'text-amber-400 hover:text-amber-300'
-                            }`}
-                            title={
-                              item.isCompletedOnDate
-                                ? 'Desmarcar tarefa'
-                                : 'Concluir tarefa'
-                            }
-                          >
-                            {item.isCompletedOnDate ? (
-                              <CheckSquare className="w-4 h-4" />
-                            ) : (
-                              <Square className="w-4 h-4" />
-                            )}
-                          </button>
-                        ) : isExam ? (
-                          <GraduationCap className="w-4 h-4 text-purple-400 shrink-0" />
-                        ) : (
-                          <Bell className="w-4 h-4 text-rose-400 shrink-0" />
-                        )}
-
+            {nextUpcomingExam && (
+              <div
+                onClick={() => {
+                  const examDate = new Date(
+                    nextUpcomingExam.dateStr + 'T12:00:00'
+                  );
+                  setCalendarMonth(
+                    new Date(examDate.getFullYear(), examDate.getMonth(), 1)
+                  );
+                  setSelectedDate(nextUpcomingExam.dateStr);
+                  resetFormInputs(nextUpcomingExam.dateStr);
+                }}
+                className="flex flex-wrap items-center justify-between gap-2 bg-purple-500/10 hover:bg-purple-500/15 border border-purple-400/30 rounded-xl px-3.5 py-2.5 cursor-pointer transition-all"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <GraduationCap className="w-4 h-4 text-purple-400 shrink-0" />
+                  <span className="text-xs font-bold text-slate-100 truncate">
+                    {nextUpcomingExam.exam.title}
+                  </span>
+                </div>
+                {(() => {
+                  const { daysLeft, newPerDay, hasSafetyBuffer } =
+                    getExamMetrics(
+                      nextUpcomingExam.dateStr,
+                      nextUpcomingExam.exam
+                    );
+                  return (
+                    <div className="flex items-center gap-1.5 text-[10px] font-bold">
+                      <span className="bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded">
+                        {daysLeft === 0 ? 'Hoje!' : `${daysLeft}d`}
+                      </span>
+                      {newPerDay > 0 && (
                         <span
-                          className={`text-xs sm:text-sm font-semibold truncate ${
-                            isTask && item.isCompletedOnDate
-                              ? 'line-through text-slate-500'
-                              : isExam
-                              ? 'text-purple-100'
-                              : 'text-slate-200'
-                          }`}
-                        >
-                          {item.title}
-                        </span>
-
-                        {item.time && (
-                          <span className="flex items-center gap-1 text-[10px] font-bold text-slate-400 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-md shrink-0">
-                            <Clock className="w-3 h-3 text-indigo-400" />
-                            {item.time}
-                          </span>
-                        )}
-
-                        {hasRecurrence && (
-                          <span className="flex items-center gap-1 text-[10px] font-bold text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 px-2 py-0.5 rounded-md shrink-0">
-                            <Repeat className="w-3 h-3 text-cyan-400" />
-                            {formatRecurrenceBadge(item)}
-                          </span>
-                        )}
-
-                        {isExam && examMetrics && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/30 shrink-0">
-                            {examMetrics.daysLeft > 0
-                              ? `Faltam ${examMetrics.daysLeft}d`
-                              : examMetrics.daysLeft === 0
-                              ? 'É hoje!'
-                              : `Há ${Math.abs(examMetrics.daysLeft)}d`}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        {linkedTarget && startReview && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (linkedTarget.kind === 'deck') {
-                                startReview(linkedTarget.id, false, null);
-                              } else {
-                                startReview(null, false, linkedTarget.id);
-                              }
-                            }}
-                            disabled={linkedTarget.dueCardsCount === 0}
-                            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all mr-1 ${
-                              linkedTarget.dueCardsCount > 0
-                                ? 'bg-indigo-600 hover:bg-indigo-500 text-white active:scale-95'
-                                : 'bg-slate-800/80 text-slate-500 cursor-not-allowed'
-                            }`}
-                            title={
-                              linkedTarget.dueCardsCount > 0
-                                ? `Estudar ${linkedTarget.dueCardsCount} pendentes`
-                                : 'Sem cartões pendentes agora'
-                            }
-                          >
-                            <Play className="w-3 h-3 fill-current" /> Estudar
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleStartEditItem(item)}
-                          className="p-1.5 text-slate-500 hover:text-indigo-400 rounded-lg hover:bg-slate-800 transition-colors"
+                          className="text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded"
                           title={
-                            item.isProjected ? 'Editar série recorrente' : 'Editar'
+                            hasSafetyBuffer
+                              ? 'Prioridade Alta: inclui margem de 2 dias antes da prova para revisão final'
+                              : undefined
                           }
                         >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteButtonClick(item)}
-                          className={`p-1.5 rounded-lg transition-colors ${
-                            isConfirmingDelete
-                              ? 'bg-rose-500/20 text-rose-300'
-                              : 'text-slate-500 hover:text-rose-400 hover:bg-rose-500/10'
-                          }`}
-                          title="Excluir"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Opções de exclusão para eventos recorrentes */}
-                    {isConfirmingDelete && hasRecurrence && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 bg-rose-950/35 border border-rose-500/30 rounded-xl px-3 py-2 text-xs">
-                        <span className="text-rose-200 font-semibold">
-                          Como deseja excluir este evento recorrente?
+                          ~{newPerDay} novos/d
                         </span>
-                        <div className="flex flex-wrap items-center gap-1.5">
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+
+            {/* Formulário de agendamento */}
+            {isComposerOpen && (
+              <form
+                onSubmit={handleSaveCalendarItem}
+                className="flex flex-col gap-2.5 app-surface p-3.5 rounded-2xl border"
+              >
+                {/* Tipo do evento */}
+                <div className="grid grid-cols-3 gap-1 app-inset p-1 rounded-xl border">
+                  <button
+                    type="button"
+                    onClick={() => setNewItemType('task')}
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                      newItemType === 'task'
+                        ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <CheckSquare className="w-3 h-3" /> Tarefa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewItemType('reminder')}
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                      newItemType === 'reminder'
+                        ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <Bell className="w-3 h-3" /> Lembrete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewItemType('exam');
+                      setNewItemRecurrence('none');
+                    }}
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                      newItemType === 'exam'
+                        ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <GraduationCap className="w-3 h-3" /> Prova
+                  </button>
+                </div>
+
+                {/* Seletor claro das 3 Prioridades com explicação funcional */}
+                <div className="space-y-1">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(['low', 'normal', 'high'] as EventPriority[]).map((p) => {
+                      const meta = PRIORITY_META[p];
+                      const active = newItemPriority === p;
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => setNewItemPriority(p)}
+                          className={`py-1.5 px-2 rounded-xl text-[11px] font-extrabold border transition-all ${
+                            active
+                              ? meta.selectorActiveCls
+                              : 'app-inset text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {meta.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] text-slate-400 px-1">
+                    {PRIORITY_META[newItemPriority].shortDesc}
+                  </p>
+                </div>
+
+                <input
+                  type="text"
+                  value={newItemTitle}
+                  onChange={(e) => setNewItemTitle(e.target.value)}
+                  placeholder={
+                    newItemType === 'task'
+                      ? 'Título da tarefa...'
+                      : newItemType === 'reminder'
+                      ? 'Título do lembrete...'
+                      : 'Nome da prova ou avaliação...'
+                  }
+                  className="w-full app-inset border text-slate-100 text-xs sm:text-sm rounded-xl px-3 py-2 focus:outline-none"
+                />
+
+                <div className="relative">
+                  <AlignLeft className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={newItemNotes}
+                    onChange={(e) => setNewItemNotes(e.target.value)}
+                    placeholder="Observação opcional..."
+                    className="w-full app-inset border text-slate-200 text-xs rounded-xl py-2 pl-8 pr-3 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select
+                    value={newItemLink}
+                    onChange={(e) => setNewItemLink(e.target.value)}
+                    className="w-full app-inset border text-slate-200 text-xs rounded-xl px-2.5 py-2 focus:outline-none"
+                  >
+                    <option value="">Sem vínculo com baralho</option>
+                    {folders.length > 0 && (
+                      <optgroup label="Coleções">
+                        {folders.map((f) => (
+                          <option key={f.id} value={`folder:${f.id}`}>
+                            Coleção: {f.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {activeDecksList.length > 0 && (
+                      <optgroup label="Baralhos">
+                        {activeDecksList.map((d) => (
+                          <option key={d.id} value={`deck:${d.id}`}>
+                            Baralho: {d.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+
+                  {newItemType !== 'exam' ? (
+                    <select
+                      value={newItemRecurrence}
+                      onChange={(e) => {
+                        const val = e.target.value as CalendarRecurrence;
+                        setNewItemRecurrence(val);
+                        if (
+                          val === 'custom_days' &&
+                          newItemRecurrenceDays.length === 0
+                        ) {
+                          setNewItemRecurrenceDays([
+                            new Date(selectedDate + 'T12:00:00').getDay(),
+                          ]);
+                        }
+                      }}
+                      className="w-full app-inset border text-slate-200 text-xs rounded-xl px-2.5 py-2 focus:outline-none"
+                    >
+                      <option value="none">Não se repete</option>
+                      <option value="daily">Diariamente</option>
+                      <option value="weekdays">Seg–Sex</option>
+                      <option value="weekly">Semanalmente</option>
+                      <option value="custom_days">Dias específicos</option>
+                    </select>
+                  ) : (
+                    <div />
+                  )}
+                </div>
+
+                {newItemType !== 'exam' && newItemRecurrence === 'custom_days' && (
+                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                    {WEEKDAY_SHORT.map((label, idx) => {
+                      const active = newItemRecurrenceDays.includes(idx);
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => toggleWeekdaySelection(idx)}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all ${
+                            active
+                              ? 'glass-segment-active'
+                              : 'app-inset text-slate-400'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <input
+                    type="time"
+                    value={newItemTime}
+                    onChange={(e) => setNewItemTime(e.target.value)}
+                    className="app-inset border text-slate-200 text-xs rounded-xl px-2.5 py-1.5 focus:outline-none"
+                    title="Horário opcional"
+                  />
+
+                  <div className="flex items-center gap-1.5">
+                    {editingItemId && (
+                      <button
+                        type="button"
+                        onClick={() => resetFormInputs(selectedDate)}
+                        className="px-3 py-1.5 text-xs font-bold text-slate-400 hover:text-slate-100 app-inset border rounded-xl"
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={!newItemTitle.trim()}
+                      className={`px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
+                        newItemTitle.trim()
+                          ? 'app-btn-primary active:scale-95'
+                          : 'app-inset border text-slate-500 cursor-not-allowed'
+                      }`}
+                    >
+                      {editingItemId ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" /> Salvar
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-3.5 h-3.5" /> Agendar
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            {/* Barra de Filtro e Ordenação por Prioridade da Lista */}
+            {allSelectedDayItems.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      { id: 'all', label: 'Todas' },
+                      { id: 'high', label: 'Alta' },
+                      { id: 'normal', label: 'Média' },
+                      { id: 'low', label: 'Baixa' },
+                    ] as { id: 'all' | EventPriority; label: string }[]
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setPriorityFilter(f.id)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all ${
+                        priorityFilter === f.id
+                          ? 'app-surface text-slate-100 shadow-sm'
+                          : 'text-slate-400 border-transparent hover:text-slate-200'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAgendaSortBy((prev) =>
+                      prev === 'priority' ? 'time' : 'priority'
+                    )
+                  }
+                  className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 hover:text-slate-100 px-2 py-1 rounded-lg app-surface border"
+                  title="Alternar ordenação da lista"
+                >
+                  <ArrowUpDown className="w-3 h-3" />
+                  {agendaSortBy === 'priority' ? 'Por Prioridade' : 'Por Horário'}
+                </button>
+              </div>
+            )}
+
+            {/* Lista de compromissos do dia */}
+            <div className="flex-grow flex flex-col gap-2 max-h-[340px] overflow-y-auto custom-scrollbar pr-1">
+              {filteredDayItems.length === 0 ? (
+                <div className="flex-grow flex flex-col items-center justify-center text-center py-8 px-4 text-xs text-slate-400 rounded-2xl border border-dashed" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <span>
+                    {allSelectedDayItems.length > 0
+                      ? 'Nenhum item nesta prioridade.'
+                      : `Sem compromissos para ${formattedSelectedDate}.`}
+                  </span>
+                </div>
+              ) : (
+                filteredDayItems.map((item) => {
+                  const isTask = item.type === 'task';
+                  const isExam = item.type === 'exam';
+                  const pKey: EventPriority = item.priority || 'normal';
+                  const pMeta = PRIORITY_META[pKey];
+                  const hasRecurrence =
+                    item.recurrence && item.recurrence !== 'none';
+                  const itemKey = `${item.originDate}-${item.id}`;
+                  const isConfirmingDelete = pendingDeleteKey === itemKey;
+                  const linkedTarget = resolveLinkedTarget(item);
+                  const examMetrics = isExam
+                    ? getExamMetrics(selectedDate, item)
+                    : null;
+
+                  return (
+                    <div
+                      key={itemKey}
+                      className={`flex flex-col gap-1.5 px-3.5 py-2.5 rounded-xl app-surface border ${pMeta.stripeCls} transition-all ${
+                        isTask && item.isCompletedOnDate ? 'opacity-50' : ''
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2.5 min-w-0 flex-grow">
+                          {isTask ? (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTask(item)}
+                              className={`mt-0.5 shrink-0 ${
+                                item.isCompletedOnDate
+                                  ? 'text-emerald-400'
+                                  : 'text-amber-400'
+                              }`}
+                            >
+                              {item.isCompletedOnDate ? (
+                                <CheckSquare className="w-4 h-4" />
+                              ) : (
+                                <Square className="w-4 h-4" />
+                              )}
+                            </button>
+                          ) : isExam ? (
+                            <GraduationCap className="w-4 h-4 text-purple-400 mt-0.5 shrink-0" />
+                          ) : (
+                            <Bell className="w-4 h-4 text-rose-400 mt-0.5 shrink-0" />
+                          )}
+
+                          <div className="min-w-0 flex-grow">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span
+                                className={`text-xs sm:text-sm font-bold break-words ${
+                                  isTask && item.isCompletedOnDate
+                                    ? 'line-through text-slate-500'
+                                    : 'text-slate-100'
+                                }`}
+                              >
+                                {item.title}
+                              </span>
+
+                              {/* Badge clicável de prioridade para todos os 3 níveis */}
+                              <button
+                                type="button"
+                                onClick={() => handleCycleItemPriority(item)}
+                                className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded border transition-colors ${pMeta.badgeCls}`}
+                                title="Clique para alternar prioridade (Baixa / Média / Alta)"
+                              >
+                                {pMeta.label}
+                              </button>
+                            </div>
+
+                            {item.notes && (
+                              <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                                {item.notes}
+                              </p>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                              {item.time && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-300 app-inset px-2 py-0.5 rounded border">
+                                  <Clock className="w-2.5 h-2.5" />
+                                  {item.time}
+                                </span>
+                              )}
+                              {hasRecurrence && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20">
+                                  <Repeat className="w-2.5 h-2.5" />
+                                  {formatRecurrenceBadge(item)}
+                                </span>
+                              )}
+                              {linkedTarget && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-300 app-inset px-2 py-0.5 rounded border">
+                                  {linkedTarget.kind === 'deck' ? (
+                                    <BookOpen className="w-2.5 h-2.5 text-indigo-400" />
+                                  ) : (
+                                    <FolderIcon className="w-2.5 h-2.5 text-indigo-400" />
+                                  )}
+                                  {linkedTarget.name}
+                                </span>
+                              )}
+                              {isExam &&
+                                examMetrics &&
+                                linkedTarget &&
+                                examMetrics.daysLeft > 0 &&
+                                examMetrics.newPerDay > 0 && (
+                                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">
+                                    ~{examMetrics.newPerDay} novos/dia
+                                    {examMetrics.hasSafetyBuffer
+                                      ? ' (c/ margem)'
+                                      : ''}
+                                  </span>
+                                )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          {linkedTarget && startReview && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (linkedTarget.kind === 'deck') {
+                                  startReview(linkedTarget.id, false, null);
+                                } else {
+                                  startReview(null, false, linkedTarget.id);
+                                }
+                              }}
+                              disabled={linkedTarget.dueCardsCount === 0}
+                              className={`p-1.5 rounded-lg transition-all ${
+                                linkedTarget.dueCardsCount > 0
+                                  ? 'app-btn-primary'
+                                  : 'app-inset border text-slate-500 cursor-not-allowed'
+                              }`}
+                              title={
+                                linkedTarget.dueCardsCount > 0
+                                  ? `Estudar (${linkedTarget.dueCardsCount} pendentes)`
+                                  : 'Sem pendentes agora'
+                              }
+                            >
+                              <Play className="w-3.5 h-3.5 fill-current" />
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => handleDeleteOnlyThisDate(item)}
-                            className="px-2.5 py-1 rounded-lg font-bold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 transition-colors"
+                            onClick={() => handleStartEditItem(item)}
+                            className="p-1.5 text-slate-400 hover:text-slate-100 rounded-lg transition-colors"
+                            title="Editar"
                           >
-                            Somente dia {formattedSelectedDate.slice(0, 5)}
+                            <Pencil className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeleteEntireSeries(item)}
-                            className="px-2.5 py-1 rounded-lg font-bold bg-rose-600 hover:bg-rose-500 text-white transition-colors"
+                            onClick={() => handleDeleteButtonClick(item)}
+                            className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg transition-colors"
+                            title="Excluir"
                           >
-                            Toda a série
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setPendingDeleteKey(null)}
-                            className="px-2 py-1 rounded-lg font-semibold text-slate-400 hover:text-slate-200 transition-colors"
-                          >
-                            Cancelar
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
-                    )}
 
-                    {(linkedTarget || (isExam && examMetrics)) && (
-                      <div className="flex flex-wrap items-center gap-2 pl-6 text-[11px]">
-                        {linkedTarget && (
-                          <span className="inline-flex items-center gap-1 text-slate-300 bg-slate-900/90 border border-slate-800 px-2 py-0.5 rounded-md font-medium">
-                            {linkedTarget.kind === 'deck' ? (
-                              <BookOpen className="w-3 h-3 text-indigo-400" />
-                            ) : (
-                              <FolderIcon className="w-3 h-3 text-indigo-400" />
-                            )}
-                            {linkedTarget.name}
-                            <span className="text-slate-500 ml-1">
-                              ({linkedTarget.dueCardsCount} pend.)
-                            </span>
+                      {isConfirmingDelete && hasRecurrence && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-rose-500/10 border border-rose-500/30 rounded-xl px-2.5 py-2 text-[11px] mt-1">
+                          <span className="text-rose-400 font-bold">
+                            Excluir recorrência:
                           </span>
-                        )}
-
-                        {isExam && examMetrics && linkedTarget && examMetrics.daysLeft > 0 && (
-                          <span className="inline-flex items-center gap-1 text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md font-semibold">
-                            <Layers className="w-3 h-3 text-emerald-400" />
-                            {examMetrics.newCardsCount > 0
-                              ? `Meta: ~${examMetrics.newPerDay} cartões novos/dia (${examMetrics.newCardsCount} restantes)`
-                              : 'Todos os cartões novos já foram iniciados!'}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOnlyThisDate(item)}
+                              className="px-2 py-1 rounded-lg font-bold app-surface border text-slate-200"
+                            >
+                              Só hoje
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteEntireSeries(item)}
+                              className="px-2 py-1 rounded-lg font-bold bg-rose-600 text-white"
+                            >
+                              Série toda
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </div>
-          )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderMastery = () => {
+    const gCards = activeDecksList.flatMap((d) => d.cards || []);
+    const gStats = getCardStats(gCards);
+    const totalC = gCards.length || 1;
+    const masteryPct =
+      gCards.length > 0 ? Math.round((gStats.learned / totalC) * 100) : 0;
+
+    return (
+      <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col h-full justify-between">
+        <div className="flex justify-between items-center mb-4">
+          <h3 className="text-lg font-black text-slate-100 flex items-center gap-2">
+            <PieChart className="w-5 h-5 text-cyan-400" /> Domínio Global
+          </h3>
+          <span className="text-xs font-bold text-slate-300 app-inset border px-2.5 py-1 rounded-xl">
+            {gCards.length} cartões
+          </span>
+        </div>
+
+        <div className="flex items-center gap-5 my-2">
+          <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
+            <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
+              <circle
+                cx="18"
+                cy="18"
+                r="15.5"
+                fill="none"
+                stroke="rgba(148,163,184,0.18)"
+                strokeWidth="3.5"
+              />
+              <circle
+                cx="18"
+                cy="18"
+                r="15.5"
+                fill="none"
+                stroke="var(--accent-primary)"
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                strokeDasharray={`${masteryPct}, 100`}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-lg font-black text-slate-100 leading-none">
+                {masteryPct}%
+              </span>
+              <span className="text-[9px] font-bold uppercase text-slate-400 mt-0.5">
+                Prontos
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 flex-grow">
+            {[
+              { label: 'Novos', val: gStats.new, color: 'text-blue-400' },
+              { label: 'Aprender', val: gStats.learning, color: 'text-rose-400' },
+              { label: 'Revisar', val: gStats.review, color: 'text-emerald-400' },
+              { label: 'Prontos', val: gStats.learned, color: 'text-cyan-400' },
+            ].map((st) => (
+              <div
+                key={st.label}
+                className="app-inset border rounded-xl p-2.5"
+              >
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                  {st.label}
+                </span>
+                <span className={`text-base font-black ${st.color} tabular-nums`}>
+                  {st.val}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="w-full flex h-2 rounded-full overflow-hidden app-inset border mt-4">
+          <div
+            className="bg-blue-500"
+            style={{ width: `${(gStats.new / totalC) * 100}%` }}
+          />
+          <div
+            className="bg-rose-500"
+            style={{ width: `${(gStats.learning / totalC) * 100}%` }}
+          />
+          <div
+            className="bg-emerald-500"
+            style={{ width: `${(gStats.review / totalC) * 100}%` }}
+          />
+          <div
+            className="bg-cyan-500"
+            style={{ width: `${(gStats.learned / totalC) * 100}%` }}
+          />
         </div>
       </div>
     );
@@ -1555,65 +1926,38 @@ export const StatsView: React.FC<StatsViewProps> = ({
     endOfToday.setHours(23, 59, 59, 999);
 
     let bucketCount = 7;
-    const labels: string[] = [];
     const buckets: {
       date?: number;
       month?: number;
       year?: number;
       count: number;
-      readyNow: number;
-      laterToday: number;
       label: string;
     }[] = [];
 
-    if (forecastPeriod === 'week') {
-      bucketCount = 7;
-      for (let i = 0; i < bucketCount; i++) {
-        const d = new Date(today);
-        d.setDate(today.getDate() + i);
-        labels.push(
-          i === 0
-            ? 'Hoje'
-            : d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')
-        );
-        buckets.push({
-          date: d.getTime(),
-          count: 0,
-          readyNow: 0,
-          laterToday: 0,
-          label: labels[i],
-        });
-      }
-    } else if (forecastPeriod === 'month') {
-      bucketCount = 30;
+    if (forecastPeriod === 'week' || forecastPeriod === 'month') {
+      bucketCount = forecastPeriod === 'week' ? 7 : 30;
       for (let i = 0; i < bucketCount; i++) {
         const d = new Date(today);
         d.setDate(today.getDate() + i);
         const day = String(d.getDate()).padStart(2, '0');
         const mo = String(d.getMonth() + 1).padStart(2, '0');
-        labels.push(i === 0 ? 'Hoje' : `${day}/${mo}`);
-        buckets.push({
-          date: d.getTime(),
-          count: 0,
-          readyNow: 0,
-          laterToday: 0,
-          label: labels[i],
-        });
+        const label =
+          i === 0
+            ? 'Hoje'
+            : forecastPeriod === 'week'
+            ? d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')
+            : `${day}/${mo}`;
+        buckets.push({ date: d.getTime(), count: 0, label });
       }
-    } else if (forecastPeriod === 'year') {
+    } else {
       bucketCount = 12;
       for (let i = 0; i < bucketCount; i++) {
         const d = new Date(today.getFullYear(), today.getMonth() + i, 1);
-        labels.push(
-          d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')
-        );
         buckets.push({
           month: d.getMonth(),
           year: d.getFullYear(),
           count: 0,
-          readyNow: 0,
-          laterToday: 0,
-          label: labels[i],
+          label: d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''),
         });
       }
     }
@@ -1628,9 +1972,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
       if (isDueToday) {
         if (forecastPeriod === 'week' || forecastPeriod === 'month') {
           buckets[0].count++;
-          if (isDueNow) buckets[0].readyNow++;
-          else buckets[0].laterToday++;
-        } else if (forecastPeriod === 'year') {
+        } else {
           const bIdx = buckets.findIndex(
             (b) => b.month === today.getMonth() && b.year === today.getFullYear()
           );
@@ -1641,20 +1983,19 @@ export const StatsView: React.FC<StatsViewProps> = ({
         cDateStart.setHours(0, 0, 0, 0);
 
         if (forecastPeriod === 'week' || forecastPeriod === 'month') {
-          const diffTime = cDateStart.getTime() - today.getTime();
-          const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+          const diffDays = Math.round(
+            (cDateStart.getTime() - today.getTime()) / 86400000
+          );
           if (diffDays >= 0 && diffDays < bucketCount) {
             buckets[diffDays].count++;
           }
-        } else if (forecastPeriod === 'year') {
+        } else {
           const bIdx = buckets.findIndex(
             (b) =>
               b.month === cDateStart.getMonth() &&
               b.year === cDateStart.getFullYear()
           );
-          if (bIdx !== -1) {
-            buckets[bIdx].count++;
-          }
+          if (bIdx !== -1) buckets[bIdx].count++;
         }
       }
     });
@@ -1662,96 +2003,70 @@ export const StatsView: React.FC<StatsViewProps> = ({
     const max = Math.max(...buckets.map((b) => b.count), 10);
 
     return (
-      <div className="bg-slate-900/60 backdrop-blur-sm rounded-3xl p-5 sm:p-6 border border-slate-800 shadow-xl flex flex-col h-full relative group animate-pop delay-400">
-        <div className="absolute top-0 left-0 p-32 bg-indigo-500/5 rounded-full blur-3xl -ml-16 -mt-16 pointer-events-none"></div>
-
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 relative z-10">
-          <h3 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-            <BarChart2 className="w-5 h-5 text-indigo-400" /> Previsão
+      <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col h-full">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
+          <h3 className="text-lg font-black text-slate-100 flex items-center gap-2">
+            <BarChart2
+              className="w-5 h-5"
+              style={{ color: 'var(--accent-primary)' }}
+            />{' '}
+            Previsão de Carga
           </h3>
 
-          <div className="flex bg-slate-950 border border-slate-700 rounded-xl overflow-hidden shadow-inner text-xs">
-            <button
-              onClick={() => setForecastPeriod('week')}
-              className={`px-3 py-1.5 font-bold transition-colors ${
-                forecastPeriod === 'week'
-                  ? 'bg-indigo-500/20 text-indigo-400'
-                  : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
-              }`}
-            >
-              7 Dias
-            </button>
-            <div className="w-px bg-slate-700"></div>
-            <button
-              onClick={() => setForecastPeriod('month')}
-              className={`px-3 py-1.5 font-bold transition-colors ${
-                forecastPeriod === 'month'
-                  ? 'bg-indigo-500/20 text-indigo-400'
-                  : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
-              }`}
-            >
-              30 Dias
-            </button>
-            <div className="w-px bg-slate-700"></div>
-            <button
-              onClick={() => setForecastPeriod('year')}
-              className={`px-3 py-1.5 font-bold transition-colors ${
-                forecastPeriod === 'year'
-                  ? 'bg-indigo-500/20 text-indigo-400'
-                  : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
-              }`}
-            >
-              1 Ano
-            </button>
+          <div className="flex items-center gap-1 glass-segment rounded-xl text-xs p-1">
+            {[
+              { id: 'week', label: '7 Dias' },
+              { id: 'month', label: '30 Dias' },
+              { id: 'year', label: '1 Ano' },
+            ].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setForecastPeriod(p.id)}
+                className={`px-3 py-1.5 rounded-lg font-semibold border transition-all ${
+                  forecastPeriod === p.id
+                    ? 'glass-segment-active'
+                    : 'border-transparent text-slate-400 hover:text-slate-100'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="flex items-end justify-between flex-grow min-h-[200px] gap-1.5 sm:gap-2 relative z-10 mt-auto chart-scroll-container overflow-x-auto pb-2 pt-16">
+        <div className="flex items-end justify-between flex-grow min-h-[180px] gap-1.5 relative mt-auto chart-scroll-container overflow-x-auto pb-2 pt-10">
           <div
-            className={`flex items-end justify-between h-full w-full gap-1.5 sm:gap-2 px-3 ${
-              forecastPeriod === 'month' ? 'min-w-[600px]' : 'min-w-full'
+            className={`flex items-end justify-between h-full w-full gap-1.5 px-2 ${
+              forecastPeriod === 'month' ? 'min-w-[580px]' : 'min-w-full'
             }`}
           >
             {buckets.map((b, i) => {
-              const height = Math.max((b.count / max) * 100, 4);
-              const showLabel =
-                forecastPeriod === 'week' ||
-                forecastPeriod === 'year' ||
-                (forecastPeriod === 'month' && i % 3 === 0);
+              const height = Math.max((b.count / max) * 100, 5);
+              const showLabel = forecastPeriod !== 'month' || i % 3 === 0;
               return (
                 <div
                   key={i}
                   className="relative flex flex-col items-center flex-1 min-w-0 h-full justify-end group/bar"
                 >
-                  <div className="absolute bottom-full mb-2 opacity-0 group-hover/bar:opacity-100 transition-opacity duration-200 bg-slate-800 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl pointer-events-none whitespace-nowrap z-50 shadow-xl border border-slate-700 flex flex-col items-center origin-bottom">
-                    <span className="text-indigo-300 text-sm">
-                      {b.count}{' '}
-                      <span className="text-xs text-slate-400 font-medium">
-                        cartões
-                      </span>
-                    </span>
-                    {i === 0 && b.laterToday > 0 && (
-                      <span className="text-[10px] text-amber-400 font-medium mt-0.5">
-                        {b.readyNow > 0
-                          ? `${b.readyNow} agora • ${b.laterToday} mais tarde`
-                          : `${b.laterToday} ainda hoje`}
-                      </span>
-                    )}
-                    <span className="text-[9px] text-slate-500 uppercase tracking-wider mt-0.5">
-                      {b.label}
-                    </span>
-                    <div className="absolute top-full left-1/2 -translate-x-1/2 border-[5px] border-transparent border-t-slate-800"></div>
+                  <div className="absolute bottom-full mb-2 opacity-0 group-hover/bar:opacity-100 transition-opacity vivid-card border text-slate-100 text-xs font-bold px-2.5 py-1 rounded-xl pointer-events-none whitespace-nowrap z-50">
+                    {b.count} cartões ({b.label})
                   </div>
 
-                  <div className="w-full max-w-[40px] relative flex items-end justify-center flex-grow bg-slate-950 rounded-t-md sm:rounded-t-xl border border-b-0 border-slate-800/80 hover:border-indigo-500/50 transition-colors overflow-hidden">
+                  <div className="w-full max-w-[34px] relative flex items-end justify-center flex-grow app-inset rounded-t-xl border border-b-0 overflow-hidden">
                     <div
-                      className="w-full bg-gradient-to-t from-indigo-600/80 to-purple-400/80 rounded-t-md sm:rounded-t-xl transition-all duration-500 group-hover/bar:from-indigo-500 group-hover/bar:to-purple-300"
-                      style={{ height: `${height}%` }}
-                    ></div>
+                      className="w-full rounded-t-xl transition-all duration-500"
+                      style={{
+                        height: `${height}%`,
+                        background:
+                          'linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 45%), var(--accent-primary)',
+                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35)',
+                      }}
+                    />
                   </div>
                   <div className="relative w-full h-4 mt-2 flex items-center justify-center">
                     {showLabel && (
-                      <span className="absolute text-[9px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap pointer-events-none">
+                      <span className="absolute text-[10px] font-bold text-slate-400 uppercase whitespace-nowrap">
                         {b.label}
                       </span>
                     )}
@@ -1765,168 +2080,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
     );
   };
 
-  const renderDeckDistribution = () => {
-    const allStudiedDecks = activeDecksList
-      .map((d) => {
-        const effort = (d.cards || []).reduce(
-          (sum, c) => sum + (c.reviews || 0),
-          0
-        );
-        const cardCount = d.cards?.length || 1;
-        const intensity = effort / cardCount;
-        return { name: d.name, effort: intensity, rawEffort: effort, cardCount };
-      })
-      .filter((d) => d.rawEffort > 0)
-      .sort((a, b) => b.effort - a.effort);
-
-    const totalStudiedDecksCount = allStudiedDecks.length;
-    const totalRawReviews = allStudiedDecks.reduce(
-      (sum, d) => sum + d.rawEffort,
-      0
-    );
-    const totalStudiedCards =
-      allStudiedDecks.reduce((sum, d) => sum + d.cardCount, 0) || 1;
-    const globalAvgEffort = (totalRawReviews / totalStudiedCards).toFixed(1);
-
-    let dist = [...allStudiedDecks];
-    const totalEffort = dist.reduce((sum, d) => sum + d.effort, 0);
-
-    if (dist.length > 4) {
-      const top = dist.slice(0, 3);
-      const othersSlice = dist.slice(3);
-      const othersEffort = othersSlice.reduce((sum, d) => sum + d.effort, 0);
-      const othersRaw = othersSlice.reduce((sum, d) => sum + d.rawEffort, 0);
-      const othersCards =
-        othersSlice.reduce((sum, d) => sum + d.cardCount, 0) || 1;
-      top.push({
-        name: `Outros (${othersSlice.length})`,
-        effort: othersEffort,
-        rawEffort: othersRaw,
-        cardCount: othersCards,
-      });
-      dist = top;
-    }
-
-    const colors = ['#818cf8', '#34d399', '#fbbf24', '#f472b6', '#94a3b8'];
-
-    return (
-      <div className="bg-slate-900/60 backdrop-blur-sm rounded-3xl p-5 sm:p-6 border border-slate-800 shadow-xl flex flex-col h-full justify-between relative group animate-pop delay-200">
-        <div className="absolute bottom-0 left-0 p-32 bg-amber-500/5 rounded-full blur-3xl -ml-16 -mb-16 pointer-events-none"></div>
-
-        <div className="flex justify-between items-center mb-4 relative z-10">
-          <h3 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-            <Flame className="w-5 h-5 text-amber-400" /> Intensidade
-          </h3>
-          <span className="text-[11px] font-bold text-amber-400/90 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-lg uppercase tracking-wider">
-            Média de Esforço
-          </span>
-        </div>
-
-        {totalEffort === 0 ? (
-          <div className="flex-grow flex items-center justify-center text-slate-500 text-sm italic relative z-10 py-12">
-            Nenhum dado de estudo ainda.
-          </div>
-        ) : (
-          <div className="flex flex-col gap-5 flex-grow justify-between relative z-10 w-full">
-            <div className="flex flex-col gap-3 bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800/80">
-              <div className="grid grid-cols-3 gap-2">
-                <div className="bg-slate-900/90 p-2.5 rounded-xl border border-slate-800/70 flex flex-col">
-                  <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider">
-                    Ativos
-                  </span>
-                  <div className="text-base sm:text-lg font-black text-slate-100 mt-0.5">
-                    {totalStudiedDecksCount}
-                    <span className="text-[10px] text-slate-500 font-semibold ml-1">
-                      baralhos
-                    </span>
-                  </div>
-                </div>
-                <div className="bg-slate-900/90 p-2.5 rounded-xl border border-slate-800/70 flex flex-col">
-                  <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider">
-                    Média Geral
-                  </span>
-                  <div className="text-base sm:text-lg font-black text-amber-400 mt-0.5">
-                    {globalAvgEffort}
-                    <span className="text-[10px] text-slate-500 font-semibold ml-1">
-                      rev/c
-                    </span>
-                  </div>
-                </div>
-                <div className="bg-slate-900/90 p-2.5 rounded-xl border border-slate-800/70 flex flex-col">
-                  <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider">
-                    Volume
-                  </span>
-                  <div className="text-base sm:text-lg font-black text-indigo-400 mt-0.5">
-                    {totalRawReviews}
-                    <span className="text-[10px] text-slate-500 font-semibold ml-1">
-                      rev
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="w-full flex h-3 rounded-full overflow-hidden bg-slate-900 p-0.5 gap-1 border border-slate-800">
-                {dist.map((item, i) => {
-                  const pct = Math.max((item.effort / totalEffort) * 100, 4);
-                  return (
-                    <div
-                      key={i}
-                      title={`${item.name}: ${item.effort.toFixed(
-                        1
-                      )} rev/cartão (${Math.round(
-                        (item.effort / totalEffort) * 100
-                      )}%)`}
-                      className="h-full rounded-full transition-all duration-700 hover:brightness-125"
-                      style={{ width: `${pct}%`, backgroundColor: colors[i] }}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-3 w-full my-auto">
-              {dist.map((item, i) => {
-                const pct = Math.round((item.effort / totalEffort) * 100);
-                return (
-                  <div key={i} className="flex flex-col gap-1.5 group/item w-full">
-                    <div className="flex items-center justify-between text-xs sm:text-sm gap-2 w-full">
-                      <div className="flex items-center gap-2 min-w-0 flex-grow">
-                        <div
-                          className="w-2.5 h-2.5 rounded-full shrink-0 shadow-[0_0_8px_currentColor]"
-                          style={{ backgroundColor: colors[i], color: colors[i] }}
-                        ></div>
-                        <span
-                          className="text-slate-200 font-semibold truncate group-hover/item:text-white transition-colors"
-                          title={item.name}
-                        >
-                          {item.name}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[11px] text-slate-500 font-medium">
-                          {item.effort.toFixed(1)} rev/c
-                        </span>
-                        <span className="font-black text-slate-300 w-9 text-right bg-slate-950/80 px-1.5 py-0.5 rounded border border-slate-800 text-xs">
-                          {pct}%
-                        </span>
-                      </div>
-                    </div>
-                    <div className="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800/80">
-                      <div
-                        className="h-full rounded-full transition-all duration-1000"
-                        style={{ width: `${pct}%`, backgroundColor: colors[i] }}
-                      ></div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
-
   const renderAnnualHeatmap = () => {
     const today = new Date();
     today.setHours(12, 0, 0, 0);
@@ -1935,17 +2088,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
     startDay.setDate(today.getDate() - (totalDays - 1));
 
     const startDayOfWeek = startDay.getDay();
-    const cells: {
-      empty: boolean;
-      key: string;
-      dateStr?: string;
-      labelDate?: string;
-      count?: number;
-      isRecovered?: boolean;
-      month?: number;
-      dayOfMonth?: number;
-    }[] = [];
-
+    const cells: any[] = [];
     for (let i = 0; i < startDayOfWeek; i++) {
       cells.push({ empty: true, key: `pad-${i}` });
     }
@@ -1953,7 +2096,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
     let studiedDaysYear = 0;
     let totalYearRevisions = 0;
     const weekdayTotals = [0, 0, 0, 0, 0, 0, 0];
-    const weekdayActiveCounts = [0, 0, 0, 0, 0, 0, 0];
 
     for (let i = 0; i < totalDays; i++) {
       const d = new Date(startDay);
@@ -1964,21 +2106,16 @@ export const StatsView: React.FC<StatsViewProps> = ({
       const dateStr = `${y}-${m}-${dy}`;
       const count = getDailyCount(dateStr);
       const isRecovered = streakRecoveries.includes(dateStr);
-      const dow = d.getDay();
 
-      if (count > 0 || isRecovered) {
-        studiedDaysYear++;
-      }
+      if (count > 0 || isRecovered) studiedDaysYear++;
       if (count > 0) {
         totalYearRevisions += count;
-        weekdayTotals[dow] += count;
-        weekdayActiveCounts[dow]++;
+        weekdayTotals[d.getDay()] += count;
       }
 
       cells.push({
         empty: false,
         key: dateStr,
-        dateStr,
         labelDate: `${dy}/${m}/${y}`,
         count,
         isRecovered,
@@ -1987,20 +2124,11 @@ export const StatsView: React.FC<StatsViewProps> = ({
       });
     }
 
-    const weeks: (typeof cells)[] = [];
+    const weeks: any[][] = [];
     for (let i = 0; i < cells.length; i += 7) {
       weeks.push(cells.slice(i, i + 7));
     }
 
-    const weekdayNamesFull = [
-      'Domingo',
-      'Segunda-feira',
-      'Terça-feira',
-      'Quarta-feira',
-      'Quinta-feira',
-      'Sexta-feira',
-      'Sábado',
-    ];
     let bestDowIndex = -1;
     let bestDowTotal = 0;
     for (let d = 0; d < 7; d++) {
@@ -2010,113 +2138,82 @@ export const StatsView: React.FC<StatsViewProps> = ({
       }
     }
     const bestDayName =
-      bestDowIndex !== -1 ? weekdayNamesFull[bestDowIndex] : 'Sem dados ainda';
-    const bestDayAvg =
-      bestDowIndex !== -1 && weekdayActiveCounts[bestDowIndex] > 0
-        ? Math.round(weekdayTotals[bestDowIndex] / weekdayActiveCounts[bestDowIndex])
-        : 0;
+      bestDowIndex !== -1 ? WEEKDAY_FULL[bestDowIndex] : 'Sem dados';
 
     const currentStreak = calculateStreak();
     const longestStreak = calculateLongestStreak();
     const annualConsistencyPct = Math.round((studiedDaysYear / totalDays) * 100);
     const shortMonths = [
-      'Jan',
-      'Fev',
-      'Mar',
-      'Abr',
-      'Mai',
-      'Jun',
-      'Jul',
-      'Ago',
-      'Set',
-      'Out',
-      'Nov',
-      'Dez',
+      'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
+      'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
     ];
 
     return (
-      <div className="bg-slate-900/60 backdrop-blur-sm rounded-3xl p-5 sm:p-6 border border-slate-800 shadow-xl flex flex-col gap-5 relative overflow-hidden animate-pop delay-300">
-        <div className="absolute -top-20 right-1/4 p-36 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none"></div>
-
-        <div className="flex items-center justify-between gap-3 relative z-10">
-          <h3 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-amber-400" /> Atividade Anual
+      <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-lg font-black text-slate-100 flex items-center gap-2">
+            <Trophy className="w-5 h-5 text-amber-400" /> Constância Anual
           </h3>
-          <span className="text-xs font-bold text-slate-500 bg-slate-950/80 px-3 py-1 rounded-xl border border-slate-800">
+          <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-xl border border-emerald-500/25">
             {totalYearRevisions} revisões no ano
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 relative z-10">
-          <div className="bg-slate-950/70 border border-amber-500/20 rounded-2xl p-4 flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="app-inset border rounded-2xl p-3.5 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 flex items-center justify-center text-amber-400 shrink-0">
               <Flame className="w-5 h-5 fill-current" />
             </div>
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                Ofensiva
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                Ofensiva Atual / Recorde
               </span>
-              <div className="flex items-baseline gap-2 mt-0.5">
-                <span className="text-xl font-black text-amber-400">
-                  {currentStreak}d
+              <span className="text-lg font-black text-slate-100">
+                {currentStreak}d{' '}
+                <span className="text-xs text-slate-400 font-semibold">
+                  (máx {longestStreak}d)
                 </span>
-                <span className="text-xs text-slate-500 font-semibold">
-                  Recorde:{' '}
-                  <strong className="text-slate-300">{longestStreak}d</strong>
-                </span>
-              </div>
+              </span>
             </div>
           </div>
 
-          <div className="bg-slate-950/70 border border-indigo-500/20 rounded-2xl p-4 flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0">
+          <div className="app-inset border rounded-2xl p-3.5 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl glass-pill-accent flex items-center justify-center shrink-0">
               <Award className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                Melhor Dia
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                Dia Mais Produtivo
               </span>
-              <div className="flex items-baseline gap-2 mt-0.5">
-                <span className="text-base sm:text-lg font-black text-indigo-300 truncate">
-                  {bestDayName}
-                </span>
-                {bestDowIndex !== -1 && (
-                  <span className="text-xs text-slate-500 font-semibold">
-                    ~{bestDayAvg}/dia
-                  </span>
-                )}
-              </div>
+              <span className="text-base font-black text-slate-100 truncate block">
+                {bestDayName}
+              </span>
             </div>
           </div>
 
-          <div className="bg-slate-950/70 border border-emerald-500/20 rounded-2xl p-4 flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+          <div className="app-inset border rounded-2xl p-3.5 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 flex items-center justify-center text-emerald-400 shrink-0">
               <CalendarDays className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                Consistência
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                Presença Anual
               </span>
-              <div className="flex items-baseline gap-2 mt-0.5">
-                <span className="text-xl font-black text-emerald-400">
-                  {studiedDaysYear}d
-                </span>
-                <span className="text-xs text-slate-500 font-semibold">
-                  {annualConsistencyPct}% do ano
-                </span>
-              </div>
+              <span className="text-lg font-black text-slate-100">
+                {studiedDaysYear}d ({annualConsistencyPct}%)
+              </span>
             </div>
           </div>
         </div>
 
-        <div className="w-full overflow-x-auto custom-scrollbar pb-2 pt-4 relative z-10">
+        <div className="w-full overflow-x-auto custom-scrollbar pb-2 pt-2">
           <div className="min-w-[740px] flex flex-col gap-1.5">
-            <div className="flex items-center gap-1 pl-8 mb-1 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+            <div className="flex items-center gap-1 pl-8 mb-1 text-[10px] font-bold text-slate-400 uppercase">
               {weeks.map((week, wIdx) => {
                 const firstOfMonth = week.find(
                   (c) =>
                     !c.empty &&
-                    c.dayOfMonth! <= 7 &&
+                    c.dayOfMonth <= 7 &&
                     (wIdx === 0 ||
                       weeks[wIdx - 1].every(
                         (prev) => prev.empty || prev.month !== c.month
@@ -2124,7 +2221,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 );
                 return (
                   <div key={wIdx} className="w-3 shrink-0 relative h-3">
-                    {firstOfMonth && firstOfMonth.month !== undefined && (
+                    {firstOfMonth && (
                       <span className="absolute left-0 top-0 whitespace-nowrap">
                         {shortMonths[firstOfMonth.month]}
                       </span>
@@ -2135,7 +2232,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
             </div>
 
             <div className="flex items-start gap-1">
-              <div className="flex flex-col gap-1 pr-2 text-[9px] font-bold text-slate-500 uppercase leading-3 select-none">
+              <div className="flex flex-col gap-1 pr-2 text-[9px] font-bold text-slate-400 uppercase leading-3 select-none">
                 <span className="h-3 flex items-center">Dom</span>
                 <span className="h-3 flex items-center opacity-0">Seg</span>
                 <span className="h-3 flex items-center">Ter</span>
@@ -2154,40 +2251,31 @@ export const StatsView: React.FC<StatsViewProps> = ({
                         return (
                           <div
                             key={`empty-${wIdx}-${dIdx}`}
-                            className="w-3 h-3 rounded-[3px] bg-transparent"
+                            className="w-3 h-3 rounded-[3px]"
                           />
                         );
                       }
                       const cCount = cell.count || 0;
-                      let cellColor = 'bg-slate-950 border border-slate-800/80';
+                      let cellColor = 'app-inset border';
                       if (cCount === 0 && cell.isRecovered) {
-                        cellColor = 'bg-indigo-600/70 border border-indigo-400/50';
+                        cellColor = 'bg-indigo-500/70 border border-indigo-400/50';
                       } else if (cCount > 0 && cCount < 5) {
-                        cellColor = 'bg-emerald-900/80 border border-emerald-800';
+                        cellColor = 'bg-emerald-500/30 border border-emerald-500/40';
                       } else if (cCount >= 5 && cCount < 15) {
-                        cellColor = 'bg-emerald-700 border border-emerald-600';
+                        cellColor = 'bg-emerald-500/60 border border-emerald-500/70';
                       } else if (cCount >= 15 && cCount < 30) {
                         cellColor = 'bg-emerald-500 border border-emerald-400';
                       } else if (cCount >= 30) {
-                        cellColor =
-                          'bg-emerald-300 border border-emerald-200 shadow-[0_0_6px_rgba(52,211,153,0.5)]';
+                        cellColor = 'bg-emerald-400 border border-emerald-300';
                       }
 
                       return (
                         <div
                           key={cell.key}
-                          className={`w-3 h-3 rounded-[3px] transition-transform hover:scale-150 hover:z-30 relative group/hcell cursor-default ${cellColor}`}
+                          className={`w-3 h-3 rounded-[3px] transition-transform hover:scale-150 hover:z-30 relative group/hcell ${cellColor}`}
                         >
-                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 opacity-0 group-hover/hcell:opacity-100 pointer-events-none transition-opacity bg-slate-800 text-slate-100 text-[10px] font-semibold px-2 py-1 rounded-lg whitespace-nowrap shadow-xl border border-slate-700 z-50">
-                            <span className="text-emerald-400 font-bold">
-                              {cCount} rev
-                            </span>{' '}
-                            em {cell.labelDate}
-                            {cell.isRecovered && cCount === 0 && (
-                              <span className="text-indigo-300 ml-1">
-                                (Recuperada)
-                              </span>
-                            )}
+                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 opacity-0 group-hover/hcell:opacity-100 pointer-events-none vivid-card border text-slate-100 text-[10px] font-bold px-2 py-1 rounded-lg whitespace-nowrap z-50">
+                            {cCount} rev • {cell.labelDate}
                           </div>
                         </div>
                       );
@@ -2196,16 +2284,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 ))}
               </div>
             </div>
-
-            <div className="flex items-center justify-end gap-2 mt-2 text-[10px] text-slate-500 font-semibold">
-              <span>Menos</span>
-              <span className="w-3 h-3 rounded-[3px] bg-slate-950 border border-slate-800"></span>
-              <span className="w-3 h-3 rounded-[3px] bg-emerald-900/80 border border-emerald-800"></span>
-              <span className="w-3 h-3 rounded-[3px] bg-emerald-700 border border-emerald-600"></span>
-              <span className="w-3 h-3 rounded-[3px] bg-emerald-500 border border-emerald-400"></span>
-              <span className="w-3 h-3 rounded-[3px] bg-emerald-300 border border-emerald-200"></span>
-              <span>Mais</span>
-            </div>
           </div>
         </div>
       </div>
@@ -2213,12 +2291,11 @@ export const StatsView: React.FC<StatsViewProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6 mb-8 pb-10">
-      <div className="lg:col-span-2 xl:col-span-2">{renderCalendar()}</div>
-      <div className="lg:col-span-1 xl:col-span-1">{renderMastery()}</div>
-      <div className="lg:col-span-1 xl:col-span-1">{renderDeckDistribution()}</div>
-      <div className="lg:col-span-2 xl:col-span-2">{renderForecast()}</div>
-      <div className="lg:col-span-2 xl:col-span-3">{renderAnnualHeatmap()}</div>
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 sm:gap-6 mb-8 pb-10">
+      <div className="xl:col-span-3">{renderCalendar()}</div>
+      <div className="xl:col-span-1">{renderMastery()}</div>
+      <div className="xl:col-span-2">{renderForecast()}</div>
+      <div className="xl:col-span-3">{renderAnnualHeatmap()}</div>
     </div>
   );
 };

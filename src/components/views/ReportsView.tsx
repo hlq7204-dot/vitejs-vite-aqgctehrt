@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   TrendingUp,
   Filter,
@@ -6,31 +6,273 @@ import {
   Target,
   CalendarDays,
   PieChart,
+  ChevronDown,
+  Search,
+  Check,
+  Minus,
+  X,
+  Folder as FolderIcon,
+  BookOpen,
+  Layers,
+  Eye,
+  EyeOff,
+  RotateCcw,
 } from 'lucide-react';
-import type { ActivityMap, Card, Deck } from '../../types';
+import type { ActivityMap, Card, Deck, Folder } from '../../types';
+import { DECK_THEMES } from '../../constants/themes';
 import { forgetting_curve, getCardRatingBreakdown } from '../../utils/fsrs';
 
 interface ReportsViewProps {
   validDecks: Deck[];
+  folders?: Folder[];
   activityMap: ActivityMap;
   reportPeriod: string;
   setReportPeriod: (period: string) => void;
-  reportDeckId: string;
-  setReportDeckId: (deckId: string) => void;
+  selectedDeckIds: string[] | null;
+  setSelectedDeckIds: React.Dispatch<React.SetStateAction<string[] | null>>;
   desiredRetention: number;
-  getDailyCountFiltered: (dateStr: string, deckId: string) => number;
+}
+
+interface DeckGroup {
+  key: string;
+  label: string;
+  isRoot: boolean;
+  decks: Deck[];
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
   validDecks,
+  folders = [],
   activityMap,
   reportPeriod,
   setReportPeriod,
-  reportDeckId,
-  setReportDeckId,
+  selectedDeckIds,
+  setSelectedDeckIds,
   desiredRetention,
-  getDailyCountFiltered,
 }) => {
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [filterQuery, setFilterQuery] = useState('');
+  const [showIgnoredDecks, setShowIgnoredDecks] = useState(false);
+  const filterPopoverRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Fecha o popover ao clicar fora ou pressionar Esc
+  useEffect(() => {
+    if (!isFilterOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        filterPopoverRef.current &&
+        !filterPopoverRef.current.contains(e.target as Node)
+      ) {
+        setIsFilterOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFilterOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isFilterOpen]);
+
+  useEffect(() => {
+    if (isFilterOpen) {
+      const t = setTimeout(() => searchInputRef.current?.focus(), 60);
+      return () => clearTimeout(t);
+    } else {
+      setFilterQuery('');
+    }
+  }, [isFilterOpen]);
+
+  const activeDecks = useMemo(
+    () => validDecks.filter((d) => !d.isIgnored),
+    [validDecks]
+  );
+  const ignoredDecks = useMemo(
+    () => validDecks.filter((d) => !!d.isIgnored),
+    [validDecks]
+  );
+
+  // Se algum baralho ignorado já estiver selecionado manualmente, mantém visível
+  const hasSelectedIgnored = useMemo(() => {
+    if (!selectedDeckIds) return false;
+    const set = new Set(selectedDeckIds);
+    return ignoredDecks.some((d) => set.has(d.id));
+  }, [selectedDeckIds, ignoredDecks]);
+
+  const effectiveShowIgnored = showIgnoredDecks || hasSelectedIgnored;
+
+  // Mapa do caminho completo de cada pasta (ex: "Idiomas > Mandarim")
+  const folderPathMap = useMemo(() => {
+    const byId = new Map<string, Folder>();
+    folders.forEach((f) => byId.set(f.id, f));
+
+    const cache = new Map<string, string>();
+    const resolvePath = (folderId: string | null): string => {
+      if (!folderId) return '';
+      if (cache.has(folderId)) return cache.get(folderId)!;
+      const parts: string[] = [];
+      let curr: string | null = folderId;
+      const seen = new Set<string>();
+      while (curr && !seen.has(curr)) {
+        seen.add(curr);
+        const f = byId.get(curr);
+        if (!f) break;
+        parts.unshift(f.name);
+        curr = f.parentId;
+      }
+      const path = parts.join(' › ');
+      cache.set(folderId, path);
+      return path;
+    };
+
+    folders.forEach((f) => resolvePath(f.id));
+    return cache;
+  }, [folders]);
+
+  // Lista de baralhos disponíveis no seletor ( filtrados pela busca e toggle de ignorados )
+  const selectableDecks = useMemo(() => {
+    const base = effectiveShowIgnored ? validDecks : activeDecks;
+    const q = filterQuery.trim().toLowerCase().replace(/^#/, '');
+    if (!q) return base;
+
+    return base.filter((d) => {
+      const nameMatch = d.name.toLowerCase().includes(q);
+      const folderPath = (
+        (d.parentId ? folderPathMap.get(d.parentId) : '') || ''
+      ).toLowerCase();
+      const folderMatch = folderPath.includes(q);
+      const tagMatch = (d.cards || []).some((c) =>
+        (c.tags || []).some((t) => t.toLowerCase().includes(q))
+      );
+      return nameMatch || folderMatch || tagMatch;
+    });
+  }, [validDecks, activeDecks, effectiveShowIgnored, filterQuery, folderPathMap]);
+
+  // Agrupa baralhos por Coleção / Pasta para seleção rápida por pasta inteira ou individual
+  const groupedDecks = useMemo<DeckGroup[]>(() => {
+    const groupsMap = new Map<string, DeckGroup>();
+
+    selectableDecks.forEach((deck) => {
+      const path = deck.parentId ? folderPathMap.get(deck.parentId) || '' : '';
+      const key = path ? `folder:${deck.parentId}` : '__root__';
+      const label = path || 'Sem Coleção (Raiz)';
+      if (!groupsMap.has(key)) {
+        groupsMap.set(key, {
+          key,
+          label,
+          isRoot: !path,
+          decks: [],
+        });
+      }
+      groupsMap.get(key)!.decks.push(deck);
+    });
+
+    return Array.from(groupsMap.values()).sort((a, b) => {
+      if (a.isRoot !== b.isRoot) return a.isRoot ? 1 : -1;
+      return a.label.localeCompare(b.label, 'pt-BR');
+    });
+  }, [selectableDecks, folderPathMap]);
+
+  // Baralhos efetivamente selecionados para os cálculos do relatório
+  const isAllActiveMode = selectedDeckIds === null;
+
+  const validDeckIdSet = useMemo(
+    () => new Set(validDecks.map((d) => d.id)),
+    [validDecks]
+  );
+
+  const customSelectedIdSet = useMemo(() => {
+    if (!selectedDeckIds) return new Set<string>();
+    return new Set(selectedDeckIds.filter((id) => validDeckIdSet.has(id)));
+  }, [selectedDeckIds, validDeckIdSet]);
+
+  const effectiveSelectedDecks = useMemo(() => {
+    if (isAllActiveMode) return activeDecks;
+    return validDecks.filter((d) => customSelectedIdSet.has(d.id));
+  }, [isAllActiveMode, activeDecks, validDecks, customSelectedIdSet]);
+
+  // Ações de manipulação livre da seleção
+  const handleSelectAllActiveDefault = () => {
+    setSelectedDeckIds(null);
+  };
+
+  const handleToggleDeck = (deckId: string) => {
+    setSelectedDeckIds((prev) => {
+      if (prev === null) {
+        return [deckId];
+      }
+      const next = new Set(prev.filter((id) => validDeckIdSet.has(id)));
+      if (next.has(deckId)) next.delete(deckId);
+      else next.add(deckId);
+      return Array.from(next);
+    });
+  };
+
+  const handleSelectOnlyDeck = (deckId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedDeckIds([deckId]);
+  };
+
+  const handleToggleGroup = (groupDecks: Deck[]) => {
+    const groupIds = groupDecks.map((d) => d.id);
+    if (groupIds.length === 0) return;
+
+    setSelectedDeckIds((prev) => {
+      if (prev === null) {
+        return groupIds;
+      }
+      const next = new Set(prev.filter((id) => validDeckIdSet.has(id)));
+      const allSelected = groupIds.every((id) => next.has(id));
+      if (allSelected) {
+        groupIds.forEach((id) => next.delete(id));
+      } else {
+        groupIds.forEach((id) => next.add(id));
+      }
+      return Array.from(next);
+    });
+  };
+
+  const handleCheckAllVisible = () => {
+    const visibleIds = selectableDecks.map((d) => d.id);
+    setSelectedDeckIds((prev) => {
+      const base = prev === null ? [] : prev.filter((id) => validDeckIdSet.has(id));
+      return Array.from(new Set([...base, ...visibleIds]));
+    });
+  };
+
+  const handleInvertVisible = () => {
+    const visibleIds = selectableDecks.map((d) => d.id);
+    setSelectedDeckIds((prev) => {
+      const current = new Set(
+        prev === null ? [] : prev.filter((id) => validDeckIdSet.has(id))
+      );
+      visibleIds.forEach((id) => {
+        if (current.has(id)) current.delete(id);
+        else current.add(id);
+      });
+      return Array.from(current);
+    });
+  };
+
+  const handleClearSelection = () => {
+    setSelectedDeckIds([]);
+  };
+
+  const handleRemoveChip = (deckId: string) => {
+    setSelectedDeckIds((prev) => {
+      if (!prev) return null;
+      const next = prev.filter((id) => id !== deckId && validDeckIdSet.has(id));
+      return next.length === 0 ? null : next;
+    });
+  };
+
+  // ============================================================================
+  // CÁLCULO DE DATAS E MÉTRICAS FSRS
+  // ============================================================================
   let daysCount = 7;
   const days: Date[] = [];
   const today = new Date();
@@ -59,13 +301,29 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
   }
 
+  const targetCards: Card[] = useMemo(
+    () => effectiveSelectedDecks.flatMap((d) => d.cards || []),
+    [effectiveSelectedDecks]
+  );
+
+  const selectedCardIdSet = useMemo(
+    () => new Set(targetCards.map((c) => c.id)),
+    [targetCards]
+  );
+
   let totalReviewsPeriod = 0;
   const activityData = days.map((d) => {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const dy = String(d.getDate()).padStart(2, '0');
     const dateStr = `${y}-${m}-${dy}`;
-    const count = getDailyCountFiltered(dateStr, reportDeckId);
+    const rawIds = activityMap[dateStr];
+    let count = 0;
+    if (Array.isArray(rawIds)) {
+      count = isAllActiveMode
+        ? rawIds.length
+        : rawIds.filter((id) => selectedCardIdSet.has(id)).length;
+    }
     totalReviewsPeriod += count;
     return {
       label:
@@ -76,16 +334,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       date: d,
     };
   });
-
-  let targetCards: Card[] = [];
-  if (reportDeckId === 'all') {
-    targetCards = validDecks
-      .filter((d) => !d.isIgnored)
-      .flatMap((d) => d.cards || []);
-  } else {
-    const deck = validDecks.find((d) => d.id === reportDeckId);
-    if (deck && !deck.isIgnored) targetCards = deck.cards || [];
-  }
 
   let totalR = 0;
   let revCardsCount = 0;
@@ -240,82 +488,523 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           .join('')
       : '';
 
+  const singleSelectedDeck =
+    !isAllActiveMode && effectiveSelectedDecks.length === 1
+      ? effectiveSelectedDecks[0]
+      : null;
+
   return (
     <div className="animate-in fade-in duration-300 pb-10 space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-900/60 p-4 sm:p-5 rounded-2xl border border-slate-800 shadow-lg">
-        <h2 className="text-lg font-bold text-slate-200 flex items-center gap-2">
-          <TrendingUp className="w-5 h-5 text-indigo-400" /> Desempenho FSRS
-        </h2>
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
-          <div className="relative flex-grow sm:flex-grow-0">
-            <select
-              value={reportDeckId}
-              onChange={(e) => setReportDeckId(e.target.value)}
-              className="w-full appearance-none bg-slate-950 border border-slate-700 text-slate-300 py-2.5 pl-4 pr-10 rounded-xl focus:outline-none focus:border-indigo-500 text-sm font-medium transition-colors"
-            >
-              <option value="all">Todos os Baralhos Ativos</option>
-              {validDecks
-                .filter((d) => !d.isIgnored)
-                .map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-            </select>
-            <Filter className="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+      {/* BARRA SUPERIOR DE FILTROS (z-30 garante que o menu flutue sobre os KPIs animados) */}
+      <div className="relative z-30 flex flex-col gap-3.5 vivid-card p-4 sm:p-5 rounded-2xl border">
+        <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+              <TrendingUp className="w-5 h-5 text-slate-400" /> Desempenho FSRS
+            </h2>
+            <span className="text-xs font-semibold text-slate-400 app-inset border px-2.5 py-1 rounded-lg sm:hidden">
+              {targetCards.length} cartões
+            </span>
           </div>
-          <div className="flex bg-slate-950 border border-slate-700 rounded-xl overflow-hidden shadow-inner flex-wrap">
-            <button
-              onClick={() => setReportPeriod('week')}
-              className={`flex-1 sm:flex-none px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors ${
-                reportPeriod === 'week'
-                  ? 'bg-indigo-500/20 text-indigo-400'
-                  : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
-              }`}
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto">
+            {/* SELETOR AVANÇADO MULTISSELEÇÃO DE BARALHOS E COLEÇÕES */}
+            <div
+              ref={filterPopoverRef}
+              className="relative flex-grow sm:flex-grow-0"
             >
-              7 Dias
-            </button>
-            <div className="w-px bg-slate-700"></div>
-            <button
-              onClick={() => setReportPeriod('month')}
-              className={`flex-1 sm:flex-none px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors ${
-                reportPeriod === 'month'
-                  ? 'bg-indigo-500/20 text-indigo-400'
-                  : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
-              }`}
-            >
-              30 Dias
-            </button>
-            <div className="w-px bg-slate-700"></div>
-            <button
-              onClick={() => setReportPeriod('all')}
-              className={`flex-1 sm:flex-none px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors ${
-                reportPeriod === 'all'
-                  ? 'bg-indigo-500/20 text-indigo-400'
-                  : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
-              }`}
-            >
-              Tudo
-            </button>
+              <button
+                type="button"
+                onClick={() => setIsFilterOpen((prev) => !prev)}
+                className={`w-full sm:min-w-[275px] sm:max-w-[360px] flex items-center justify-between gap-2.5 py-2.5 pl-3.5 pr-3 rounded-xl border text-sm font-semibold transition-all ${
+                  isFilterOpen
+                    ? 'app-surface text-slate-100 shadow-lg'
+                    : !isAllActiveMode
+                    ? 'glass-pill-accent text-slate-100'
+                    : 'glass-segment text-slate-200 hover:text-slate-100'
+                }`}
+                style={
+                  isFilterOpen
+                    ? {
+                        borderColor: 'var(--accent-primary)',
+                        boxShadow: '0 0 0 2px var(--accent-soft)',
+                      }
+                    : undefined
+                }
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {isAllActiveMode ? (
+                    <Layers className="w-4 h-4 text-slate-400 shrink-0" />
+                  ) : (
+                    <Filter
+                      className="w-4 h-4 shrink-0"
+                      style={{ color: 'var(--accent-primary)' }}
+                    />
+                  )}
+
+                  {isAllActiveMode ? (
+                    <span className="truncate">Todos os Baralhos Ativos</span>
+                  ) : singleSelectedDeck ? (
+                    <span className="truncate flex items-center gap-2">
+                      <span
+                        className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
+                          singleSelectedDeck.color || DECK_THEMES[0].color
+                        }`}
+                      >
+                        <BookOpen className="w-3 h-3" />
+                      </span>
+                      <span className="truncate">{singleSelectedDeck.name}</span>
+                    </span>
+                  ) : effectiveSelectedDecks.length > 1 ? (
+                    <span className="truncate">
+                      {effectiveSelectedDecks.length} baralhos selecionados
+                    </span>
+                  ) : (
+                    <span className="truncate text-amber-300">
+                      Selecionar baralhos...
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {isAllActiveMode ? (
+                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-slate-800/90 text-slate-400 border border-slate-700/60">
+                      {activeDecks.length}
+                    </span>
+                  ) : (
+                    <>
+                      {effectiveSelectedDecks.length > 0 && (
+                        <span className="text-[11px] font-black px-1.5 py-0.5 rounded-md glass-pill-accent">
+                          {effectiveSelectedDecks.length}
+                        </span>
+                      )}
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSelectAllActiveDefault();
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.stopPropagation();
+                            handleSelectAllActiveDefault();
+                          }
+                        }}
+                        className="p-1 rounded-md text-slate-400 hover:text-slate-100 app-ghost transition-colors"
+                        title="Limpar filtro e voltar para Todos os Baralhos Ativos"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </span>
+                    </>
+                  )}
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                      isFilterOpen ? 'rotate-180' : ''
+                    }`}
+                    style={
+                      isFilterOpen
+                        ? { color: 'var(--accent-primary)' }
+                        : undefined
+                    }
+                  />
+                </div>
+              </button>
+
+              {/* POPOVER DO FILTRO */}
+              {isFilterOpen && (
+                <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-full sm:w-[410px] app-popover border rounded-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 z-50">
+                  {/* Busca */}
+                  <div
+                    className="p-3 border-b space-y-2.5 app-inset"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        ref={searchInputRef}
+                        type="text"
+                        value={filterQuery}
+                        onChange={(e) => setFilterQuery(e.target.value)}
+                        placeholder="Buscar baralho, coleção ou #tag..."
+                        className="w-full app-inset border text-slate-100 text-xs sm:text-sm rounded-xl py-2 pl-9 pr-8 focus:outline-none transition-colors"
+                      />
+                      {filterQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setFilterQuery('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100 p-0.5"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Ações rápidas */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleSelectAllActiveDefault}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1 ${
+                          isAllActiveMode
+                            ? 'glass-segment-active'
+                            : 'app-surface text-slate-400 hover:text-slate-100'
+                        }`}
+                        title="Modo padrão: inclui automaticamente todos os baralhos ativos"
+                      >
+                        <Layers className="w-3 h-3" /> Todos Ativos
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCheckAllVisible}
+                        disabled={selectableDecks.length === 0}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:text-slate-100 hover:border-slate-700 disabled:opacity-40 transition-colors"
+                        title="Marcar todos os baralhos listados abaixo"
+                      >
+                        {filterQuery.trim() ? 'Marcar visíveis' : 'Marcar todos'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleInvertVisible}
+                        disabled={selectableDecks.length === 0}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:text-slate-100 hover:border-slate-700 disabled:opacity-40 transition-colors"
+                        title="Inverter seleção atual"
+                      >
+                        Inverter
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleClearSelection}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-400 border border-slate-800 hover:text-rose-300 hover:border-rose-500/30 transition-colors ml-auto"
+                        title="Desmarcar tudo para escolher do zero"
+                      >
+                        Limpar
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Lista agrupada por Coleção / Pasta */}
+                  <div className="max-h-[320px] overflow-y-auto custom-scrollbar p-2 space-y-2">
+                    {groupedDecks.length === 0 ? (
+                      <div className="py-8 px-4 text-center text-xs text-slate-500">
+                        Nenhum baralho encontrado para &ldquo;{filterQuery}&rdquo;.
+                      </div>
+                    ) : (
+                      groupedDecks.map((group) => {
+                        const selectedInGroup = group.decks.filter((d) =>
+                          customSelectedIdSet.has(d.id)
+                        ).length;
+                        const allGroupSelected =
+                          !isAllActiveMode &&
+                          group.decks.length > 0 &&
+                          selectedInGroup === group.decks.length;
+                        const partialGroupSelected =
+                          !isAllActiveMode &&
+                          selectedInGroup > 0 &&
+                          selectedInGroup < group.decks.length;
+
+                        return (
+                          <div
+                            key={group.key}
+                            className="rounded-xl border border-slate-800/70 bg-slate-950/35 overflow-hidden"
+                          >
+                            {/* Cabeçalho clicável da Coleção / Pasta */}
+                            <button
+                              type="button"
+                              onClick={() => handleToggleGroup(group.decks)}
+                              className="w-full px-3 py-2 bg-slate-950/75 hover:bg-slate-800/60 border-b border-slate-800/60 flex items-center justify-between gap-2 text-left transition-colors group/hdr"
+                              title="Clique para marcar ou desmarcar toda esta coleção"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <div
+                                  className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
+                                    allGroupSelected
+                                      ? 'text-white border-transparent'
+                                      : partialGroupSelected
+                                      ? 'glass-pill-accent'
+                                      : 'app-inset text-transparent'
+                                  }`}
+                                  style={
+                                    allGroupSelected
+                                      ? {
+                                          backgroundColor:
+                                            'var(--accent-primary)',
+                                        }
+                                      : undefined
+                                  }
+                                >
+                                  {allGroupSelected ? (
+                                    <Check className="w-3 h-3 stroke-[3]" />
+                                  ) : partialGroupSelected ? (
+                                    <Minus className="w-3 h-3 stroke-[3]" />
+                                  ) : null}
+                                </div>
+                                <FolderIcon
+                                  className="w-3.5 h-3.5 shrink-0"
+                                  style={{ color: 'var(--accent-primary)' }}
+                                />
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 group-hover/hdr:text-slate-200 truncate">
+                                  {group.label}
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-bold text-slate-500 shrink-0">
+                                {!isAllActiveMode && selectedInGroup > 0
+                                  ? `${selectedInGroup}/${group.decks.length}`
+                                  : group.decks.length}
+                              </span>
+                            </button>
+
+                            {/* Baralhos dentro da Coleção */}
+                            <div className="divide-y divide-slate-800/40">
+                              {group.decks.map((deck) => {
+                                const isChecked =
+                                  !isAllActiveMode &&
+                                  customSelectedIdSet.has(deck.id);
+                                const cardsCount = deck.cards?.length || 0;
+
+                                return (
+                                  <div
+                                    key={deck.id}
+                                    onClick={() => handleToggleDeck(deck.id)}
+                                    className="px-3 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer transition-colors group/row app-row-hover"
+                                    style={
+                                      isChecked
+                                        ? {
+                                            backgroundColor:
+                                              'var(--accent-soft)',
+                                          }
+                                        : undefined
+                                    }
+                                  >
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <div
+                                        className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-all ${
+                                          isChecked
+                                            ? 'text-white border-transparent'
+                                            : 'app-inset text-transparent'
+                                        }`}
+                                        style={
+                                          isChecked
+                                            ? {
+                                                backgroundColor:
+                                                  'var(--accent-primary)',
+                                                boxShadow:
+                                                  '0 0 10px -2px var(--accent-glow)',
+                                              }
+                                            : undefined
+                                        }
+                                      >
+                                        <Check className="w-3 h-3 stroke-[3]" />
+                                      </div>
+
+                                      <div
+                                        className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
+                                          deck.color || DECK_THEMES[0].color
+                                        }`}
+                                      >
+                                        <BookOpen className="w-3.5 h-3.5" />
+                                      </div>
+
+                                      <div className="min-w-0 flex flex-col">
+                                        <span
+                                          className={`text-xs sm:text-sm font-medium truncate ${
+                                            isChecked
+                                              ? 'text-slate-100 font-semibold'
+                                              : deck.isIgnored
+                                              ? 'text-slate-400'
+                                              : 'text-slate-200'
+                                          }`}
+                                        >
+                                          {deck.name}
+                                        </span>
+                                        {deck.isIgnored && (
+                                          <span className="text-[10px] font-bold text-slate-500 flex items-center gap-1">
+                                            <EyeOff className="w-2.5 h-2.5" />{' '}
+                                            Ignorado
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-2 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={(e) =>
+                                          handleSelectOnlyDeck(deck.id, e)
+                                        }
+                                        className="opacity-0 group-hover/row:opacity-100 focus:opacity-100 px-2 py-0.5 rounded-md glass-pill-accent text-[10px] font-bold transition-all"
+                                        title="Filtrar apenas por este baralho"
+                                      >
+                                        Só este
+                                      </button>
+                                      <span className="text-[11px] font-semibold text-slate-500 tabular-nums min-w-[24px] text-right">
+                                        {cardsCount}
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* Rodapé com resumo em tempo real e opção de baralhos ignorados */}
+                  <div className="px-3.5 py-2.5 border-t border-slate-800/90 bg-slate-950/80 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[11px] font-semibold text-slate-400 truncate">
+                        <strong style={{ color: 'var(--accent-text)' }}>
+                          {effectiveSelectedDecks.length}
+                        </strong>{' '}
+                        {effectiveSelectedDecks.length === 1
+                          ? 'baralho'
+                          : 'baralhos'}{' '}
+                        •{' '}
+                        <strong className="text-slate-200">
+                          {targetCards.length}
+                        </strong>{' '}
+                        cartões
+                      </span>
+
+                      {ignoredDecks.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowIgnoredDecks((prev) => !prev)}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors shrink-0 ${
+                            effectiveShowIgnored
+                              ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                              : 'app-surface text-slate-400 hover:text-slate-200'
+                          }`}
+                          title="Mostrar ou ocultar baralhos marcados como ignorados"
+                        >
+                          {effectiveShowIgnored ? (
+                            <Eye className="w-3 h-3" />
+                          ) : (
+                            <EyeOff className="w-3 h-3" />
+                          )}
+                          Ignorados ({ignoredDecks.length})
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsFilterOpen(false)}
+                      className="px-3.5 py-1.5 rounded-lg app-btn-primary text-xs font-bold transition-all shrink-0"
+                    >
+                      Concluir
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* SELETOR DE PERÍODO LIQUID GLASS ADAPTADO AO TEMA */}
+            <div className="flex items-center gap-1 glass-segment p-1 rounded-xl flex-wrap">
+              {[
+                { id: 'week', label: '7 Dias' },
+                { id: 'month', label: '30 Dias' },
+                { id: 'all', label: 'Tudo' },
+              ].map((period) => {
+                const isActive = reportPeriod === period.id;
+                return (
+                  <button
+                    key={period.id}
+                    type="button"
+                    onClick={() => setReportPeriod(period.id)}
+                    className={`flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border transition-all ${
+                      isActive
+                        ? 'glass-segment-active'
+                        : 'border-transparent text-slate-400 hover:text-slate-100'
+                    }`}
+                  >
+                    {period.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
+
+        {/* PÍLULAS DOS BARALHOS SELECIONADOS (aparece quando há filtro personalizado ativo) */}
+        {!isAllActiveMode && (
+          <div
+            className="pt-3 border-t flex flex-wrap items-center gap-2"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            {effectiveSelectedDecks.length === 0 ? (
+              <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3.5 py-2 text-xs text-amber-200">
+                <span>
+                  Nenhum baralho marcado no filtro personalizado. Selecione os
+                  baralhos desejados acima ou volte para todos os ativos.
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSelectAllActiveDefault}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 font-bold transition-colors self-start sm:self-auto shrink-0"
+                >
+                  <RotateCcw className="w-3 h-3" /> Mostrar Todos os Ativos
+                </button>
+              </div>
+            ) : (
+              <>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mr-1">
+                  Filtrando ({effectiveSelectedDecks.length}):
+                </span>
+                {effectiveSelectedDecks.map((deck) => (
+                  <span
+                    key={deck.id}
+                    className="inline-flex items-center gap-1.5 pl-1.5 pr-1.5 py-1 rounded-xl glass-pill-accent text-xs font-semibold text-slate-100"
+                  >
+                    <span
+                      className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 ${
+                        deck.color || DECK_THEMES[0].color
+                      }`}
+                    >
+                      <BookOpen className="w-2.5 h-2.5" />
+                    </span>
+                    <span className="max-w-[190px] truncate">{deck.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveChip(deck.id)}
+                      className="p-0.5 rounded-md text-slate-400 hover:text-rose-400 transition-colors"
+                      title={`Remover ${deck.name} do filtro`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  onClick={handleSelectAllActiveDefault}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold app-ghost transition-colors ml-auto"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  <RotateCcw className="w-3 h-3" /> Todos os ativos
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* TOPO: 4 KPIs LIMPOS E DIRETOS */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-6">
-        <div className="bg-slate-900/60 rounded-3xl p-5 sm:p-6 border border-slate-800 flex flex-col justify-between relative overflow-hidden group animate-pop delay-100">
+        <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col justify-between relative overflow-hidden group animate-pop delay-100">
           <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">
             Revisões
           </span>
-          <div className="text-3xl sm:text-5xl font-black text-indigo-400 my-2">
+          <div className="text-3xl sm:text-5xl font-black text-slate-100 my-2 tabular-nums">
             {totalReviewsPeriod}
           </div>
-          <span className="text-xs text-slate-500 font-semibold">
+          <span className="text-xs text-slate-400 font-semibold">
             {reportPeriod === 'all' ? 'Total acumulado' : `Últimos ${daysCount} dias`}
           </span>
         </div>
 
-        <div className="bg-slate-900/60 rounded-3xl p-5 sm:p-6 border border-slate-800 flex flex-col justify-between relative overflow-hidden group animate-pop delay-200">
+        <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col justify-between relative overflow-hidden group animate-pop delay-200">
           <div className="flex items-center justify-between gap-2">
             <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">
               Retenção
@@ -351,7 +1040,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </span>
         </div>
 
-        <div className="bg-slate-900/60 rounded-3xl p-5 sm:p-6 border border-slate-800 flex flex-col justify-between relative overflow-hidden group animate-pop delay-200">
+        <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col justify-between relative overflow-hidden group animate-pop delay-200">
           <div className="flex items-center justify-between gap-2">
             <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">
               Estabilidade Média
@@ -373,7 +1062,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </span>
         </div>
 
-        <div className="bg-slate-900/60 rounded-3xl p-5 sm:p-6 border border-slate-800 flex flex-col justify-between relative overflow-hidden group animate-pop delay-300">
+        <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col justify-between relative overflow-hidden group animate-pop delay-300">
           <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">
             Cartões Maduros
           </span>
@@ -393,7 +1082,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
       {/* MEIO: DIFICULDADE E RESPOSTAS (VISUAL LIMPO) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-slate-900/60 rounded-3xl p-6 border border-slate-800 flex flex-col justify-between gap-5 animate-pop delay-300">
+        <div className="vivid-card rounded-3xl p-6 border flex flex-col justify-between gap-5 animate-pop delay-300">
           <div className="flex justify-between items-center gap-2">
             <h3 className="text-slate-100 font-bold flex items-center gap-2 text-lg">
               <BarChart2 className="w-5 h-5 text-purple-400" /> Dificuldade
@@ -466,7 +1155,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-slate-900/60 rounded-3xl p-6 border border-slate-800 flex flex-col justify-between gap-5 animate-pop delay-300">
+        <div className="vivid-card rounded-3xl p-6 border flex flex-col justify-between gap-5 animate-pop delay-300">
           <div className="flex justify-between items-center">
             <h3 className="text-slate-100 font-bold flex items-center gap-2 text-lg">
               <Target className="w-5 h-5 text-rose-400" /> Respostas
@@ -567,11 +1256,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
 
             {interactiveAccuracyPct !== null && (
-              <div className="bg-slate-950/60 border border-slate-800/80 rounded-2xl px-4 py-2.5 flex items-center justify-between">
+              <div className="app-inset border rounded-2xl px-4 py-2.5 flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-400">
                   Acerto em Questões Interativas
                 </span>
-                <span className="text-xs font-black text-indigo-400">
+                <span
+                  className="text-xs font-black"
+                  style={{ color: 'var(--accent-text)' }}
+                >
                   {interactiveAccuracyPct}% ({interactiveCorrectTotal}/
                   {interactiveAttemptsTotal})
                 </span>
@@ -583,9 +1275,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
       {/* BASE: HISTÓRICO DE VOLUME & SAÚDE DA MEMÓRIA */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-slate-900/60 rounded-3xl p-6 border border-slate-800 flex flex-col min-h-[320px] animate-pop delay-400">
-          <h3 className="text-slate-100 font-bold flex items-center gap-2 text-lg mb-4">
-            <CalendarDays className="w-5 h-5 text-blue-400" /> Histórico de
+        <div className="vivid-card rounded-3xl p-6 border flex flex-col min-h-[320px] animate-pop delay-400">
+          <h3 className="text-slate-100 font-semibold flex items-center gap-2 text-lg mb-4">
+            <CalendarDays className="w-5 h-5 text-slate-400" /> Histórico de
             Volume
           </h3>
 
@@ -613,11 +1305,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       y1="0"
                       y2="1"
                     >
-                      <stop offset="0%" stopColor="#818cf8" stopOpacity="0.5" />
+                      <stop
+                        offset="0%"
+                        style={{
+                          stopColor: 'var(--accent-primary)',
+                          stopOpacity: 0.45,
+                        }}
+                      />
                       <stop
                         offset="100%"
-                        stopColor="#818cf8"
-                        stopOpacity="0.0"
+                        style={{
+                          stopColor: 'var(--accent-primary)',
+                          stopOpacity: 0,
+                        }}
                       />
                     </linearGradient>
                   </defs>
@@ -630,7 +1330,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <path
                         d={smoothLinePath}
                         fill="none"
-                        stroke="#818cf8"
+                        stroke="var(--accent-primary)"
                         strokeWidth="3"
                         vectorEffect="non-scaling-stroke"
                         strokeLinecap="round"
@@ -641,7 +1341,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       cx={points[0].x}
                       cy={100 - points[0].y}
                       r="3"
-                      fill="#818cf8"
+                      fill="var(--accent-primary)"
                     />
                   ) : null}
                 </svg>
@@ -657,14 +1357,25 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       zIndex: 10,
                     }}
                   >
-                    <div className="absolute bottom-full mb-3 opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-slate-800 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl pointer-events-none whitespace-nowrap z-20 shadow-xl border border-slate-700 flex flex-col items-center gap-0.5">
-                      <span className="text-indigo-300 text-sm">{p.count}</span>
+                    <div className="absolute bottom-full mb-3 opacity-0 group-hover:opacity-100 transition-opacity duration-200 app-popover text-slate-100 text-xs font-bold px-3 py-2 rounded-xl pointer-events-none whitespace-nowrap z-20 border flex flex-col items-center gap-0.5">
+                      <span
+                        className="text-sm font-black"
+                        style={{ color: 'var(--accent-text)' }}
+                      >
+                        {p.count}
+                      </span>
                       <span className="text-[9px] text-slate-400 font-medium uppercase tracking-wider">
                         {p.label}
                       </span>
-                      <div className="absolute top-full left-1/2 -translate-x-1/2 border-[6px] border-transparent border-t-slate-800"></div>
                     </div>
-                    <div className="w-3 h-3 bg-slate-900 border-2 border-indigo-400 rounded-full transition-all duration-300 group-hover:scale-150 group-hover:bg-indigo-400 shadow-[0_0_10px_rgba(99,102,241,0.5)]"></div>
+                    <div
+                      className="w-3 h-3 rounded-full border-2 transition-all duration-300 group-hover:scale-150"
+                      style={{
+                        backgroundColor: 'var(--bg-canvas)',
+                        borderColor: 'var(--accent-primary)',
+                        boxShadow: '0 0 10px var(--accent-glow)',
+                      }}
+                    ></div>
                     <div className="absolute -inset-4 z-0"></div>
                   </div>
                 ))}
@@ -691,7 +1402,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-slate-900/60 rounded-3xl p-6 border border-slate-800 flex flex-col justify-between min-h-[320px] animate-pop delay-400">
+        <div className="vivid-card rounded-3xl p-6 border flex flex-col justify-between min-h-[320px] animate-pop delay-400">
           <div className="flex justify-between items-center mb-4">
             <h3 className="text-slate-100 font-bold flex items-center gap-2 text-lg">
               <PieChart className="w-5 h-5 text-emerald-400" /> Saúde da Memória

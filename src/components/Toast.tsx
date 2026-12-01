@@ -1,5 +1,5 @@
 import React from 'react';
-import { Info } from 'lucide-react';
+import { CheckCircle2, AlertCircle } from 'lucide-react';
 
 export interface ToastData {
   message: string;
@@ -13,21 +13,23 @@ interface ToastProps {
 export const Toast: React.FC<ToastProps> = ({ toast }) => {
   if (!toast) return null;
 
+  const isError = toast.type === 'error';
+
   return (
-    <div className="fixed bottom-6 right-6 z-[90] animate-in slide-in-from-bottom-4 fade-in duration-300">
+    <div className="fixed bottom-6 right-6 z-[110] animate-in slide-in-from-bottom-4 fade-in duration-250">
       <div
-        className={`flex items-center gap-3 px-6 py-4 rounded-2xl shadow-xl shadow-black/50 border backdrop-blur-md ${
-          toast.type === 'error'
-            ? 'bg-rose-950/80 border-rose-500/30 text-rose-200'
-            : 'bg-slate-800/90 border-slate-700 text-slate-100'
+        className={`flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl border ${
+          isError
+            ? 'vivid-card border-rose-500/40 text-rose-400'
+            : 'vivid-card text-slate-100'
         }`}
       >
-        <Info
-          className={`w-5 h-5 ${
-            toast.type === 'error' ? 'text-rose-400' : 'text-emerald-400'
-          }`}
-        />
-        <p className="font-medium text-sm">{toast.message}</p>
+        {isError ? (
+          <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
+        ) : (
+          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+        )}
+        <p className="font-bold text-xs sm:text-sm">{toast.message}</p>
       </div>
     </div>
   );

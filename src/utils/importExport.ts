@@ -9,6 +9,7 @@ import type {
 import { FOLDER_THEMES, DECK_THEMES } from '../constants/themes';
 import { getEffectiveLapses } from './fsrs';
 import { loadScript, getTodayStr } from './helpers';
+import { inferVoiceLangFromDeckName } from './speech';
 
 declare global {
   interface Window {
@@ -246,15 +247,18 @@ export const parseAnkiPackage = async (
         name: deckName,
         parentId: parent,
         color: DECK_THEMES[0].color,
+        voiceLang: inferVoiceLangFromDeckName(ankiDeck.name) || undefined,
         cards: [],
       };
     });
 
+    const fallbackDeckName = file.name.split('.')[0];
     const fallbackDeck: Deck = {
       id: `d-fb-${importBatchId}`,
-      name: file.name.split('.')[0],
+      name: fallbackDeckName,
       parentId: currentFolderId,
       color: DECK_THEMES[0].color,
+      voiceLang: inferVoiceLangFromDeckName(fallbackDeckName) || undefined,
       cards: [],
     };
 
@@ -405,12 +409,14 @@ export const parseTextImportContent = (
 
   if (importedCards.length === 0) return null;
 
+  const importedDeckName = fileName.split('.')[0];
   return {
     id: `d-imp-${Date.now()}`,
-    name: fileName.split('.')[0],
+    name: importedDeckName,
     parentId: currentFolderId,
     description: 'Importado',
     color: DECK_THEMES[0].color,
+    voiceLang: inferVoiceLangFromDeckName(importedDeckName) || undefined,
     cards: importedCards,
   };
 };

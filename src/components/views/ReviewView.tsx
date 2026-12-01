@@ -84,6 +84,7 @@ interface ReviewViewProps {
   speechRate?: number;
   onToggleSpeechRate?: () => void;
   deckAutoPlay?: boolean;
+  deckVoiceLang?: string;
   speakCardText: (
     htmlContent?: string,
     e?: React.MouseEvent,
@@ -119,6 +120,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
   speechRate = 1.0,
   onToggleSpeechRate,
   deckAutoPlay = false,
+  deckVoiceLang,
   speakCardText,
 }) => {
   const [showPhonetic, setShowPhonetic] = useState(false);
@@ -130,6 +132,22 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
     currentCard?.audioOnlyFront || currentCard?.audioOnly
   );
 
+  const getInteractiveFrontSpeech = () => {
+    if (!currentCard) return '';
+    if (type !== 'choice' || isAudioOnly) return currentCard.front;
+    const frontHasCjkOrPinyin =
+      /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7afāēīōūǎěǐǒǔǖǘǚǜ]/i.test(
+        currentCard.front || ''
+      );
+    if (
+      frontHasCjkOrPinyin ||
+      (deckVoiceLang && !deckVoiceLang.toLowerCase().startsWith('pt'))
+    ) {
+      return currentCard.front;
+    }
+    return `${currentCard.front} ${(currentCard.options || []).join('. ')}`;
+  };
+
   useEffect(() => {
     setShowPhonetic(false);
     setShowHint(false);
@@ -139,11 +157,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
     if (!currentCard || isFlipped) return;
     if (deckAutoPlay || isAudioOnly) {
       const timer = setTimeout(() => {
-        const textToSpeak =
-          type === 'choice' && !isAudioOnly
-            ? `${currentCard.front} ${(currentCard.options || []).join('. ')}`
-            : currentCard.front;
-        speakCardText(textToSpeak, undefined, true);
+        speakCardText(getInteractiveFrontSpeech(), undefined, true);
       }, 250);
       return () => clearTimeout(timer);
     }
@@ -616,11 +630,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
               </div>
               <div className="flex items-center gap-2">
                 {renderAudioControls(
-                  isAudioOnly
-                    ? currentCard.front
-                    : `${currentCard.front} ${(currentCard.options || []).join(
-                        '. '
-                      )}`,
+                  getInteractiveFrontSpeech(),
                   'interactive'
                 )}
                 <div className="relative">

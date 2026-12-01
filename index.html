@@ -4,107 +4,55 @@
     <meta charset="UTF-8" />
     <meta name="google" content="notranslate" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Flash Cards</title>
-    
-    <!-- Ícone da aba do navegador (Favicon) gerado diretamente no código -->
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='10' y='20' width='70' height='70' rx='12' fill='%23312e81' /%3E%3Crect x='20' y='10' width='70' height='70' rx='12' fill='%236366f1' /%3E%3Cpath d='M40 40h30M40 55h20' stroke='white' stroke-width='6' stroke-linecap='round' /%3E%3C/svg%3E" />
-    
+    <title>Painel de Estudos</title>
+
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='14' y='10' width='38' height='44' rx='9' transform='rotate(7 33 32)' fill='%2338bdf8' opacity='0.45'/%3E%3Crect x='10' y='12' width='38' height='44' rx='9' fill='%230ea5e9'/%3E%3Cpath d='M29 22c2 5.5 7 8 7 13.5a7 7 0 0 1-14 0c0-3.2 2-5.8 3.6-7.6.4 2.1 1.7 3.1 2.7 3.4-.5-3.2.2-6.5.7-9.3Z' fill='%23fff'/%3E%3C/svg%3E"
+    />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+    />
+
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('lumina_ambientTheme') || 'ocean';
+          document.documentElement.setAttribute('data-theme', saved);
+          var bgMap = {
+            paper: '#f5f2eb',
+            crystal: '#edf3fa',
+            ocean: '#071324',
+            forest: '#071712',
+            espresso: '#16100d',
+            midnight: '#0b0d13',
+            crimson: '#16080d',
+            amethyst: '#10091d',
+            aurora: '#061619',
+            terracotta: '#170d0a',
+            nord: '#121822',
+            sakura: '#160b15'
+          };
+          document.documentElement.style.backgroundColor = bgMap[saved] || '#071324';
+        } catch (e) {}
+      })();
+    </script>
+
     <style>
-      /* Estilos essenciais para a tela de carregamento (Splash Screen) */
       body {
         margin: 0;
         padding: 0;
-        background-color: #020617; /* Cor base do app */
-        font-family: system-ui, -apple-system, sans-serif;
-      }
-      
-      #splash-screen {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100vw;
-        height: 100vh;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        background-color: #020617;
-        z-index: 99999;
-        transition: opacity 0.6s ease-out, visibility 0.6s ease-out;
-      }
-
-      .splash-logo {
-        width: 100px;
-        height: 100px;
-        margin-bottom: 24px;
-        border-radius: 20px;
-        animation: float 4s ease-in-out infinite;
-      }
-
-      /* Spinner de carregamento */
-      .splash-spinner {
-        width: 48px;
-        height: 48px;
-        border: 4px solid rgba(99, 102, 241, 0.2);
-        border-top-color: #6366f1;
-        border-radius: 50%;
-        animation: spin 1s linear infinite;
-        margin-bottom: 24px;
-        box-shadow: 0 0 15px rgba(99, 102, 241, 0.3);
-      }
-
-      /* Título animado */
-      .splash-title {
-        font-size: 2rem;
-        font-weight: 800;
-        letter-spacing: -0.025em;
-        background: linear-gradient(to right, #818cf8, #a855f7);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        margin: 0;
-        animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-      }
-
-      @keyframes spin {
-        to { transform: rotate(360deg); }
-      }
-
-      @keyframes pulse {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0.6; }
-      }
-
-      @keyframes float {
-        0%, 100% { transform: translateY(0); }
-        50% { transform: translateY(-10px); }
+        font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       }
     </style>
   </head>
   <body>
-    <!-- Tela de Carregamento -->
-    <div id="splash-screen">
-      <!-- Imagem embutida diretamente usando SVG (Data URI) -->
-      <img src="data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect x='10' y='20' width='70' height='70' rx='12' fill='%23312e81' /%3E%3Crect x='20' y='10' width='70' height='70' rx='12' fill='%236366f1' /%3E%3Cpath d='M40 40h30M40 55h20' stroke='white' stroke-width='6' stroke-linecap='round' /%3E%3C/svg%3E" alt="Flash Cards Icon" class="splash-logo" />
-      <div class="splash-spinner"></div>
-      <h1 class="splash-title">Flash Cards</h1>
-    </div>
-
-    <!-- Ponto de montagem do React -->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-
-    <!-- Script para ocultar a tela de carregamento suavemente -->
-    <script>
-      window.addEventListener('load', () => {
-        const splash = document.getElementById('splash-screen');
-        if (splash) {
-          setTimeout(() => {
-            splash.style.opacity = '0';
-            splash.style.visibility = 'hidden';
-            setTimeout(() => splash.remove(), 600);
-          }, 300);
-        }
-      });
-    </script>
   </body>
 </html>

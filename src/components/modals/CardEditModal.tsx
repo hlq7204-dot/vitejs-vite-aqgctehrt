@@ -88,33 +88,64 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 bg-black/65 backdrop-blur-md z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
-        className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-2xl p-6 shadow-2xl animate-in zoom-in-95 duration-200 max-h-[90vh] flex flex-col"
+        className="vivid-card border rounded-3xl w-full max-w-2xl p-6 sm:p-7 shadow-2xl animate-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="font-bold text-slate-200 mb-6 flex items-center gap-2 shrink-0">
-          <Pencil className="w-5 h-5 text-indigo-400" /> Editar Cartão
-        </h3>
+        <div className="flex items-center justify-between gap-3 mb-5 shrink-0">
+          <div className="flex items-center gap-3">
+            <div
+              className="w-10 h-10 rounded-2xl flex items-center justify-center border shrink-0"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent-primary)',
+                borderColor: 'var(--border-strong)',
+              }}
+            >
+              <Pencil className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-xl font-black text-slate-100">Editar Cartão</h3>
+              <p className="text-xs text-slate-400">
+                Atualize conteúdo, formato, dicas e etiquetas
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl app-inset border text-slate-400 hover:text-slate-100 shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
-        <div className="overflow-y-auto custom-scrollbar pr-2 flex-grow">
-          <div className="grid grid-cols-2 gap-2 bg-slate-950 p-2 rounded-xl mb-6 border border-slate-800">
+        <div className="overflow-y-auto custom-scrollbar pr-1.5 flex-grow">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 app-inset p-1.5 rounded-2xl mb-5 border">
             {CARD_TYPES.map((type) => {
               const IconComp = type.Icon;
+              const active = cardType === type.id;
               return (
                 <button
                   key={type.id}
                   type="button"
                   onClick={() => setCardType(type.id)}
-                  className={`flex items-center justify-center gap-2 px-3 py-3 rounded-lg text-sm font-medium transition-all ${
-                    cardType === type.id
-                      ? 'bg-indigo-500/20 text-indigo-400 shadow-sm border border-indigo-500/30'
-                      : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800 border border-transparent'
+                  className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-extrabold transition-all ${
+                    active
+                      ? 'app-surface text-slate-100 border shadow-sm'
+                      : 'text-slate-400 hover:text-slate-100 border border-transparent'
                   }`}
                 >
-                  <IconComp className="w-4 h-4" /> {type.label}
+                  <IconComp
+                    className="w-4 h-4"
+                    style={
+                      active ? { color: 'var(--accent-primary)' } : undefined
+                    }
+                  />
+                  {type.label}
                 </button>
               );
             })}
@@ -136,9 +167,12 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
             />
 
             {cardType === 'choice' && (
-              <div className="space-y-2 pt-2 border-t border-slate-800">
-                <label className="block text-sm font-medium text-slate-400">
-                  Opções
+              <div
+                className="space-y-2 pt-3 border-t"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                  Alternativas (marque a correta)
                 </label>
                 {choiceOptions.map((opt, idx) => (
                   <div key={idx} className="flex items-center gap-2">
@@ -148,27 +182,26 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
                       className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center border transition-all ${
                         correctOption === idx
                           ? 'bg-emerald-500 border-emerald-500 text-white'
-                          : 'border-slate-700 text-transparent hover:border-slate-500'
+                          : 'app-inset text-transparent'
                       }`}
                     >
-                      <Check className="w-3 h-3" />
+                      <Check className="w-3.5 h-3.5" />
                     </button>
                     <input
                       type="text"
                       value={opt}
                       onChange={(e) => updateChoiceOption(idx, e.target.value)}
-                      className={`w-full bg-slate-950 border text-sm rounded-lg p-2 focus:outline-none transition-colors ${
+                      className={`w-full app-inset border text-sm rounded-xl p-2.5 focus:outline-none transition-colors ${
                         correctOption === idx
-                          ? 'border-emerald-500/50 text-emerald-100'
-                          : 'border-slate-800 text-slate-300 focus:border-indigo-500'
+                          ? 'border-emerald-500/50 text-slate-100 font-semibold'
+                          : 'text-slate-200'
                       }`}
-                      placeholder=""
                     />
                     {choiceOptions.length > 2 && (
                       <button
                         type="button"
                         onClick={() => removeChoiceOption(idx)}
-                        className="p-2 text-slate-500 hover:text-rose-400 transition-colors rounded-lg"
+                        className="p-2 text-slate-400 hover:text-rose-400 transition-colors rounded-lg"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -179,7 +212,8 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
                   <button
                     type="button"
                     onClick={addChoiceOption}
-                    className="text-sm text-indigo-400 hover:text-indigo-300 font-medium flex items-center gap-1 mt-2 p-1"
+                    className="text-xs font-bold flex items-center gap-1 mt-2 p-1"
+                    style={{ color: 'var(--accent-primary)' }}
                   >
                     <Plus className="w-4 h-4" /> Adicionar opção
                   </button>
@@ -188,18 +222,21 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
             )}
 
             {cardType === 'tf' && (
-              <div className="pt-2 border-t border-slate-800">
-                <label className="block text-sm font-medium text-slate-400 mb-2">
-                  Qual a certa?
+              <div
+                className="pt-3 border-t"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+                  Resposta Correta
                 </label>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => setTfCorrect(true)}
-                    className={`flex-1 py-2 rounded-lg font-bold border transition-all ${
+                    className={`flex-1 py-2.5 rounded-xl font-bold border text-xs sm:text-sm transition-all ${
                       tfCorrect
-                        ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
-                        : 'bg-slate-950 border-slate-800 text-slate-500 hover:border-slate-600'
+                        ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-400'
+                        : 'app-inset text-slate-400'
                     }`}
                   >
                     Verdadeiro
@@ -207,10 +244,10 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setTfCorrect(false)}
-                    className={`flex-1 py-2 rounded-lg font-bold border transition-all ${
+                    className={`flex-1 py-2.5 rounded-xl font-bold border text-xs sm:text-sm transition-all ${
                       !tfCorrect
-                        ? 'bg-rose-500/20 border-rose-500 text-rose-400'
-                        : 'bg-slate-950 border-slate-800 text-slate-500 hover:border-slate-600'
+                        ? 'bg-rose-500/15 border-rose-500/45 text-rose-400'
+                        : 'app-inset text-slate-400'
                     }`}
                   >
                     Falso
@@ -220,21 +257,26 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
             )}
 
             {cardType === 'typing' && (
-              <div className="pt-2 border-t border-slate-800">
-                <label className="block text-sm font-medium text-slate-400 mb-1">
-                  Gabarito
+              <div
+                className="pt-3 border-t"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Gabarito Exato
                 </label>
                 <input
                   type="text"
                   value={typeAnswer}
                   onChange={(e) => setTypeAnswer(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 text-indigo-300 font-mono rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  placeholder=""
+                  className="w-full app-inset border text-slate-100 font-mono rounded-xl p-3 focus:outline-none"
                 />
               </div>
             )}
 
-            <div className="pt-2 border-t border-slate-800">
+            <div
+              className="pt-3 border-t"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
               <RichTextEditor
                 label="Verso"
                 placeholder=""
@@ -243,30 +285,32 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
               />
             </div>
 
-            <div className="pt-2 border-t border-slate-800 space-y-2.5">
+            <div
+              className="pt-3 border-t space-y-2.5"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
               {setNewCardAudioOnly && (
                 <button
                   type="button"
                   onClick={() => setNewCardAudioOnly(!newCardAudioOnly)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-colors ${
-                    newCardAudioOnly
-                      ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-200'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-                  }`}
+                  className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl app-inset border text-left transition-colors"
                 >
-                  <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
+                  <span className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-200">
                     <Volume2
-                      className={`w-4 h-4 shrink-0 ${
-                        newCardAudioOnly ? 'text-cyan-400' : 'text-slate-500'
-                      }`}
+                      className="w-4 h-4 shrink-0"
+                      style={
+                        newCardAudioOnly
+                          ? { color: 'var(--accent-primary)' }
+                          : undefined
+                      }
                     />
                     Modo Apenas Áudio (ocultar texto da frente)
                   </span>
                   <div
                     className={`w-5 h-5 rounded flex items-center justify-center border shrink-0 ${
                       newCardAudioOnly
-                        ? 'bg-cyan-500 border-cyan-400 text-slate-950'
-                        : 'bg-slate-900 border-slate-700 text-transparent'
+                        ? 'app-btn-primary border-transparent'
+                        : 'app-surface text-transparent'
                     }`}
                   >
                     <Check className="w-3.5 h-3.5" />
@@ -279,7 +323,7 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowExtraFields((prev) => !prev)}
-                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-950/70 hover:bg-slate-950 border border-slate-800/80 text-xs font-semibold text-slate-400 hover:text-slate-200 transition-colors"
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl app-inset border text-xs font-bold text-slate-400 hover:text-slate-100 transition-colors"
                   >
                     <span>Campos extras (Fonética, Dica, Mnemônico)</span>
                     {showExtraFields ? (
@@ -290,10 +334,10 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
                   </button>
 
                   {showExtraFields && (
-                    <div className="space-y-3 mt-3 p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80">
+                    <div className="space-y-3 mt-2.5 p-3.5 rounded-2xl app-inset border">
                       {setNewCardPhonetic && (
                         <div>
-                          <label className="block text-xs font-medium text-slate-400 mb-1">
+                          <label className="block text-xs font-bold text-slate-400 mb-1">
                             Transcrição Fonética (Pinyin / IPA)
                           </label>
                           <input
@@ -301,14 +345,14 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
                             value={newCardPhonetic}
                             onChange={(e) => setNewCardPhonetic(e.target.value)}
                             placeholder="Opcional..."
-                            className="w-full bg-slate-900 border border-slate-800 text-cyan-300 font-mono text-xs sm:text-sm rounded-lg p-2.5 focus:outline-none focus:border-indigo-500"
+                            className="w-full app-surface border text-slate-100 font-mono text-xs sm:text-sm rounded-xl p-2.5 focus:outline-none"
                           />
                         </div>
                       )}
 
                       {setNewCardHint && (
                         <div>
-                          <label className="block text-xs font-medium text-slate-400 mb-1">
+                          <label className="block text-xs font-bold text-slate-400 mb-1">
                             Dica (exibida na frente sob demanda)
                           </label>
                           <input
@@ -316,21 +360,21 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
                             value={newCardHint}
                             onChange={(e) => setNewCardHint(e.target.value)}
                             placeholder="Opcional..."
-                            className="w-full bg-slate-900 border border-slate-800 text-amber-200 text-xs sm:text-sm rounded-lg p-2.5 focus:outline-none focus:border-indigo-500"
+                            className="w-full app-surface border text-slate-100 text-xs sm:text-sm rounded-xl p-2.5 focus:outline-none"
                           />
                         </div>
                       )}
 
                       {setNewCardMnemonic && (
                         <div>
-                          <label className="block text-xs font-medium text-slate-400 mb-1">
+                          <label className="block text-xs font-bold text-slate-400 mb-1">
                             Mnemônico / Observação (exibido no verso)
                           </label>
                           <textarea
                             value={newCardMnemonic}
                             onChange={(e) => setNewCardMnemonic(e.target.value)}
                             placeholder="Opcional..."
-                            className="w-full bg-slate-900 border border-slate-800 text-slate-200 text-xs sm:text-sm rounded-lg p-2.5 focus:outline-none focus:border-indigo-500 resize-none h-20 custom-scrollbar"
+                            className="w-full app-surface border text-slate-100 text-xs sm:text-sm rounded-xl p-2.5 focus:outline-none resize-none h-20 custom-scrollbar"
                           />
                         </div>
                       )}
@@ -340,35 +384,45 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
               )}
             </div>
 
-            <div className="pt-2 border-t border-slate-800">
-              <label className="block text-sm font-medium text-slate-400 mb-1.5 flex items-center gap-1.5">
-                <Tag className="w-3.5 h-3.5 text-indigo-400" /> Etiquetas (#tags)
+            <div
+              className="pt-3 border-t"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1.5">
+                <Tag
+                  className="w-3.5 h-3.5"
+                  style={{ color: 'var(--accent-primary)' }}
+                />
+                Etiquetas (#tags)
               </label>
               <input
                 type="text"
                 value={cardTagsInput}
                 onChange={(e) => setCardTagsInput(e.target.value)}
                 placeholder="Digite as #tags separadas por espaço..."
-                className="w-full bg-slate-950 border border-slate-800 text-slate-200 text-xs sm:text-sm rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full app-inset border text-slate-100 text-xs sm:text-sm rounded-xl p-2.5 focus:outline-none"
               />
             </div>
           </form>
         </div>
 
-        <div className="flex gap-3 mt-6 pt-4 border-t border-slate-800 shrink-0">
+        <div
+          className="flex gap-3 mt-5 pt-4 border-t shrink-0"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium py-3 rounded-xl transition-colors active:scale-95"
+            className="flex-1 app-inset border text-slate-300 hover:text-slate-100 font-bold py-3 rounded-xl transition-colors active:scale-95 text-sm"
           >
             Cancelar
           </button>
           <button
             type="submit"
             form="edit-card-form"
-            className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-indigo-500/25 active:scale-95"
+            className="flex-1 app-btn-primary font-extrabold py-3 rounded-xl transition-all shadow-md active:scale-95 text-sm"
           >
-            Guardar Alterações
+            Salvar Alterações
           </button>
         </div>
       </div>

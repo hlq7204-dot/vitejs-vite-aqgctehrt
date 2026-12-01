@@ -96,6 +96,7 @@ interface DeckDetailViewProps {
   setSelectedCardIds: React.Dispatch<React.SetStateAction<Set<string>>>;
   toggleCardSelection: (id: string) => void;
   editCard: (card: Card) => void;
+  onSpeakCard?: (card: Card, e: React.MouseEvent) => void;
   toggleSuspendCard: (cardId: string) => void;
   deleteCard: (cardId: string) => void;
   onOpenMoveCardsModal: () => void;
@@ -155,6 +156,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
   setSelectedCardIds,
   toggleCardSelection,
   editCard,
+  onSpeakCard,
   toggleSuspendCard,
   deleteCard,
   onOpenMoveCardsModal,
@@ -260,18 +262,22 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
         <ArrowLeft className="w-4 h-4" /> Voltar
       </button>
 
-      <div className="bg-slate-900/80 backdrop-blur-sm rounded-3xl p-6 sm:p-8 border border-slate-800 mb-8 flex flex-col gap-6 relative group">
+      <div className="vivid-card rounded-3xl p-6 sm:p-8 border border-white/[0.09] mb-8 flex flex-col gap-6 relative group">
         <div className="flex flex-col md:flex-row justify-between items-center gap-6">
           <div className="flex items-center gap-5">
             <div
-              className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center shrink-0 ${
+              className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center shrink-0 text-3xl ${
                 activeDeck.color || DECK_THEMES[0].color
               }`}
             >
-              <BookOpen className="w-7 h-7 sm:w-8 sm:h-8" />
+              {activeDeck.icon ? (
+                <span className="leading-none select-none">{activeDeck.icon}</span>
+              ) : (
+                <BookOpen className="w-7 h-7 sm:w-8 sm:h-8" />
+              )}
             </div>
             <div>
-              <h1 className="text-2xl sm:text-3xl font-bold text-slate-100 flex items-center gap-3">
+              <h1 className="text-2xl sm:text-3xl font-black text-slate-100 flex items-center gap-3 flex-wrap">
                 {activeDeck.name}
                 {activeDeck.isIgnored && (
                   <span className="bg-slate-800 text-slate-400 text-xs font-bold px-2 py-1 rounded border border-slate-700 flex items-center gap-1 uppercase tracking-wider">
@@ -279,6 +285,11 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                   </span>
                 )}
               </h1>
+              {activeDeck.description && (
+                <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                  {activeDeck.description}
+                </p>
+              )}
             </div>
           </div>
           <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto flex-wrap">
@@ -699,7 +710,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                       setShowExtraFields(false);
                       onCancelEditCard();
                     }}
-                    className="w-1/3 bg-slate-800 hover:bg-slate-700 text-white font-medium py-3 rounded-xl transition-colors"
+                    className="w-1/3 bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium py-3 rounded-xl transition-colors"
                   >
                     Cancelar
                   </button>
@@ -1001,6 +1012,16 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                 </div>
                 {!isSelectMode && (
                   <div className="flex flex-col gap-1.5 shrink-0">
+                    {onSpeakCard && (
+                      <button
+                        type="button"
+                        onClick={(e) => onSpeakCard(card, e)}
+                        className="text-slate-500 hover:text-cyan-400 p-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all rounded-lg hover:bg-cyan-500/10"
+                        title="Ouvir pronúncia"
+                      >
+                        <Volume2 className="w-4 h-4" />
+                      </button>
+                    )}
                     <button
                       onClick={(e) => {
                         e.stopPropagation();

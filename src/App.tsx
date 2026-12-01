@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { Toast } from './components/Toast';
 import { RichTextEditor } from './components/RichTextEditor';
-import { Header, BrandLogo, MobileBottomNav } from './components/Header';
+import { Header } from './components/Header';
 import { app, auth, db, appId } from './services/firebase';
 import {
   clamp,
@@ -33,6 +33,12 @@ import {
   parseAnkiPackage,
   parseTextImportContent,
 } from './utils/importExport';
+import {
+  speakSmartCardText,
+  stopActiveSpeech,
+  resolveEffectiveDeckLang,
+  inferVoiceLangFromDeckName,
+} from './utils/speech';
 import { SettingsModal } from './components/modals/SettingsModal';
 import { CustomStudyModal } from './components/modals/CustomStudyModal';
 import { FolderDeckModal } from './components/modals/FolderDeckModal';
@@ -51,6 +57,7 @@ import { ReviewView, FinishedView } from './components/views/ReviewView';
 import {
   initialFolders,
   initialDecks,
+  AMBIENT_THEMES,
   FOLDER_THEMES,
   DECK_THEMES,
   CARD_TYPES,
@@ -96,9 +103,12 @@ const playGentleAlertChime = () => {
   } catch (e) {}
 };
 
+const LOCAL_GUEST_USER = { uid: 'local-guest', isLocal: true };
+
 export default function App() {
-  const [user, setUser] = useState(null);
-  const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const [user, setUser] = useState(LOCAL_GUEST_USER);
+  const [isAuthLoading, setIsAuthLoading] = useState(false);
+  const isCloudUser = Boolean(user && !user.isLocal && db);
 
   const firstLoadRefFolders = useRef(true);
   const firstLoadRefDecks = useRef(true);
@@ -188,12 +198,29 @@ export default function App() {
     return 1.0;
   });
 
+  const [ambientTheme, setAmbientTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lumina_ambientTheme');
+      if (saved && AMBIENT_THEMES.some((t) => t.id === saved)) return saved;
+    } catch (e) {}
+    return 'ocean';
+  });
+
   const [currentFolderId, setCurrentFolderId] = useState(null);
   const [currentView, setCurrentView] = useState('dashboard'); 
   const [mainTab, setMainTab] = useState('home'); 
   const [reportPeriod, setReportPeriod] = useState('week'); 
   const [forecastPeriod, setForecastPeriod] = useState('week');
-  const [reportDeckId, setReportDeckId] = useState('all'); 
+  const [reportSelectedDeckIds, setReportSelectedDeckIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lumina_reportSelectedDecks');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return Array.isArray(parsed) ? parsed : null;
+      }
+    } catch (e) {}
+    return null;
+  }); 
   
   const [activeDeckId, setActiveDeckId] = useState(null);
 
@@ -272,11 +299,16 @@ export default function App() {
   const [modalMode, setModalMode] = useState('create'); 
   const [editingItemId, setEditingItemId] = useState(null); 
   const [modalType, setModalType] = useState('folder'); 
+  const [newItemParentId, setNewItemParentId] = useState<string | null>(null);
   const [newItemName, setNewItemName] = useState('');
   const [newItemDesc, setNewItemDesc] = useState('');
   const [newItemColor, setNewItemColor] = useState(FOLDER_THEMES[0].color);
-  const [newItemVoiceLang, setNewItemVoiceLang] = useState('pt-BR');
+  const [newItemIcon, setNewItemIcon] = useState('');
+  const [newItemPinned, setNewItemPinned] = useState(false);
+  const [newItemVoiceLang, setNewItemVoiceLang] = useState('auto');
   const [newItemAutoPlay, setNewItemAutoPlay] = useState(false);
+  const [newItemCardOrder, setNewItemCardOrder] = useState('random');
+  const [newItemDailyLimitOverride, setNewItemDailyLimitOverride] = useState('');
   const [activeMenuId, setActiveMenuId] = useState(null);
   const [itemToDelete, setItemToDelete] = useState(null);
   
@@ -317,7 +349,7 @@ export default function App() {
       : null;
 
   const syncDataToCloud = (newMap, newRecs, newCalEvents = null, newCalTs = null) => {
-    if (!user || !db) return;
+    if (!isCloudUser) return;
     const payload = {};
     if (newMap) payload.activityMap = newMap;
     if (newRecs) payload.streakRecoveries = newRecs;
@@ -446,6 +478,31 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem('lumina_speechRate', String(speechRate)); } catch(e){} }, [speechRate]);
   useEffect(() => {
     try {
+      localStorage.setItem('lumina_ambientTheme', ambientTheme);
+    } catch (e) {}
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', ambientTheme);
+    }
+  }, [ambientTheme]);
+  useEffect(() => {
+    if (!activeMenuId) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveMenuId(null);
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [activeMenuId]);
+  useEffect(() => {
+    try {
+      if (reportSelectedDeckIds === null) {
+        localStorage.removeItem('lumina_reportSelectedDecks');
+      } else {
+        localStorage.setItem('lumina_reportSelectedDecks', JSON.stringify(reportSelectedDeckIds));
+      }
+    } catch (e) {}
+  }, [reportSelectedDeckIds]);
+  useEffect(() => {
+    try {
       localStorage.setItem(STORAGE_EVENTS_KEY, JSON.stringify(calendarEvents));
       localStorage.setItem('lumina_calendarEvents', JSON.stringify(calendarEvents));
     } catch(e){}
@@ -472,17 +529,14 @@ export default function App() {
       try {
         if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
           await signInWithCustomToken(auth, __initial_auth_token);
-        } else if (!auth.currentUser) {
-          await signInAnonymously(auth); 
         }
-      } catch (err) { 
-        console.error("Token de auth:", err); 
-        try { await signInAnonymously(auth); } catch (e) { console.error("Falha no login anônimo", e); }
+      } catch (err) {
+        console.error('Token de auth:', err);
       }
     };
     initAuth();
     const unsubscribe = onAuthStateChanged(auth, (u) => {
-      setUser(u); 
+      setUser(u || LOCAL_GUEST_USER);
       setIsAuthLoading(false);
     });
     return () => unsubscribe();
@@ -525,16 +579,22 @@ export default function App() {
 
   const handleLogout = async () => {
     try {
-      if (auth) await signOut(auth);
-      setDecks([]); setFolders([]); setActivityMap({}); setStreakRecoveries([]); setCalendarEvents({});
-      setCurrentView('dashboard'); setMainTab('home');
+      if (auth && user && !user.isLocal) {
+        await signOut(auth);
+      }
+      firstLoadRefFolders.current = true;
+      firstLoadRefDecks.current = true;
+      setUser(LOCAL_GUEST_USER);
+      setCurrentView('dashboard');
+      setMainTab('home');
+      showToast('Modo local ativo (sem conta conectada).', 'info');
     } catch (error) {
-      console.error("Erro ao sair:", error);
+      console.error('Erro ao sair:', error);
     }
   };
 
   useEffect(() => {
-    if (!user || !db) return;
+    if (!user || user.isLocal || !db) return;
     const profileRef = doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'main');
     const unsubProfile = onSnapshot(profileRef, (docSnap) => {
       if (docSnap.exists()) {
@@ -670,10 +730,8 @@ export default function App() {
     setReviewInteraction(null); 
     setTypedInput(''); 
     setEliminatedOptions(new Set()); 
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      setIsSpeaking(false);
-    }
+    stopActiveSpeech();
+    setIsSpeaking(false);
   }, [currentCardIndex, isFlipped, currentView]);
 
   const activeReviewCard = reviewQueue[currentCardIndex];
@@ -687,29 +745,28 @@ export default function App() {
 
   const speakCardText = (htmlContent, e, forcePlay = false) => {
     if (e) e.stopPropagation();
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      if (!forcePlay) showToast("Seu navegador não suporta leitura em voz alta.", "error");
-      return;
-    }
-    if (window.speechSynthesis.speaking) {
-      window.speechSynthesis.cancel();
-      setIsSpeaking(false);
-      if (!forcePlay) return;
-    }
-    const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = htmlContent || '';
-    const plainText = (tempDiv.textContent || tempDiv.innerText || '').replace(/\s+/g, ' ').trim();
-    if (!plainText) {
-      if (!forcePlay) showToast("Nenhum texto disponível para leitura neste lado.", "info");
-      return;
-    }
-    const utterance = new SpeechSynthesisUtterance(plainText);
-    utterance.lang = activeReviewDeck?.voiceLang || 'pt-BR';
-    utterance.rate = speechRate;
-    utterance.onend = () => setIsSpeaking(false);
-    utterance.onerror = () => setIsSpeaking(false);
-    setIsSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+    speakSmartCardText({
+      htmlContent,
+      deck: activeReviewDeck,
+      card: activeReviewCard,
+      rate: speechRate,
+      forcePlay,
+      onStateChange: setIsSpeaking,
+      onMessage: showToast,
+    });
+  };
+
+  const speakDeckCard = (card, e) => {
+    if (e) e.stopPropagation();
+    speakSmartCardText({
+      htmlContent: card?.front,
+      deck: activeDeck,
+      card,
+      rate: speechRate,
+      forcePlay: false,
+      onStateChange: setIsSpeaking,
+      onMessage: showToast,
+    });
   };
 
   useEffect(() => {
@@ -774,17 +831,6 @@ export default function App() {
     if (!data) return 0;
     if (Array.isArray(data)) return data.length;
     return 0; 
-  };
-
-  const getDailyCountFiltered = (dateStr, deckId) => {
-    const data = activityMap[dateStr];
-    if (!data || !Array.isArray(data)) return 0;
-    if (deckId === 'all') return data.length;
-    
-    const targetDeck = validDecks.find(d => d.id === deckId);
-    if (!targetDeck) return 0;
-    const deckCardIds = new Set((targetDeck.cards || []).map(c => c.id));
-    return data.filter(id => deckCardIds.has(id)).length;
   };
 
   const calculateStreak = () => {
@@ -892,7 +938,7 @@ export default function App() {
   }
 
   const updateDeckInCloud = (deckData) => {
-    if (!user || !db) return;
+    if (!isCloudUser) return;
     const cleanData = JSON.parse(JSON.stringify(deckData));
     setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'decks', deckData.id), cleanData)
     .catch(e => {
@@ -906,7 +952,7 @@ export default function App() {
   };
 
   const updateFolderInCloud = (folderData) => {
-    if (!user || !db) return;
+    if (!isCloudUser) return;
     const cleanData = JSON.parse(JSON.stringify(folderData));
     setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'folders', folderData.id), cleanData).catch(e => console.error("Firebase sync error", e));
   };
@@ -919,13 +965,30 @@ export default function App() {
     showToast(updatedDeck.isIgnored ? "Baralho ignorado das estatísticas." : "Baralho reativado.");
   };
 
-  const startReview = (deckId, forceAll = false, folderId = null) => {
+  const startReview = (
+    deckId,
+    forceAll = false,
+    folderId = null,
+    studyAllGlobal = false
+  ) => {
     let rawCards = [];
-    if (folderId) {
+    let selectedOrder = 'random';
+    let effectiveQuota = remainingNewQuota;
+
+    if (studyAllGlobal) {
+      const decksToStudy = validDecks.filter((d) => !d.isIgnored);
+      decksToStudy.forEach((deck) => {
+        let cards = (deck.cards || []).filter((c) => checkCardDue(c));
+        if (forceAll) cards = (deck.cards || []).filter((c) => !c.isSuspended);
+        cards = cards.map((c) => ({ ...c, _deckId: deck.id }));
+        rawCards.push(...cards);
+      });
+      setActiveDeckId(null);
+    } else if (folderId) {
       const decksToStudy = getDecksInFolder(folderId).filter(d => !d.isIgnored);
       decksToStudy.forEach(deck => {
         let cards = (deck.cards || []).filter(c => checkCardDue(c));
-        if (forceAll) cards = deck.cards || [];
+        if (forceAll) cards = (deck.cards || []).filter((c) => !c.isSuspended);
         cards = cards.map(c => ({ ...c, _deckId: deck.id }));
         rawCards.push(...cards);
       });
@@ -936,26 +999,33 @@ export default function App() {
         if(deck?.isIgnored) showToast("Este baralho está ignorado.", "info");
         return;
       }
+      selectedOrder = deck.cardOrder || 'random';
+      if (typeof deck.dailyNewLimitOverride === 'number') {
+        effectiveQuota = Math.max(
+          0,
+          deck.dailyNewLimitOverride - newIntroducedTodayCount
+        );
+      }
       let cards = (deck.cards || []).filter(c => checkCardDue(c));
-      if (forceAll) cards = deck.cards || [];
+      if (forceAll) cards = (deck.cards || []).filter((c) => !c.isSuspended);
       cards = cards.map(c => ({ ...c, _deckId: deck.id }));
       rawCards.push(...cards);
       setActiveDeckId(deckId);
     }
 
     let dueCards = rawCards;
-    if (!forceAll && remainingNewQuota !== null) {
+    if (!forceAll && effectiveQuota !== null) {
       const dueNew = rawCards
         .filter((c) => c.state === 0 || !c.reviews)
         .sort(() => Math.random() - 0.5)
-        .slice(0, remainingNewQuota);
+        .slice(0, effectiveQuota);
       const dueRest = rawCards.filter((c) => c.state !== 0 && !!c.reviews);
       dueCards = [...dueRest, ...dueNew];
     }
 
     if (dueCards.length === 0) {
       showToast(
-        !forceAll && remainingNewQuota === 0
+        !forceAll && effectiveQuota === 0
           ? "Limite diário de cartões novos atingido! Use o Modo Livre para estudar mais."
           : "Sem cartões para estudar aqui.",
         "info"
@@ -963,7 +1033,16 @@ export default function App() {
       return;
     }
 
-    setReviewQueue([...dueCards].sort(() => Math.random() - 0.5));
+    let orderedQueue = [...dueCards];
+    if (selectedOrder === 'hardest') {
+      orderedQueue.sort(
+        (a, b) => (Number(b.difficulty) || 5) - (Number(a.difficulty) || 5)
+      );
+    } else if (selectedOrder !== 'sequential') {
+      orderedQueue.sort(() => Math.random() - 0.5);
+    }
+
+    setReviewQueue(orderedQueue);
     setCurrentCardIndex(0); setIsFlipped(false); setSessionStats({ reviewed: 0, correct: 0 });
     setReviewHistory([]); 
     setCurrentView('review');
@@ -1339,7 +1418,7 @@ export default function App() {
         setDesiredRetention(restoredRetention);
         handleUpdateCalendarEvents(restoredCalendarEvents);
 
-        if (user && db) {
+        if (isCloudUser) {
           restoredFolders.forEach(f => updateFolderInCloud(f));
           restoredDecks.forEach(d => updateDeckInCloud(d));
           setDoc(
@@ -1427,7 +1506,7 @@ export default function App() {
     setLearningStepsInput(finalSteps.join(', '));
     setDesiredRetention(finalRetention);
     setIsSettingsOpen(false);
-    if (user && db) {
+    if (isCloudUser) {
       setDoc(
         doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'main'),
         {
@@ -1505,19 +1584,54 @@ export default function App() {
     e.target.value = null; 
   };
 
+  const openCreateModal = (
+    type: 'folder' | 'deck',
+    parentIdOverride: string | null = currentFolderId
+  ) => {
+    setNewItemName('');
+    setNewItemDesc('');
+    setNewItemIcon('');
+    setNewItemPinned(false);
+    setNewItemVoiceLang('auto');
+    setNewItemAutoPlay(false);
+    setNewItemCardOrder('random');
+    setNewItemDailyLimitOverride('');
+    setEditingItemId(null);
+    setModalMode('create');
+    setModalType(type);
+    setNewItemParentId(parentIdOverride ?? null);
+    setNewItemColor(
+      type === 'folder' ? FOLDER_THEMES[0].color : DECK_THEMES[0].color
+    );
+    setIsModalOpen(true);
+  };
+
   const openEditModal = (type, item, e) => {
-    e.stopPropagation();
+    if (e) e.stopPropagation();
     setModalType(type);
     setModalMode('edit');
     setEditingItemId(item.id);
+    setNewItemParentId(item.parentId ?? null);
     setNewItemName(item.name);
     setNewItemDesc(item.description || '');
     setNewItemColor(
       item.color ||
         (type === 'folder' ? FOLDER_THEMES[0].color : DECK_THEMES[0].color)
     );
-    setNewItemVoiceLang(item.voiceLang || 'pt-BR');
+    setNewItemIcon(item.icon || '');
+    setNewItemPinned(Boolean(item.isPinned));
+    setNewItemVoiceLang(
+      item.voiceLang && item.voiceLang !== 'pt-BR'
+        ? item.voiceLang
+        : inferVoiceLangFromDeckName(item.name) || item.voiceLang || 'auto'
+    );
     setNewItemAutoPlay(!!item.autoPlayAudio);
+    setNewItemCardOrder(item.cardOrder || 'random');
+    setNewItemDailyLimitOverride(
+      typeof item.dailyNewLimitOverride === 'number'
+        ? item.dailyNewLimitOverride
+        : ''
+    );
     setIsModalOpen(true);
   };
 
@@ -1525,51 +1639,201 @@ export default function App() {
     setIsModalOpen(false);
     setNewItemName('');
     setNewItemDesc('');
-    setNewItemVoiceLang('pt-BR');
+    setNewItemIcon('');
+    setNewItemPinned(false);
+    setNewItemVoiceLang('auto');
     setNewItemAutoPlay(false);
+    setNewItemCardOrder('random');
+    setNewItemDailyLimitOverride('');
+    setNewItemParentId(null);
     setEditingItemId(null);
   };
 
+  const handleTogglePinItem = (type, item, e) => {
+    if (e) e.stopPropagation();
+    if (type === 'folder') {
+      const updated = { ...item, isPinned: !item.isPinned };
+      setFolders((prev) => prev.map((f) => (f.id === item.id ? updated : f)));
+      updateFolderInCloud(updated);
+      showToast(updated.isPinned ? 'Coleção fixada no topo!' : 'Coleção desafixada.');
+    } else {
+      const updated = { ...item, isPinned: !item.isPinned };
+      setDecks((prev) => prev.map((d) => (d.id === item.id ? updated : d)));
+      updateDeckInCloud(updated);
+      showToast(updated.isPinned ? 'Baralho fixado no topo!' : 'Baralho desafixado.');
+    }
+  };
+
+  const handleDuplicateItem = (type, item, e) => {
+    if (e) e.stopPropagation();
+    const nowTs = Date.now();
+    if (type === 'folder') {
+      const newFolderId = `f-${nowTs}`;
+      const clonedFolder = {
+        ...item,
+        id: newFolderId,
+        name: `${item.name} (Cópia)`,
+        isPinned: false,
+      };
+      const directDecks = validDecks.filter((d) => d.parentId === item.id);
+      const clonedDecks = directDecks.map((d, idx) => ({
+        ...d,
+        id: `d-${nowTs}-${idx}`,
+        parentId: newFolderId,
+        cards: (d.cards || []).map((c, cIdx) => ({
+          ...c,
+          id: `c-${nowTs}-${idx}-${cIdx}`,
+        })),
+      }));
+      setFolders((prev) => [...prev, clonedFolder]);
+      updateFolderInCloud(clonedFolder);
+      if (clonedDecks.length > 0) {
+        setDecks((prev) => [...prev, ...clonedDecks]);
+        clonedDecks.forEach((cd) => updateDeckInCloud(cd));
+      }
+      showToast('Coleção duplicada com sucesso!');
+    } else {
+      const clonedDeck = {
+        ...item,
+        id: `d-${nowTs}`,
+        name: `${item.name} (Cópia)`,
+        isPinned: false,
+        cards: (item.cards || []).map((c, idx) => ({
+          ...c,
+          id: `c-${nowTs}-${idx}`,
+        })),
+      };
+      setDecks((prev) => [...prev, clonedDeck]);
+      updateDeckInCloud(clonedDeck);
+      showToast('Baralho duplicado com sucesso!');
+    }
+  };
+
+  const handleExportSingleDeck = (deck, e) => {
+    if (e) e.stopPropagation();
+    try {
+      buildExportJSONFile({
+        dailyGoal,
+        dailyNewLimit: effectiveDailyNewLimit,
+        learningSteps,
+        desiredRetention,
+        folders: [],
+        decks: [{ ...deck, parentId: null }],
+        activityMap: {},
+        streakRecoveries: [],
+        calendarEvents: {},
+      });
+      showToast(`Baralho "${deck.name}" exportado!`);
+    } catch (err) {
+      showToast('Erro ao exportar baralho.', 'error');
+    }
+  };
+
+  const handleResetDeckProgress = (deck, e) => {
+    if (e) e.stopPropagation();
+    const resetCards = (deck.cards || []).map((c) => {
+      const fresh = {
+        ...c,
+        state: 0,
+        interval: 0,
+        dueDate: Date.now(),
+        reviews: 0,
+        lapses: 0,
+        reviewLapses: 0,
+        learningReviews: 0,
+        buriedUntil: null,
+      };
+      delete fresh.difficulty;
+      delete fresh.stability;
+      delete fresh.last_review;
+      delete fresh.stepIndex;
+      delete fresh.reviewRatingCounts;
+      delete fresh.interactiveStats;
+      return fresh;
+    });
+    const updatedDeck = { ...deck, cards: resetCards };
+    setDecks((prev) => prev.map((d) => (d.id === deck.id ? updatedDeck : d)));
+    updateDeckInCloud(updatedDeck);
+    showToast(`Progresso zerado em "${deck.name}"!`);
+  };
+
   const handleCreateOrEditItem = (e) => {
-    e.preventDefault(); if (!newItemName.trim() || !user || isProcessingRef.current) return;
+    e.preventDefault(); if (!newItemName.trim() || isProcessingRef.current) return;
     isProcessingRef.current = true;
+
+    const cleanIcon = newItemIcon.trim();
+    const cleanLimitOverride =
+      newItemDailyLimitOverride === ''
+        ? null
+        : Math.max(0, Number(newItemDailyLimitOverride));
 
     if (modalMode === 'edit') {
       if (modalType === 'folder') {
         const f = folders.find(x => x.id === editingItemId);
-        if(f) { const updated = { ...f, name: newItemName, color: newItemColor }; setFolders(prev => prev.map(x => x.id === editingItemId ? updated : x)); updateFolderInCloud(updated); }
+        if (f) {
+          const updated = {
+            ...f,
+            name: newItemName.trim(),
+            description: newItemDesc.trim(),
+            parentId: newItemParentId ?? null,
+            color: newItemColor,
+            icon: cleanIcon || undefined,
+            isPinned: newItemPinned,
+          };
+          setFolders(prev => prev.map(x => x.id === editingItemId ? updated : x));
+          updateFolderInCloud(updated);
+        }
       } else {
         const d = validDecks.find(x => x.id === editingItemId);
         if (d) {
           const updated = {
             ...d,
-            name: newItemName,
-            description: newItemDesc,
+            name: newItemName.trim(),
+            description: newItemDesc.trim(),
+            parentId: newItemParentId ?? null,
             color: newItemColor,
+            icon: cleanIcon || undefined,
+            isPinned: newItemPinned,
             voiceLang: newItemVoiceLang,
             autoPlayAudio: newItemAutoPlay,
+            cardOrder: newItemCardOrder,
+            dailyNewLimitOverride: cleanLimitOverride,
           };
           setDecks(prev => prev.map(x => x.id === editingItemId ? updated : x));
           updateDeckInCloud(updated);
         }
       }
-      showToast(`${modalType === 'folder' ? 'Pasta' : 'Baralho'} atualizado!`);
+      showToast(`${modalType === 'folder' ? 'Coleção atualizada' : 'Baralho atualizado'}!`);
     } else {
       if (modalType === 'folder') {
-        const newFolder = { id: `f-${Date.now()}`, name: newItemName, parentId: currentFolderId, color: newItemColor };
+        const newFolder = {
+          id: `f-${Date.now()}`,
+          name: newItemName.trim(),
+          description: newItemDesc.trim() || undefined,
+          parentId: newItemParentId ?? null,
+          color: newItemColor,
+          icon: cleanIcon || undefined,
+          isPinned: newItemPinned,
+        };
         setFolders(prev => [...prev, newFolder]); updateFolderInCloud(newFolder);
+        showToast('Coleção criada com sucesso!');
       } else {
         const newDeck = {
           id: `d-${Date.now()}`,
-          name: newItemName,
-          description: newItemDesc,
-          parentId: currentFolderId,
+          name: newItemName.trim(),
+          description: newItemDesc.trim(),
+          parentId: newItemParentId ?? null,
           color: newItemColor,
+          icon: cleanIcon || undefined,
+          isPinned: newItemPinned,
           voiceLang: newItemVoiceLang,
           autoPlayAudio: newItemAutoPlay,
+          cardOrder: newItemCardOrder,
+          dailyNewLimitOverride: cleanLimitOverride,
           cards: [],
         };
         setDecks(prev => [...prev, newDeck]); updateDeckInCloud(newDeck);
+        showToast('Baralho criado com sucesso!');
       }
     }
     closeAndResetModal();
@@ -1577,7 +1841,7 @@ export default function App() {
   };
 
   const confirmDelete = () => {
-    if (!itemToDelete || !user || isProcessingRef.current) return;
+    if (!itemToDelete || isProcessingRef.current) return;
     isProcessingRef.current = true;
 
     if (itemToDelete.type === 'folder') {
@@ -1589,7 +1853,7 @@ export default function App() {
       const cardIdsToScrub = new Set(decksToDelete.flatMap(d => (d.cards || []).map(c => c.id)));
       
       setFolders(prev => prev.filter(f => !idsToDelete.includes(f.id))); setDecks(prev => prev.filter(d => !idsToDelete.includes(d.parentId))); removeDeletedCardsFromActivity(cardIdsToScrub);
-      if (user && db) {
+      if (isCloudUser) {
         idsToDelete.forEach(id => deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'folders', id)).catch(e => {}));
         decksToDelete.forEach(d => deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'decks', d.id)).catch(e => {}));
       }
@@ -1599,7 +1863,7 @@ export default function App() {
       const cardIdsToScrub = new Set((deckToDelete?.cards || []).map(c => c.id));
       
       setDecks(prev => prev.filter(d => d.id !== itemToDelete.id)); removeDeletedCardsFromActivity(cardIdsToScrub);
-      if (user && db) deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'decks', itemToDelete.id)).catch(e => {});
+      if (isCloudUser) deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'decks', itemToDelete.id)).catch(e => {});
       if (activeDeckId === itemToDelete.id) { setCurrentView('dashboard'); setActiveDeckId(null); }
       showToast("Baralho eliminado.");
     }
@@ -1608,7 +1872,7 @@ export default function App() {
   };
 
   const handleMoveItem = () => {
-    if (!itemToMove || !user || isProcessingRef.current) return;
+    if (!itemToMove || isProcessingRef.current) return;
     isProcessingRef.current = true;
 
     if (itemToMove.type === 'folder') {
@@ -1750,7 +2014,7 @@ export default function App() {
   };
 
   const handleSaveCard = (e) => {
-    e.preventDefault(); if (!newCardFront.trim() || !user || isProcessingRef.current) return;
+    e.preventDefault(); if (!newCardFront.trim() || isProcessingRef.current) return;
     isProcessingRef.current = true;
 
     const parsedTags = parseTagsString(cardTagsInput);
@@ -1890,115 +2154,143 @@ export default function App() {
 
   if (isAuthLoading) return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-indigo-400 notranslate" translate="no"><Loader2 className="w-8 h-8 animate-spin" /></div>;
 
-  return (
-    <div className="min-h-screen w-full bg-slate-950 text-slate-100 flex flex-col notranslate" translate="no" lang="pt-BR" onClick={() => setActiveMenuId(null)}>
-      <style dangerouslySetInnerHTML={{ __html: globalStyles }} />
-      
-      {!user ? (
-        <div className="min-h-screen w-full bg-slate-950 flex flex-col items-center justify-center text-slate-100 p-6 flex-grow">
-          <div className="bg-slate-900/60 border border-slate-800 rounded-3xl p-8 sm:p-10 max-w-sm w-full flex flex-col items-center text-center shadow-2xl">
-            <div className="mb-8">
-            <BrandLogo size="large" />
-            </div>
-            <button 
-              onClick={signInWithGoogle}
-              className="w-full flex items-center justify-center gap-3 bg-white text-slate-900 hover:bg-slate-100 px-6 py-3.5 rounded-xl font-bold transition-all active:scale-95"
-            >
-              <svg className="w-5 h-5" viewBox="0 0 24 24">
-                <path fill="currentColor" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
-              </svg>
-              Continuar com o Google
-            </button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <Header
-            currentView={currentView}
-            mainTab={mainTab}
-            onSelectTab={(tabId) => { setMainTab(tabId); setCurrentFolderId(null); }}
-            onLogoClick={() => { setCurrentView('dashboard'); setMainTab('home'); setCurrentFolderId(null); }}
-            streakCount={calculateStreak()}
-            hasDoneToday={getDailyCount(getTodayStr()) > 0 || streakRecoveries.includes(getTodayStr())}
-            onOpenCustomStudy={() => openCustomStudyModal('all', null)}
-            isImporting={isImporting}
-            importProgress={importProgress}
-            onTriggerFileImport={() => fileInputRef.current?.click()}
-            onOpenSettings={() => {
-              setLearningStepsInput(learningSteps.join(', '));
-              setIsSettingsOpen(true);
-            }}
-            isFullscreen={isFullscreen}
-            onToggleFullscreen={toggleFullScreen}
-            onLogout={handleLogout}
-            fileInputRef={fileInputRef}
-            backupInputRef={backupInputRef}
-            onUniversalImport={handleUniversalImport}
-            onRestoreBackup={handleRestoreBackup}
-          />
+  const todayStrForBadge = getTodayStr();
+  const todayTasksPendingCount = (Array.isArray(calendarEvents?.[todayStrForBadge])
+    ? calendarEvents[todayStrForBadge]
+    : []
+  ).filter((i) => i.type === 'task' && !i.completed).length;
 
-          <main className="flex-grow w-full pb-24 sm:pb-12 pt-3">
-          {currentView === 'dashboard' && (
-              <DashboardView
-                mainTab={mainTab}
-                setMainTab={setMainTab}
-                currentFolderId={currentFolderId}
-                setCurrentFolderId={setCurrentFolderId}
-                folders={folders}
-                validDecks={validDecks}
-                globalStats={globalStats}
-                dailyGoal={dailyGoal}
-                remainingNewQuota={remainingNewQuota}
-                getDailyCount={getDailyCount}
-                getDailyCountFiltered={getDailyCountFiltered}
-                getDecksInFolder={getDecksInFolder}
-                getFolderStats={getFolderStats}
-                breadcrumbs={breadcrumbs}
-                activeMenuId={activeMenuId}
-                setActiveMenuId={setActiveMenuId}
-                openCustomStudyModal={openCustomStudyModal}
-                setCustomStudyConfig={setCustomStudyConfig}
-                setIsCustomStudyModalOpen={setIsCustomStudyModalOpen}
-                startReview={startReview}
-                openEditModal={openEditModal}
-                setItemToMove={setItemToMove}
-                setMoveTargetFolderId={setMoveTargetFolderId}
-                setIsMoveModalOpen={setIsMoveModalOpen}
-                setItemToDelete={setItemToDelete}
-                setModalMode={setModalMode}
-                setModalType={setModalType}
-                setNewItemColor={setNewItemColor}
-                setIsModalOpen={setIsModalOpen}
-                onOpenDeckDetail={(deckId) => {
-                  setActiveDeckId(deckId);
-                  setDeckSearchQuery('');
-                  setDeckStatusFilter('all');
-                  setDeckTypeFilter('all');
-                  setDeckTagFilter('all');
-                  setCurrentView('deck-detail');
-                }}
-                toggleIgnoreDeck={toggleIgnoreDeck}
-                calendarMonth={calendarMonth}
-                setCalendarMonth={setCalendarMonth}
-                streakRecoveries={streakRecoveries}
-                setStreakRecoveryDate={setStreakRecoveryDate}
-                forecastPeriod={forecastPeriod}
-                setForecastPeriod={setForecastPeriod}
-                calculateStreak={calculateStreak}
-                calculateLongestStreak={calculateLongestStreak}
-                activityMap={activityMap}
-                reportPeriod={reportPeriod}
-                setReportPeriod={setReportPeriod}
-                reportDeckId={reportDeckId}
-                setReportDeckId={setReportDeckId}
-                desiredRetention={desiredRetention}
-                calendarEvents={calendarEvents}
-                onUpdateCalendarEvents={handleUpdateCalendarEvents}
-              />
-            )}
+  return (
+    <div
+      data-theme={ambientTheme}
+      className="min-h-screen w-full app-canvas flex flex-col md:flex-row relative overflow-x-hidden notranslate"
+      translate="no"
+      lang="pt-BR"
+      onClick={() => setActiveMenuId(null)}
+    >
+      <style dangerouslySetInnerHTML={{ __html: globalStyles }} />
+
+      {/* Iluminação ambiente sutil para refração do Liquid Glass */}
+      <div className="app-ambient-backdrop" aria-hidden="true">
+        <div className="app-ambient-orb app-ambient-orb-1" />
+        <div className="app-ambient-orb app-ambient-orb-2" />
+      </div>
+
+      <Header
+        currentView={currentView}
+        mainTab={mainTab}
+        onSelectTab={(tabId) => {
+          setCurrentView('dashboard');
+          setMainTab(tabId);
+          setCurrentFolderId(null);
+        }}
+        onHomeClick={() => {
+          setCurrentView('dashboard');
+          setMainTab('home');
+          setCurrentFolderId(null);
+        }}
+        folders={folders}
+        currentFolderId={currentFolderId}
+        onOpenFolder={(folderId) => {
+          setCurrentView('dashboard');
+          setMainTab('home');
+          setCurrentFolderId(folderId);
+        }}
+        onCreateCollection={(parentId) =>
+          openCreateModal('folder', parentId !== undefined ? parentId : currentFolderId)
+        }
+        totalGlobalDue={calculateTotalDue(globalStats)}
+        onStartGlobalReview={() => startReview(null, false, null, true)}
+        streakCount={calculateStreak()}
+        hasDoneToday={
+          getDailyCount(todayStrForBadge) > 0 ||
+          streakRecoveries.includes(todayStrForBadge)
+        }
+        todayTasksPending={todayTasksPendingCount}
+        ambientTheme={ambientTheme}
+        onSelectAmbientTheme={setAmbientTheme}
+        isGuestMode={Boolean(!user || user.isLocal)}
+        onSignInGoogle={signInWithGoogle}
+        onOpenCustomStudy={() => openCustomStudyModal('all', null)}
+        isImporting={isImporting}
+        importProgress={importProgress}
+        onTriggerFileImport={() => fileInputRef.current?.click()}
+        onOpenSettings={() => {
+          setLearningStepsInput(learningSteps.join(', '));
+          setIsSettingsOpen(true);
+        }}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={toggleFullScreen}
+        onLogout={handleLogout}
+        fileInputRef={fileInputRef}
+        backupInputRef={backupInputRef}
+        onUniversalImport={handleUniversalImport}
+        onRestoreBackup={handleRestoreBackup}
+      />
+
+      <main className="relative z-10 flex-1 min-w-0 w-full pb-24 md:pb-12">
+        {currentView === 'dashboard' && (
+            <DashboardView
+              mainTab={mainTab}
+              setMainTab={setMainTab}
+              currentFolderId={currentFolderId}
+              setCurrentFolderId={setCurrentFolderId}
+              folders={folders}
+              validDecks={validDecks}
+              globalStats={globalStats}
+              dailyGoal={dailyGoal}
+              remainingNewQuota={remainingNewQuota}
+              getDailyCount={getDailyCount}
+              getDecksInFolder={getDecksInFolder}
+              getFolderStats={getFolderStats}
+              breadcrumbs={breadcrumbs}
+              activeMenuId={activeMenuId}
+              setActiveMenuId={setActiveMenuId}
+              openCustomStudyModal={openCustomStudyModal}
+              setCustomStudyConfig={setCustomStudyConfig}
+              setIsCustomStudyModalOpen={setIsCustomStudyModalOpen}
+              startReview={startReview}
+              openEditModal={openEditModal}
+              onTogglePinItem={handleTogglePinItem}
+              onDuplicateItem={handleDuplicateItem}
+              onExportSingleDeck={handleExportSingleDeck}
+              onResetDeckProgress={handleResetDeckProgress}
+              setItemToMove={setItemToMove}
+              setMoveTargetFolderId={setMoveTargetFolderId}
+              setIsMoveModalOpen={setIsMoveModalOpen}
+              setItemToDelete={setItemToDelete}
+              setModalMode={setModalMode}
+              setModalType={setModalType}
+              setNewItemColor={setNewItemColor}
+              setIsModalOpen={setIsModalOpen}
+              onOpenCreateModal={openCreateModal}
+              onOpenDeckDetail={(deckId) => {
+                setActiveDeckId(deckId);
+                setDeckSearchQuery('');
+                setDeckStatusFilter('all');
+                setDeckTypeFilter('all');
+                setDeckTagFilter('all');
+                setCurrentView('deck-detail');
+              }}
+              toggleIgnoreDeck={toggleIgnoreDeck}
+              calendarMonth={calendarMonth}
+              setCalendarMonth={setCalendarMonth}
+              streakRecoveries={streakRecoveries}
+              setStreakRecoveryDate={setStreakRecoveryDate}
+              forecastPeriod={forecastPeriod}
+              setForecastPeriod={setForecastPeriod}
+              calculateStreak={calculateStreak}
+              calculateLongestStreak={calculateLongestStreak}
+              activityMap={activityMap}
+              reportPeriod={reportPeriod}
+              setReportPeriod={setReportPeriod}
+              reportSelectedDeckIds={reportSelectedDeckIds}
+              setReportSelectedDeckIds={setReportSelectedDeckIds}
+              desiredRetention={desiredRetention}
+              calendarEvents={calendarEvents}
+              onUpdateCalendarEvents={handleUpdateCalendarEvents}
+            />
+          )}
             {currentView === 'deck-detail' && (
               <DeckDetailView
                 activeDeck={activeDeck}
@@ -2059,6 +2351,7 @@ export default function App() {
                 setSelectedCardIds={setSelectedCardIds}
                 toggleCardSelection={toggleCardSelection}
                 editCard={editCard}
+                onSpeakCard={speakDeckCard}
                 toggleSuspendCard={toggleSuspendCard}
                 deleteCard={deleteCard}
                 onOpenMoveCardsModal={() => setIsMoveCardsModalOpen(true)}
@@ -2099,6 +2392,7 @@ export default function App() {
                 speechRate={speechRate}
                 onToggleSpeechRate={toggleSpeechRate}
                 deckAutoPlay={!!activeReviewDeck?.autoPlayAudio}
+                deckVoiceLang={resolveEffectiveDeckLang(activeReviewDeck)}
                 speakCardText={speakCardText}
               />
             )}
@@ -2108,9 +2402,7 @@ export default function App() {
                 onFinish={() => setCurrentView('dashboard')}
               />
             )}
-          </main>
-        </>
-      )}
+      </main>
 
       <SettingsModal
         isOpen={isSettingsOpen}
@@ -2176,16 +2468,35 @@ export default function App() {
         onClose={closeAndResetModal}
         modalMode={modalMode}
         modalType={modalType}
+        setModalType={(t) => {
+          setModalType(t);
+          setNewItemColor(
+            t === 'folder' ? FOLDER_THEMES[0].color : DECK_THEMES[0].color
+          );
+        }}
+        parentFolderId={newItemParentId}
+        setParentFolderId={setNewItemParentId}
+        folderPaths={getFolderPaths(
+          modalMode === 'edit' && modalType === 'folder' ? editingItemId : null
+        )}
         newItemName={newItemName}
         setNewItemName={setNewItemName}
         newItemDesc={newItemDesc}
         setNewItemDesc={setNewItemDesc}
         newItemColor={newItemColor}
         setNewItemColor={setNewItemColor}
+        newItemIcon={newItemIcon}
+        setNewItemIcon={setNewItemIcon}
+        newItemPinned={newItemPinned}
+        setNewItemPinned={setNewItemPinned}
         newItemVoiceLang={newItemVoiceLang}
         setNewItemVoiceLang={setNewItemVoiceLang}
         newItemAutoPlay={newItemAutoPlay}
         setNewItemAutoPlay={setNewItemAutoPlay}
+        newItemCardOrder={newItemCardOrder}
+        setNewItemCardOrder={setNewItemCardOrder}
+        newItemDailyLimitOverride={newItemDailyLimitOverride}
+        setNewItemDailyLimitOverride={setNewItemDailyLimitOverride}
         onSubmit={handleCreateOrEditItem}
       />
 

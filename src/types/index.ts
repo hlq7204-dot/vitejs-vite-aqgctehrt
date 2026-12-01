@@ -50,23 +50,32 @@ export interface Card {
   _deckId?: string;
 }
 
+export type DeckCardOrder = 'random' | 'sequential' | 'hardest';
+
 export interface Deck {
   id: string;
   name: string;
   description?: string;
   parentId: string | null;
   color?: string;
+  icon?: string;
+  isPinned?: boolean;
   isIgnored?: boolean;
   voiceLang?: string;
   autoPlayAudio?: boolean;
+  cardOrder?: DeckCardOrder;
+  dailyNewLimitOverride?: number | null;
   cards: Card[];
 }
 
 export interface Folder {
   id: string;
   name: string;
+  description?: string;
   parentId: string | null;
   color?: string;
+  icon?: string;
+  isPinned?: boolean;
 }
 
 export interface ThemeOption {
@@ -100,9 +109,13 @@ export type CalendarRecurrence =
   | 'weekly'
   | 'custom_days';
 
+export type EventPriority = 'low' | 'normal' | 'high';
+
 export interface CalendarEventItem {
   id: string;
   title: string;
+  notes?: string;
+  priority?: EventPriority;
   type: CalendarEventType;
   time?: string;
   completed?: boolean;

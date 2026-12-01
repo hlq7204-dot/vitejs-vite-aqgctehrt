@@ -14,11 +14,13 @@ import {
   Plus,
   X,
   Check,
+  Flame,
 } from 'lucide-react';
 import type {
   CalendarEventItem,
   CalendarEventType,
   CalendarRecurrence,
+  EventPriority,
   Deck,
   Folder,
 } from '../types';
@@ -96,6 +98,7 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [quickTitle, setQuickTitle] = useState('');
   const [quickType, setQuickType] = useState<CalendarEventType>('task');
+  const [quickPriority, setQuickPriority] = useState<EventPriority>('normal');
   const [quickTime, setQuickTime] = useState('');
   const [quickLink, setQuickLink] = useState('');
 
@@ -237,6 +240,7 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
       id: `ev-${Date.now()}`,
       title: quickTitle.trim(),
       type: quickType,
+      priority: quickPriority,
       completed: false,
       recurrence: 'none',
     };
@@ -253,6 +257,7 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
     setQuickTitle('');
     setQuickTime('');
     setQuickLink('');
+    setQuickPriority('normal');
     setIsQuickAddOpen(false);
   };
 
@@ -314,39 +319,48 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
     return null;
   };
 
-  const hasAnyHighlight =
-    todayItems.length > 0 || overdueCount > 0 || nextExamInfo !== null;
+  const todayTasks = todayItems.filter((i) => i.type === 'task');
+  const completedTasksCount = todayTasks.filter((i) => i.isCompletedToday).length;
+  const taskProgressPct =
+    todayTasks.length > 0
+      ? Math.round((completedTasksCount / todayTasks.length) * 100)
+      : 0;
 
   return (
-    <div className="rounded-2xl p-4 sm:p-5 border border-slate-800/80 bg-slate-900/50 shadow-lg flex flex-col gap-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="vivid-card rounded-3xl p-4 sm:p-5 border border-white/[0.08] flex flex-col gap-3.5 relative overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <CalendarDays className="w-4 h-4 text-emerald-400 shrink-0" />
-          <h3 className="text-sm sm:text-base font-bold text-slate-100">
-            Agenda de Hoje
-          </h3>
-          {todayItems.length > 0 ? (
-            <span className="text-xs font-semibold text-slate-400 bg-slate-950 border border-slate-800 px-2 py-0.5 rounded-lg">
-              {todayItems.filter((i) => i.type === 'task' && i.isCompletedToday).length}
-              /{todayItems.length}
-            </span>
-          ) : (
-            !isQuickAddOpen && (
-              <span className="text-xs text-slate-500">
-                Nenhum compromisso para hoje
-              </span>
-            )
-          )}
+          <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-emerald-300 shrink-0">
+            <CalendarDays className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm sm:text-base font-extrabold text-white">
+                Agenda & Foco de Hoje
+              </h3>
+              {todayTasks.length > 0 && (
+                <span className="text-[11px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/25 px-2 py-0.5 rounded-lg">
+                  {completedTasksCount}/{todayTasks.length} concluídas
+                </span>
+              )}
+            </div>
+            {todayItems.length === 0 && !isQuickAddOpen && (
+              <p className="text-xs text-slate-400">
+                Organize metas rápidas, lembretes ou provas vinculadas aos baralhos
+              </p>
+            )}
+          </div>
+
           {overdueCount > 0 && (
             <button
               type="button"
               onClick={onOpenCalendarTab}
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 px-2.5 py-0.5 rounded-lg transition-colors"
+              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-200 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 px-2.5 py-1 rounded-xl transition-colors"
             >
               <AlertCircle className="w-3.5 h-3.5 text-amber-400" />
               {overdueCount === 1
-                ? '1 tarefa atrasada'
-                : `${overdueCount} tarefas atrasadas`}
+                ? '1 pendente anterior'
+                : `${overdueCount} pendentes anteriores`}
             </button>
           )}
         </div>
@@ -355,10 +369,10 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
           <button
             type="button"
             onClick={() => setIsQuickAddOpen((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border transition-colors ${
+            className={`inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl border transition-all ${
               isQuickAddOpen
                 ? 'bg-slate-800 text-slate-300 border-slate-700'
-                : 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-500/50'
+                : 'bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 hover:from-emerald-500/30 hover:to-cyan-500/30 text-emerald-200 border-emerald-400/35'
             }`}
           >
             {isQuickAddOpen ? (
@@ -367,7 +381,7 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
               </>
             ) : (
               <>
-                <Plus className="w-3.5 h-3.5" /> Novo
+                <Plus className="w-3.5 h-3.5" /> Agendar Hoje
               </>
             )}
           </button>
@@ -375,25 +389,33 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
           <button
             type="button"
             onClick={onOpenCalendarTab}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-400 hover:text-indigo-300 bg-slate-950 hover:bg-slate-800 border border-slate-800 px-3 py-1.5 rounded-xl transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-200 hover:text-white bg-slate-900/90 hover:bg-slate-800 border border-white/10 px-3.5 py-2 rounded-xl transition-colors"
           >
-            {hasAnyHighlight ? 'Calendário completo' : 'Abrir Agenda'}{' '}
-            <ArrowRight className="w-3.5 h-3.5" />
+            Calendário <ArrowRight className="w-3.5 h-3.5 text-indigo-400" />
           </button>
         </div>
       </div>
 
+      {todayTasks.length > 0 && (
+        <div className="w-full h-1.5 bg-slate-950/90 rounded-full overflow-hidden border border-white/5">
+          <div
+            className="h-full bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 rounded-full transition-all duration-700"
+            style={{ width: `${taskProgressPct}%` }}
+          />
+        </div>
+      )}
+
       {isQuickAddOpen && (
         <form
           onSubmit={handleQuickAddSubmit}
-          className="flex flex-col gap-2 bg-slate-950/80 p-3 rounded-xl border border-slate-800 animate-in fade-in duration-150"
+          className="flex flex-col gap-2.5 bg-slate-950/85 p-3.5 rounded-2xl border border-white/10 animate-in fade-in duration-150"
         >
           <div className="flex flex-col sm:flex-row gap-2">
-            <div className="flex bg-slate-900 p-1 rounded-lg border border-slate-800 shrink-0">
+            <div className="flex bg-slate-900 p-1 rounded-xl border border-slate-800 shrink-0">
               <button
                 type="button"
                 onClick={() => setQuickType('task')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                   quickType === 'task'
                     ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                     : 'text-slate-400 hover:text-slate-200'
@@ -404,13 +426,24 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
               <button
                 type="button"
                 onClick={() => setQuickType('reminder')}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                   quickType === 'reminder'
                     ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <Bell className="w-3.5 h-3.5" /> Lembrete
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickType('exam')}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  quickType === 'exam'
+                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <GraduationCap className="w-3.5 h-3.5" /> Prova
               </button>
             </div>
 
@@ -419,12 +452,8 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
               autoFocus
               value={quickTitle}
               onChange={(e) => setQuickTitle(e.target.value)}
-              placeholder={
-                quickType === 'task'
-                  ? 'Título da tarefa de hoje...'
-                  : 'Título do lembrete de hoje...'
-              }
-              className="flex-grow bg-slate-900 border border-slate-800 text-slate-100 text-xs sm:text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500 transition-colors"
+              placeholder="O que você planeja concluir hoje?"
+              className="flex-grow bg-slate-900 border border-slate-800 text-slate-100 text-xs sm:text-sm rounded-xl px-3.5 py-2 focus:outline-none focus:border-indigo-500 transition-colors"
             />
           </div>
 
@@ -432,9 +461,9 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
             <select
               value={quickLink}
               onChange={(e) => setQuickLink(e.target.value)}
-              className="flex-grow bg-slate-900 border border-slate-800 text-slate-300 text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500 transition-colors"
+              className="flex-grow bg-slate-900 border border-slate-800 text-slate-300 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-indigo-500 transition-colors"
             >
-              <option value="">Sem vínculo com baralho/coleção</option>
+              <option value="">Vincular a baralho ou coleção (opcional)</option>
               {folders.length > 0 && (
                 <optgroup label="Coleções">
                   {folders.map((f) => (
@@ -455,20 +484,35 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
               )}
             </select>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() =>
+                  setQuickPriority((p) => (p === 'high' ? 'normal' : 'high'))
+                }
+                className={`px-2.5 py-2 rounded-xl text-xs font-bold border flex items-center gap-1 transition-colors ${
+                  quickPriority === 'high'
+                    ? 'bg-rose-500/20 text-rose-200 border-rose-400/40'
+                    : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                }`}
+                title="Marcar como alta prioridade"
+              >
+                <Flame className="w-3.5 h-3.5" /> Alta
+              </button>
+
               <input
                 type="time"
                 value={quickTime}
                 onChange={(e) => setQuickTime(e.target.value)}
-                className="bg-slate-900 border border-slate-800 text-slate-300 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-indigo-500"
+                className="bg-slate-900 border border-slate-800 text-slate-300 text-xs rounded-xl px-2.5 py-2 focus:outline-none focus:border-indigo-500"
                 title="Horário opcional"
               />
               <button
                 type="submit"
                 disabled={!quickTitle.trim()}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
                   quickTitle.trim()
-                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white active:scale-95'
+                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white active:scale-95 shadow-lg shadow-indigo-500/20'
                     : 'bg-slate-800 text-slate-600 cursor-not-allowed'
                 }`}
               >
@@ -482,19 +526,19 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
       {nextExamInfo && (
         <div
           onClick={onOpenCalendarTab}
-          className="flex flex-wrap items-center justify-between gap-2 bg-purple-950/30 hover:bg-purple-950/45 border border-purple-500/30 rounded-xl px-3.5 py-2 cursor-pointer transition-colors"
+          className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-purple-950/45 via-indigo-950/35 to-slate-950/45 hover:from-purple-950/60 border border-purple-400/30 rounded-2xl px-3.5 py-2.5 cursor-pointer transition-all"
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <GraduationCap className="w-4 h-4 text-purple-400 shrink-0" />
-            <span className="text-xs font-bold text-purple-200 truncate">
-              {nextExamInfo.exam.title}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <GraduationCap className="w-4 h-4 text-purple-300 shrink-0" />
+            <span className="text-xs font-bold text-purple-100 truncate">
+              Prova: {nextExamInfo.exam.title}
             </span>
-            <span className="text-[11px] text-purple-300/80 font-medium shrink-0">
+            <span className="text-[11px] text-purple-300/80 font-semibold shrink-0">
               ({nextExamInfo.dateStr.split('-').reverse().join('/')})
             </span>
           </div>
           <div className="flex items-center gap-2 text-[11px] font-bold">
-            <span className="bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded-md">
+            <span className="bg-purple-500/25 text-purple-200 border border-purple-400/35 px-2.5 py-0.5 rounded-lg">
               {nextExamInfo.daysLeft === 0
                 ? 'É hoje!'
                 : nextExamInfo.daysLeft === 1
@@ -502,8 +546,8 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
                 : `Faltam ${nextExamInfo.daysLeft} dias`}
             </span>
             {nextExamInfo.newPerDay > 0 && (
-              <span className="inline-flex items-center gap-1 text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md">
-                <Layers className="w-3 h-3 text-emerald-400" />~
+              <span className="inline-flex items-center gap-1 text-emerald-200 bg-emerald-500/15 border border-emerald-400/25 px-2.5 py-0.5 rounded-lg">
+                <Layers className="w-3 h-3 text-emerald-300" />~
                 {nextExamInfo.newPerDay} novos/dia
               </span>
             )}
@@ -512,10 +556,11 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
       )}
 
       {todayItems.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           {todayItems.map((item) => {
             const isTask = item.type === 'task';
             const isExam = item.type === 'exam';
+            const isHigh = item.priority === 'high';
             const hasRecurrence =
               item.recurrence && item.recurrence !== 'none';
             const linkedTarget = resolveLinkedStudyTarget(item);
@@ -523,13 +568,15 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
             return (
               <div
                 key={`${item.originDate}-${item.id}`}
-                className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border transition-all ${
+                className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl border transition-all ${
                   isTask && item.isCompletedToday
-                    ? 'bg-slate-950/40 border-slate-800/60 opacity-60'
+                    ? 'bg-slate-950/40 border-slate-800/50 opacity-55'
                     : isExam
-                    ? 'bg-purple-950/25 border-purple-500/30'
+                    ? 'bg-purple-950/30 border-purple-400/30'
+                    : isHigh
+                    ? 'bg-rose-950/25 border-rose-400/35'
                     : isTask
-                    ? 'bg-slate-950/80 border-slate-800'
+                    ? 'bg-slate-950/75 border-white/[0.07] hover:border-amber-400/30'
                     : 'bg-rose-950/20 border-rose-500/25'
                 }`}
               >
@@ -538,7 +585,7 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
                     <button
                       type="button"
                       onClick={() => handleToggleTodayTask(item)}
-                      className={`shrink-0 transition-colors ${
+                      className={`shrink-0 transition-transform active:scale-90 ${
                         item.isCompletedToday
                           ? 'text-emerald-400'
                           : 'text-amber-400 hover:text-amber-300'
@@ -551,30 +598,37 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
                       )}
                     </button>
                   ) : isExam ? (
-                    <GraduationCap className="w-4 h-4 text-purple-400 shrink-0" />
+                    <GraduationCap className="w-4 h-4 text-purple-300 shrink-0" />
                   ) : (
                     <Bell className="w-4 h-4 text-rose-400 shrink-0" />
                   )}
 
                   <div className="min-w-0 flex-grow">
-                    <span
-                      className={`text-xs sm:text-sm font-semibold block truncate ${
-                        isTask && item.isCompletedToday
-                          ? 'line-through text-slate-500'
-                          : 'text-slate-200'
-                      }`}
-                    >
-                      {item.title}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`text-xs sm:text-sm font-bold block truncate ${
+                          isTask && item.isCompletedToday
+                            ? 'line-through text-slate-500'
+                            : 'text-slate-100'
+                        }`}
+                      >
+                        {item.title}
+                      </span>
+                      {isHigh && !item.isCompletedToday && (
+                        <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200 border border-rose-400/30 shrink-0">
+                          Alta
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-2 flex-wrap mt-0.5">
                       {item.time && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400">
-                          <Clock className="w-3 h-3 text-indigo-400" />
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-300">
+                          <Clock className="w-3 h-3" />
                           {item.time}
                         </span>
                       )}
                       {hasRecurrence && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-400">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-300">
                           <Repeat className="w-3 h-3" />
                           {formatRecurrenceLabel(item)}
                         </span>
@@ -599,9 +653,9 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
                       }
                     }}
                     disabled={linkedTarget.dueCount === 0}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all shrink-0 ${
+                    className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all shrink-0 ${
                       linkedTarget.dueCount > 0
-                        ? 'bg-indigo-600 hover:bg-indigo-500 text-white active:scale-95'
+                        ? 'bg-indigo-600 hover:bg-indigo-500 text-white active:scale-95 shadow-md shadow-indigo-500/20'
                         : 'bg-slate-800/80 text-slate-500 cursor-not-allowed'
                     }`}
                   >
