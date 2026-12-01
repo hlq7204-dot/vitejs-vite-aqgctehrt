@@ -24,6 +24,7 @@ import {
   inferVoiceLangFromDeckName,
   speakSmartCardText,
 } from '../../utils/speech';
+import { GlassSelect } from '../ui/GlassSelect';
 
 interface FolderDeckModalProps {
   isOpen: boolean;
@@ -118,16 +119,18 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
 
   const SAMPLE_PHRASES: Record<string, string> = {
     auto: '你好，欢迎学习中文！',
-    'pt-BR': 'Olá! Bons estudos nos seus cartões.',
-    'zh-CN': '你好！欢迎学习中文。',
-    'zh-TW': '你好！歡迎學習中文。',
-    'en-US': 'Hello! Welcome to your flashcards.',
-    'en-GB': 'Hello! Welcome to your flashcards.',
-    'es-ES': '¡Hola! Bienvenido a tus tarjetas.',
-    'fr-FR': 'Bonjour ! Bonnes études.',
-    'de-DE': 'Hallo! Viel Erfolg beim Lernen.',
-    'ja-JP': 'こんにちは！一緒に勉強しましょう。',
-    'ko-KR': '안녕하세요! 함께 공부해요.',
+    'pt-BR': 'Olá! Que ótimo ter você estudando hoje. Vamos revisar seus cartões?',
+    'pt-PT': 'Olá! Que ótimo ter-te a estudar hoje. Vamos rever os teus cartões?',
+    'en-US': "Hey there! Ready to practice your English pronunciation today? Let's get started!",
+    'en-GB': "Hello! Ready to practise your British English pronunciation today? Let's begin!",
+    'es-ES': '¡Hola! ¿Estás listo para practicar tu pronunciación en español hoy?',
+    'es-MX': '¡Hola! ¿Qué tal? Vamos a practicar tu español con una entonación natural.',
+    'zh-CN': '你好！欢迎学习中文，今天我们一起练习发音吧！',
+    'zh-TW': '你好！歡迎學習中文，今天我們一起練習發音吧！',
+    'fr-FR': "Bonjour ! Prêt à pratiquer votre prononciation aujourd'hui ?",
+    'de-DE': 'Hallo! Bist du bereit, heute deine Aussprache zu üben?',
+    'ja-JP': 'こんにちは！今日も一緒に楽しく勉強しましょう。',
+    'ko-KR': '안녕하세요! 오늘도 함께 즐겁게 공부해 봐요.',
   };
 
   const handleNameChange = (val: string) => {
@@ -442,21 +445,22 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                   <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1.5">
                     <CornerDownRight className="w-3.5 h-3.5" /> Localização (Onde guardar)
                   </label>
-                  <select
+                  <GlassSelect
                     value={parentFolderId || ''}
-                    onChange={(e) =>
-                      setParentFolderId(
-                        e.target.value === '' ? null : e.target.value
-                      )
+                    onChange={(val) =>
+                      setParentFolderId(val === '' ? null : val)
                     }
-                    className="w-full app-inset border text-slate-100 text-xs sm:text-sm font-semibold rounded-xl p-3 focus:outline-none"
-                  >
-                    {folderPaths.map((p) => (
-                      <option key={p.id || 'root'} value={p.id || ''}>
-                        {p.id === null ? 'Biblioteca Principal (Raiz)' : p.path}
-                      </option>
-                    ))}
-                  </select>
+                    variant="inset"
+                    size="lg"
+                    className="w-full"
+                    options={folderPaths.map((p) => ({
+                      value: p.id || '',
+                      label:
+                        p.id === null
+                          ? 'Biblioteca Principal (Raiz)'
+                          : p.path,
+                    }))}
+                  />
                 </div>
               )}
 
@@ -586,20 +590,20 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                       <Play className="w-3 h-3 fill-current" /> Testar Voz
                     </button>
                   </div>
-                  <select
+                  <GlassSelect
                     value={newItemVoiceLang}
-                    onChange={(e) => {
+                    onChange={(val) => {
                       setHasTouchedVoiceLang(true);
-                      setNewItemVoiceLang(e.target.value);
+                      setNewItemVoiceLang(val);
                     }}
-                    className="w-full app-surface border text-slate-100 text-sm rounded-xl p-3 focus:outline-none"
-                  >
-                    {VOICE_LANGUAGES.map((lang) => (
-                      <option key={lang.code} value={lang.code}>
-                        {lang.label}
-                      </option>
-                    ))}
-                  </select>
+                    variant="surface"
+                    size="lg"
+                    className="w-full"
+                    options={VOICE_LANGUAGES.map((lang) => ({
+                      value: lang.code,
+                      label: lang.label,
+                    }))}
+                  />
 
                   {setNewItemAutoPlay && (
                     <button

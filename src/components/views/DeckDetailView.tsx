@@ -38,6 +38,7 @@ import {
   parseTagsString,
 } from '../../utils/helpers';
 import { RichTextEditor } from '../RichTextEditor';
+import { GlassSelect } from '../ui/GlassSelect';
 
 interface DeckDetailViewProps {
   activeDeck: Deck | undefined;
@@ -798,51 +799,57 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
           </div>
 
           {allDeckCards.length > 0 && (
-            <div className="bg-slate-900/60 p-3.5 rounded-2xl border border-slate-800/90 flex flex-col gap-3">
+            <div className="vivid-card p-3.5 rounded-2xl border flex flex-col gap-3">
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <div className="relative flex-grow">
-                  <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={deckSearchQuery}
                     onChange={(e) => setDeckSearchQuery(e.target.value)}
                     placeholder="Buscar texto na frente, verso, fonética ou gabarito..."
-                    className="w-full bg-slate-950 border border-slate-800 text-slate-200 text-sm rounded-xl py-2.5 pl-10 pr-9 focus:outline-none focus:border-indigo-500 transition-colors"
+                    className="w-full app-inset border text-slate-100 text-sm rounded-xl py-2.5 pl-10 pr-9 focus:outline-none placeholder:text-slate-500 transition-colors"
                   />
                   {deckSearchQuery && (
                     <button
                       type="button"
                       onClick={() => setDeckSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 p-1"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100 p-1"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   )}
                 </div>
-                <select
+                <GlassSelect
                   value={deckTypeFilter}
-                  onChange={(e) => setDeckTypeFilter(e.target.value)}
-                  className="bg-slate-950 border border-slate-800 text-slate-300 text-xs sm:text-sm font-medium rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-indigo-500 transition-colors"
-                >
-                  <option value="all">Todos os Tipos</option>
-                  <option value="standard">Padrão</option>
-                  <option value="choice">Múltipla Escolha</option>
-                  <option value="tf">Verdadeiro / Falso</option>
-                  <option value="typing">Digitação</option>
-                </select>
+                  onChange={(val) => setDeckTypeFilter(val)}
+                  variant="inset"
+                  className="sm:min-w-[180px]"
+                  menuMinWidth={195}
+                  options={[
+                    { value: 'all', label: 'Todos os Tipos' },
+                    { value: 'standard', label: 'Padrão' },
+                    { value: 'choice', label: 'Múltipla Escolha' },
+                    { value: 'tf', label: 'Verdadeiro / Falso' },
+                    { value: 'typing', label: 'Digitação' },
+                  ]}
+                />
                 {deckTags.length > 0 && (
-                  <select
+                  <GlassSelect
                     value={deckTagFilter}
-                    onChange={(e) => setDeckTagFilter(e.target.value)}
-                    className="bg-slate-950 border border-slate-800 text-indigo-300 text-xs sm:text-sm font-medium rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-indigo-500 transition-colors"
-                  >
-                    <option value="all">Todas as #tags</option>
-                    {deckTags.map((t) => (
-                      <option key={t} value={t}>
-                        #{t}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setDeckTagFilter(val)}
+                    variant="inset"
+                    leadingIcon={<Tag className="w-3.5 h-3.5" />}
+                    className="sm:min-w-[175px]"
+                    menuMinWidth={195}
+                    options={[
+                      { value: 'all', label: 'Todas as #tags' },
+                      ...deckTags.map((t) => ({
+                        value: t,
+                        label: `#${t}`,
+                      })),
+                    ]}
+                  />
                 )}
               </div>
 
@@ -861,10 +868,10 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setDeckStatusFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all border ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all border ${
                       deckStatusFilter === tab.id
-                        ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40 shadow-sm'
-                        : 'bg-slate-950/70 text-slate-400 border-slate-800/80 hover:text-slate-200 hover:bg-slate-800/60'
+                        ? 'glass-segment-active'
+                        : 'app-inset text-slate-400 hover:text-slate-100'
                     }`}
                   >
                     {tab.label}

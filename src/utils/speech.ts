@@ -543,9 +543,43 @@ const normalizePinyinUnicode = (input: string): string => {
   return s;
 };
 
+// Marcadores exclusivos para detecção segura do verso traduzido em Português sem falsos positivos
+const SPANISH_EXCLUSIVE_CHAR_REGEX = /[¿¡ñÑ]/;
+
+// Palavras exclusivamente portuguesas (jamais compartilhadas com Inglês ou Espanhol)
+const PORTUGUESE_STRONG_WORDS = new Set([
+  'uma', 'umas', 'nao', 'voce', 'voces', 'entao', 'tambem', 'ate',
+  'eles', 'elas', 'dele', 'dela', 'deles', 'delas', 'isso', 'isto', 'aquilo',
+  'muito', 'muita', 'muitos', 'muitas', 'pouco', 'pouca', 'tudo',
+  'hoje', 'ontem', 'amanha', 'embora', 'ainda', 'talvez', 'apenas', 'quase',
+  'fazer', 'dizer', 'querer', 'estudar', 'trabalhar', 'precisar', 'conseguir',
+  'obrigado', 'obrigada', 'noite', 'coisa', 'coisas',
+  'tenho', 'temos', 'tinha', 'estou', 'estamos', 'estava', 'estivesse',
+  'pelo', 'pela', 'pelos', 'pelas', 'numa', 'dessa', 'desse', 'nessa', 'nesse',
+  'minha', 'minhas', 'meus', 'nosso', 'nossa', 'cachorro', 'menino', 'menina',
+  'mulher', 'trabalho', 'dinheiro',
+]);
+
+const FOREIGN_STOPWORDS = new Set([
+  // Inglês
+  'the', 'and', 'with', 'from', 'this', 'that', 'these', 'those', 'have', 'has',
+  'had', 'would', 'could', 'should', 'will', 'what', 'where', 'when', 'which',
+  'while', 'through', 'though', 'although', 'because', 'before', 'after',
+  'about', 'into', 'always', 'never', 'really', 'very', 'good', 'morning',
+  'hello', 'please', 'thank', 'thanks', 'your', 'their', 'they', 'were', 'been',
+  // Espanhol
+  'el', 'los', 'las', 'una', 'unas', 'unos', 'yo', 'usted', 'ustedes',
+  'nosotros', 'ellos', 'ellas', 'estoy', 'tiene', 'tienen', 'quiero', 'puede',
+  'hacer', 'decir', 'hablar', 'muy', 'mucho', 'mucha', 'pero', 'aunque',
+  'mientras', 'todavia', 'despues', 'siempre', 'ayer', 'ahora', 'hoy', 'donde',
+  'cuando', 'hola', 'gracias', 'buenos', 'buenas',
+]);
+
+const IPA_SYMBOLS_REGEX = /[ɪʊəɛæɑɒɔʌɜːˈˌθðʃʒŋɡɹɾβɣʎɲ]/;
+
 /**
  * Infere o idioma de voz ideal a partir do nome do baralho quando o usuário
- * deixou o padrão ('pt-BR' ou vazio) ao criar/importar um baralho de idiomas.
+ * deixou o padrão ('pt-BR' ou 'auto') ao criar/importar um baralho de idiomas.
  */
 export const inferVoiceLangFromDeckName = (deckName?: string): string | null => {
   if (!deckName) return null;
@@ -563,17 +597,22 @@ export const inferVoiceLangFromDeckName = (deckName?: string): string | null => 
   if (/coreano|korean|hangul|topik|한국어/.test(name)) {
     return 'ko-KR';
   }
-  if (/ingl[eê]s|english/.test(name)) {
-    return /brit[aâ]nico|reino unido|\buk\b/.test(name) ? 'en-GB' : 'en-US';
+  if (/ingl[eê]s|english|\btoefl\b|\bielts\b|\btoeic\b/.test(name)) {
+    return /brit[aâ]nico|reino unido|\buk\b|british/.test(name) ? 'en-GB' : 'en-US';
   }
-  if (/espanhol|spanish|espa[nñ]ol/.test(name)) {
-    return 'es-ES';
+  if (/espanhol|spanish|espa[nñ]ol|castellano|\bdele\b/.test(name)) {
+    return /m[eé]xic|latino|am[eé]rica|argentin|colomb/.test(name)
+      ? 'es-MX'
+      : 'es-ES';
   }
   if (/franc[eê]s|french|fran[cç]ais/.test(name)) {
     return 'fr-FR';
   }
   if (/alem[aã]o|german|deutsch/.test(name)) {
     return 'de-DE';
+  }
+  if (/portugu[eê]s.*portugal|\bpt-pt\b/.test(name)) {
+    return 'pt-PT';
   }
   return null;
 };
@@ -626,17 +665,147 @@ export const cleanHtmlForSpeech = (htmlContent?: string): string => {
 };
 
 /**
+ * Verifica de forma super conservadora se o VERSO de um cartão num baralho estrangeiro
+ * é realmente uma tradução em Português (exige marcas exclusivas de PT e zero palavras estrangeiras).
+ * Assim os cartões na língua-alvo NUNCA trocam de voz por engano!
+ */
+const isUnmistakablyPortugueseTranslation = (text: string): boolean => {
+  if (SPANISH_EXCLUSIVE_CHAR_REGEX.test(text)) return false;
+
+  const words = text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z'\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+  let foreignHits = 0;
+  let ptStrongHits = 0;
+  for (const w of words) {
+    if (FOREIGN_STOPWORDS.has(w)) foreignHits += 1;
+    if (PORTUGUESE_STRONG_WORDS.has(w)) ptStrongHits += 1;
+  }
+
+  if (foreignHits > 0) return false;
+  if (PORTUGUESE_EXCLUSIVE_DIACRITIC_REGEX.test(text)) return true;
+  return ptStrongHits >= 2;
+};
+
+/**
+ * Remove transcrições fonéticas IPA (ex: /ˈʃedjuːl/ ou [θɔːt]) e traduções em Português entre parênteses
+ * quando o lado principal do cartão está em Inglês ou Espanhol.
+ */
+const stripAnnotationsForForeignSpeech = (
+  text: string,
+  targetBaseLang: string
+): string => {
+  let cleaned = text
+    .replace(/\/[^/\n]{1,50}\//g, (m) => (IPA_SYMBOLS_REGEX.test(m) ? ' ' : m))
+    .replace(/\[[^\]\n]{1,50}\]/g, (m) => (IPA_SYMBOLS_REGEX.test(m) ? ' ' : m))
+    .replace(/\([^()\n]{1,50}\)/g, (m) => (IPA_SYMBOLS_REGEX.test(m) ? ' ' : m));
+
+  if (targetBaseLang === 'en' || targetBaseLang === 'es') {
+    cleaned = cleaned.replace(/\(([^()\n]{2,80})\)/g, (full, inner) =>
+      isUnmistakablyPortugueseTranslation(inner) ? ' ' : full
+    );
+  }
+
+  return cleaned.replace(/\s+/g, ' ').trim() || text;
+};
+
+/**
+ * Refina pontuação, lacunas, setas e abreviações para entonação natural sem alterar o idioma.
+ */
+export const enhanceTextForNaturalIntonation = (
+  rawText: string,
+  lang: string
+): string => {
+  const baseLang = lang.toLowerCase().split('-')[0];
+  if (baseLang === 'zh' || baseLang === 'ja' || baseLang === 'ko') {
+    return rawText
+      .replace(/_{2,}/g, '，')
+      .replace(/\s*(?:->|=>|→|⟶)\s*/g, '，')
+      .trim();
+  }
+
+  let s = stripAnnotationsForForeignSpeech(rawText, baseLang);
+
+  s = s
+    .replace(/_{2,}/g, ', … ')
+    .replace(/\[\.{2,}\]|\[…\]/g, ', … ')
+    .replace(/\(\.{2,}\)|\(…\)/g, ' ')
+    .replace(/\s*(?:<->|<=>|↔)\s*/g, ', ')
+    .replace(/\s*(?:->|=>|→|⟶|➜)\s*/g, '. ')
+    .replace(/(?:^|\n)\s*[•▪▸◦*-]\s+/g, '\n');
+
+  if (baseLang === 'pt') {
+    s = s
+      .replace(/§§\s*(\d+)/gi, 'parágrafos $1')
+      .replace(/§\s*(\d+º?)/gi, 'parágrafo $1')
+      .replace(/\barts\.\s*/gi, 'artigos ')
+      .replace(/\bart\.\s*(\d+)/gi, 'artigo $1')
+      .replace(/\binc\.\s*/gi, 'inciso ')
+      .replace(/\bn\.?[º°]\s*(\d+)/gi, 'número $1')
+      .replace(/\bp\.\s*ex\./gi, 'por exemplo,')
+      .replace(/\bex\.:\s*/gi, 'por exemplo: ')
+      .replace(/\bobs\.:\s*/gi, 'observação: ')
+      .replace(/\bcf\.\s+/gi, 'conforme ')
+      .replace(/\bprofa\.\s+/gi, 'professora ')
+      .replace(/\bprof\.\s+/gi, 'professor ')
+      .replace(/\bdra\.\s+/gi, 'doutora ')
+      .replace(/\bdr\.\s+/gi, 'doutor ')
+      .replace(/\bsra\.\s+/gi, 'senhora ')
+      .replace(/\bsr\.\s+/gi, 'senhor ')
+      .replace(/\bvc\b/gi, 'você')
+      .replace(/\bvcs\b/gi, 'vocês')
+      .replace(/\btbm?\b/gi, 'também');
+  } else if (baseLang === 'en') {
+    s = s
+      .replace(/\be\.g\.,?\s*/gi, 'for example, ')
+      .replace(/\bi\.e\.,?\s*/gi, 'that is, ')
+      .replace(/\bvs\.\s*/gi, 'versus ')
+      .replace(/\bsb\.\b/gi, 'somebody')
+      .replace(/\bsth\.\b/gi, 'something')
+      .replace(/\bw\/o\b/gi, 'without')
+      .replace(/\bw\/\s+/gi, 'with ');
+  } else if (baseLang === 'es') {
+    s = s
+      .replace(/\bp\.\s*ej\.,?\s*/gi, 'por ejemplo, ')
+      .replace(/\bUds\.\s*/g, 'ustedes ')
+      .replace(/\bUd\.\s*/g, 'usted ')
+      .replace(/\bSra\.\s+/gi, 'señora ')
+      .replace(/\bSr\.\s+/gi, 'señor ')
+      .replace(/\bDra\.\s+/gi, 'doctora ')
+      .replace(/\bDr\.\s+/gi, 'doctor ')
+      .replace(/\bn\.?[º°]\s*(\d+)/gi, 'número $1');
+  }
+
+  s = s
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line, idx, arr) => {
+      if (idx < arr.length - 1 && !/[.!?…:;—–,]$/.test(line)) {
+        return `${line}.`;
+      }
+      return line;
+    })
+    .join(' ');
+
+  return s.replace(/\s{2,}/g, ' ').trim() || rawText.trim();
+};
+
+/**
  * Extrai apenas o conteúdo em Chinês (Hanzi) quando o cartão mistura Hanzi + Pinyin + Tradução em Português
  * no mesmo lado (ex: "你好 (nǐ hǎo) - Olá" -> "你好").
  */
 const extractChineseOnlySpeechText = (text: string): string => {
-  // Remove parênteses/colchetes que não contenham Hanzi (ex: "(nǐ hǎo)", "[Olá]")
   let cleaned = text
     .replace(/\(([^()]*)\)/g, (full, inner) => (HANZI_REGEX.test(inner) ? full : ' '))
     .replace(/（([^（）]*)）/g, (full, inner) => (HANZI_REGEX.test(inner) ? full : ' '))
     .replace(/\[([^\[\]]*)\]/g, (full, inner) => (HANZI_REGEX.test(inner) ? full : ' '));
 
-  // Mantém apenas linhas/segmentos que possuem caracteres chineses
   const lines = cleaned
     .split(/\n+/)
     .map((line) =>
@@ -649,7 +818,6 @@ const extractChineseOnlySpeechText = (text: string): string => {
 
   let result = lines.length > 0 ? lines.join('。') : cleaned;
 
-  // Remove palavras latinas soltas (ex: pinyin colado ao lado do hanzi na mesma linha: "你好 nǐ hǎo")
   result = result
     .replace(/[A-Za-zÀ-ÿĀ-žǍ-ǜ]+(?:'[A-Za-zÀ-ÿĀ-žǍ-ǜ]+)*/g, ' ')
     .replace(/\s+/g, ' ')
@@ -660,8 +828,7 @@ const extractChineseOnlySpeechText = (text: string): string => {
 };
 
 /**
- * Converte uma palavra em Pinyin (com acentos tonais, números 1-5 ou concatenada como "xièxie", "nǐhǎo", "ni3hao3")
- * em uma lista de sílabas válidas do Mandarim. Retorna null se a palavra não for Pinyin válido.
+ * Converte uma palavra em Pinyin em uma lista de sílabas válidas do Mandarim.
  */
 const parsePinyinWord = (rawWord: string): ParsedSyllable[] | null => {
   const normalized = normalizePinyinUnicode(rawWord.toLowerCase().trim()).replace(
@@ -670,7 +837,6 @@ const parsePinyinWord = (rawWord: string): ParsedSyllable[] | null => {
   );
   if (!normalized) return null;
 
-  // Atalho para vocabulário comum sem acento (mantendo tons reais!)
   const plainAscii = normalized.replace(/['’-]/g, '');
   if (
     !PINYIN_ANY_TONE_VOWEL_REGEX.test(normalized) &&
@@ -680,7 +846,6 @@ const parsePinyinWord = (rawWord: string): ParsedSyllable[] | null => {
     return [{ syllable: `__WORD__:${UNTONED_MANDARIN_WORDS[plainAscii]}`, tone: 1 }];
   }
 
-  // Sub-partes separadas por apóstrofo ou hífen (ex: xī'ān, nǚ'ér)
   if (/['’-]/.test(normalized)) {
     const parts = normalized.split(/['’-]+/).filter(Boolean);
     const all: ParsedSyllable[] = [];
@@ -692,7 +857,6 @@ const parsePinyinWord = (rawWord: string): ParsedSyllable[] | null => {
     return all;
   }
 
-  // Converte caracteres para letras base + mapa de posição tonal
   let baseStr = '';
   const charToneAt: number[] = [];
   for (let i = 0; i < normalized.length; i++) {
@@ -719,22 +883,18 @@ const parsePinyinWord = (rawWord: string): ParsedSyllable[] | null => {
       if (!baseStr.startsWith(syl, pos)) continue;
 
       let endPos = pos + syl.length;
-      // Verifica tons marcados nas vogais dentro desta sílaba
       const tonesInSlice = charToneAt
         .slice(pos, endPos)
         .filter((t) => t >= 1 && t <= 4);
-      // Uma única sílaba não pode ter 2 vogais com acento tonal
       if (tonesInSlice.length > 1) continue;
 
       let tone = tonesInSlice.length === 1 ? tonesInSlice[0] : 5;
 
-      // Verifica dígito tonal explícito logo após a sílaba (ex: ni3, hao3, ma5)
       if (endPos < baseStr.length && baseStr[endPos] >= '1' && baseStr[endPos] <= '5') {
         tone = parseInt(baseStr[endPos], 10);
         endPos += 1;
       }
 
-      // Suporte a Erhua final (ex: yīdiǎnr -> 一点儿, nǎr -> 哪儿)
       let hasErhua = false;
       if (
         syl !== 'er' &&
@@ -763,9 +923,7 @@ const parsePinyinWord = (rawWord: string): ParsedSyllable[] | null => {
 };
 
 /**
- * Detecta se um texto latino é Pinyin de Mandarim e converte para caracteres chineses equivalentes
- * para que qualquer sintetizador de voz Mandarim pronuncie os tons, iniciais (zh/ch/sh/j/q/x/r)
- * e finais com 100% de fidelidade nativa (em vez de soletrar letras em inglês/português).
+ * Detecta se um texto latino é Pinyin de Mandarim e converte para caracteres chineses equivalentes.
  */
 export const tryConvertPinyinToHanzi = (
   plainText: string,
@@ -775,17 +933,16 @@ export const tryConvertPinyinToHanzi = (
   const normalized = normalizePinyinUnicode(plainText.trim());
   if (!normalized || HANZI_REGEX.test(normalized)) return null;
   if (PORTUGUESE_EXCLUSIVE_DIACRITIC_REGEX.test(normalized)) return null;
+  if (SPANISH_EXCLUSIVE_CHAR_REGEX.test(normalized)) return null;
 
   const hasExclusivePinyinMark = PINYIN_EXCLUSIVE_DIACRITIC_REGEX.test(normalized);
   const hasNumberedPinyin = /\b[a-züv]{1,6}[1-5]\b/i.test(normalized);
   const hasAnyToneVowel = PINYIN_ANY_TONE_VOWEL_REGEX.test(normalized);
 
-  // Sem contexto de baralho de mandarim, exige marcas inequívocas de Pinyin (ex: ǎ, ī, ō, ü, ni3)
   if (!isMandarinDeckContext && !hasExclusivePinyinMark && !hasNumberedPinyin) {
     return null;
   }
 
-  // Extrai tokens de palavras ignorando pontuação
   const rawTokens = normalized
     .replace(/[.,!?;:，。！？；：""''"()[\]{}…—–\-/\\]+/g, ' ')
     .trim()
@@ -794,8 +951,6 @@ export const tryConvertPinyinToHanzi = (
 
   if (rawTokens.length === 0 || rawTokens.length > 30) return null;
 
-  // Se o texto estiver sem tons (ex: "ni hao"), mas o campo fonético do cartão tiver os tons exatos ("nǐ hǎo"),
-  // aproveita a transcrição com tons do próprio cartão!
   if (!hasAnyToneVowel && !hasNumberedPinyin && cardContext?.phonetic) {
     const stripToAscii = (s: string) =>
       normalizePinyinUnicode(s)
@@ -812,7 +967,6 @@ export const tryConvertPinyinToHanzi = (
     }
   }
 
-  // Verifica se parece frase em Português (evita converter "Casa", "Ola", "Bom dia" no verso de um cartão)
   const lowerCleanWords = rawTokens.map((w) =>
     w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   );
@@ -820,8 +974,6 @@ export const tryConvertPinyinToHanzi = (
     const ptHits = lowerCleanWords.filter((w) => PORTUGUESE_COMMON_WORDS.has(w)).length;
     if (ptHits > 0) return null;
 
-    // Se não tem nenhuma marca tonal nem palavra conhecida do dicionário sem tom, só aceita em contexto Mandarim
-    // quando possuir iniciais típicas de Pinyin (zh, ch, sh, q, x, j, zai, hao, xie, etc.)
     const hasKnownUntoned = rawTokens.some(
       (t) => !!UNTONED_MANDARIN_WORDS[t.toLowerCase().replace(/['’-]/g, '')]
     );
@@ -847,8 +999,6 @@ export const tryConvertPinyinToHanzi = (
 
   if (parsedSyllables.length === 0) return null;
 
-  // Se o próprio cartão tiver o Hanzi exato no outro lado (ex: frente = Pinyin, verso = Hanzi),
-  // aproveita os caracteres reais do cartão quando a contagem silábica bate!
   if (cardContext) {
     const otherCandidates = [cardContext.front, cardContext.back]
       .filter(Boolean)
@@ -870,7 +1020,6 @@ export const tryConvertPinyinToHanzi = (
     }
   }
 
-  // Converte cada sílaba + tom para seu caractere mandarim correspondente
   return parsedSyllables
     .map((item) => {
       if (item.syllable.startsWith('__WORD__:')) return item.syllable.slice(9);
@@ -885,7 +1034,8 @@ export const tryConvertPinyinToHanzi = (
 };
 
 /**
- * Resolve o texto exato e o idioma ideal (BCP-47) para leitura de qualquer lado de cartão.
+ * Resolve o texto e mantém o idioma ESTRITAMENTE consistente com o baralho do usuário,
+ * evitando trocas aleatórias de voz de um flashcard para outro.
  */
 export const resolveSpeechPayload = (
   htmlContent: string | undefined,
@@ -896,22 +1046,23 @@ export const resolveSpeechPayload = (
   if (!plainText) return null;
 
   const effectiveDeckLang = resolveEffectiveDeckLang(deck);
-  const isMandarinDeck = effectiveDeckLang.toLowerCase().startsWith('zh');
+  const deckBaseLang = effectiveDeckLang.toLowerCase().split('-')[0];
+  const isMandarinDeck = deckBaseLang === 'zh';
 
   // 1. Japonês (Kana presente ou baralho configurado para Japonês com Kanji)
   if (KANA_REGEX.test(plainText)) {
-    return { text: plainText, lang: 'ja-JP' };
+    return { text: enhanceTextForNaturalIntonation(plainText, 'ja-JP'), lang: 'ja-JP' };
   }
-  if (effectiveDeckLang.toLowerCase().startsWith('ja') && HANZI_REGEX.test(plainText)) {
-    return { text: plainText, lang: 'ja-JP' };
+  if (deckBaseLang === 'ja' && HANZI_REGEX.test(plainText)) {
+    return { text: enhanceTextForNaturalIntonation(plainText, 'ja-JP'), lang: 'ja-JP' };
   }
 
   // 2. Coreano (Hangul)
   if (HANGUL_REGEX.test(plainText)) {
-    return { text: plainText, lang: 'ko-KR' };
+    return { text: enhanceTextForNaturalIntonation(plainText, 'ko-KR'), lang: 'ko-KR' };
   }
 
-  // 3. Chinês / Mandarim com Hanzi presente no texto (mesmo se o baralho ficou como pt-BR!)
+  // 3. Chinês / Mandarim com Hanzi presente no texto
   if (HANZI_REGEX.test(plainText)) {
     const targetZhLang =
       effectiveDeckLang.toLowerCase() === 'zh-tw' ? 'zh-TW' : 'zh-CN';
@@ -919,7 +1070,7 @@ export const resolveSpeechPayload = (
     return { text: chineseText, lang: targetZhLang };
   }
 
-  // 4. Texto sem Hanzi: verifica se é Pinyin (com tons ou em baralho de Mandarim)
+  // 4. Pinyin (com tons ou em baralho de Mandarim)
   const convertedHanzi = tryConvertPinyinToHanzi(plainText, isMandarinDeck, card);
   if (convertedHanzi) {
     const targetZhLang =
@@ -927,38 +1078,230 @@ export const resolveSpeechPayload = (
     return { text: convertedHanzi, lang: targetZhLang };
   }
 
-  // 5. Se o baralho é de Mandarim/Japonês/Coreano, mas este lado do cartão é a tradução em Português
-  // (sem CJK e sem Pinyin, ex: verso = "Olá, bom dia!"), lê em Português (pt-BR)!
-  if (/^(zh|ja|ko)/i.test(effectiveDeckLang)) {
-    return { text: plainText, lang: 'pt-BR' };
+  // 5. Baralhos CJK (Mandarim/Japonês/Coreano) quando o lado atual é a tradução em alfabeto latino
+  if (/^(zh|ja|ko)$/i.test(deckBaseLang)) {
+    return { text: enhanceTextForNaturalIntonation(plainText, 'pt-BR'), lang: 'pt-BR' };
   }
 
-  // 6. Se o baralho é de outro idioma estrangeiro (ex: Inglês), mas o outro lado não tinha PT e este lado
-  // claramente tem acentuação exclusiva do Português (ç, ã, õ, ê, ô), lê em pt-BR
+  // 6. Baralhos ocidentais estrangeiros (Inglês, Espanhol, Francês, Alemão):
+  // Mantém SEMPRE a voz do baralho na frente dos cartões; só usa pt-BR se for claramente uma tradução em Português
+  // (por exemplo, verso do cartão ou texto com ç/ã/õ/ê/ô sem palavras estrangeiras).
+  const mainTextWithoutParens =
+    plainText
+      .replace(/\([^()\n]*\)|\[[^\]\n]*\]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || plainText;
+
+  const isBackSideOfCard = Boolean(
+    card &&
+      card.back &&
+      cleanHtmlForSpeech(card.back) === plainText &&
+      cleanHtmlForSpeech(card.front) !== plainText
+  );
+
   if (
-    !effectiveDeckLang.toLowerCase().startsWith('pt') &&
-    PORTUGUESE_EXCLUSIVE_DIACRITIC_REGEX.test(plainText)
+    deckBaseLang !== 'pt' &&
+    (PORTUGUESE_EXCLUSIVE_DIACRITIC_REGEX.test(mainTextWithoutParens) ||
+      (isBackSideOfCard && isUnmistakablyPortugueseTranslation(mainTextWithoutParens)))
   ) {
-    return { text: plainText, lang: 'pt-BR' };
+    return { text: enhanceTextForNaturalIntonation(plainText, 'pt-BR'), lang: 'pt-BR' };
   }
 
-  return { text: plainText, lang: effectiveDeckLang };
+  return {
+    text: enhanceTextForNaturalIntonation(plainText, effectiveDeckLang),
+    lang: effectiveDeckLang,
+  };
 };
 
 // ============================================================================
-// GERENCIADOR DE VOZES E REPRODUÇÃO DE ÁUDIO (Web Speech API + Fallback Neural)
+// DIVISOR PROSÓDICO DE FRASES LONGAS (Sem cortes em cartões extensos)
+// ============================================================================
+
+export const splitTextIntoSpeechChunks = (
+  text: string,
+  maxLen = 195
+): string[] => {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  if (trimmed.length <= maxLen) return [trimmed];
+
+  const rawSentences =
+    trimmed.match(/[^.!?…;！？。]+(?:[.!?…;！？。]+['"”’)]*|$)/g) || [trimmed];
+
+  const chunks: string[] = [];
+  let buffer = '';
+
+  const pushOrSplitClause = (segment: string) => {
+    const seg = segment.trim();
+    if (!seg) return;
+    if (seg.length <= maxLen) {
+      chunks.push(seg);
+      return;
+    }
+
+    const clauses = seg.match(/[^,:—–，、]+(?:[,:—–，、]+|$)/g) || [seg];
+    let subBuf = '';
+    for (const cl of clauses) {
+      const cleanClause = cl.trim();
+      if (!cleanClause) continue;
+      if (subBuf && `${subBuf} ${cleanClause}`.length <= maxLen) {
+        subBuf = `${subBuf} ${cleanClause}`;
+      } else {
+        if (subBuf) chunks.push(subBuf);
+        if (cleanClause.length <= maxLen) {
+          subBuf = cleanClause;
+        } else {
+          const words = cleanClause.split(/\s+/);
+          let wBuf = '';
+          for (const w of words) {
+            if (wBuf && `${wBuf} ${w}`.length > maxLen) {
+              chunks.push(wBuf);
+              wBuf = w;
+            } else {
+              wBuf = wBuf ? `${wBuf} ${w}` : w;
+            }
+          }
+          subBuf = wBuf;
+        }
+      }
+    }
+    if (subBuf) chunks.push(subBuf);
+  };
+
+  for (const sent of rawSentences) {
+    const s = sent.trim();
+    if (!s) continue;
+    if (buffer && `${buffer} ${s}`.length <= maxLen) {
+      buffer = `${buffer} ${s}`;
+    } else {
+      if (buffer) pushOrSplitClause(buffer);
+      if (s.length <= maxLen) {
+        buffer = s;
+      } else {
+        buffer = '';
+        pushOrSplitClause(s);
+      }
+    }
+  }
+  if (buffer) pushOrSplitClause(buffer);
+
+  return chunks.length > 0 ? chunks : [trimmed.slice(0, maxLen)];
+};
+
+// ============================================================================
+// GERENCIADOR DE VOZES NEURAIS SEM REPETIÇÃO E COM VOZ FIXA POR IDIOMA
+// - Português, Inglês, Espanhol, Francês, Alemão: usa a voz Neural/Online de alta
+//   qualidade do navegador (ex: Natural/Neural/Google remota), penalizando as vozes
+//   robóticas SAPI5 locais do Windows (Maria, David, Zira, Helena) e SEM watchdog
+//   curto para jamais disparar duas vozes ao mesmo tempo.
+// - Mandarim (zh-CN / zh-TW): mantém o fluxo neural dedicado que já funciona perfeitamente.
+// - Trava a mesma voz escolhida em cache por idioma para nunca trocar de voz entre cartões.
 // ============================================================================
 
 let cachedVoices: SpeechSynthesisVoice[] = [];
+const lockedVoiceByLang = new Map<string, SpeechSynthesisVoice>();
 let activeUtterance: SpeechSynthesisUtterance | null = null;
 let activeAudioEl: HTMLAudioElement | null = null;
-let startWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingSpeakTimer: ReturnType<typeof setTimeout> | null = null;
+let isSessionActive = false;
 let currentPlayToken = 0;
+let lastAutoTriggerSig = '';
+let lastAutoTriggerAt = 0;
+
+// Vozes SAPI5 / OneCore robóticas antigas do Windows/Linux (entonação metálica)
+const LEGACY_ROBOTIC_VOICE_PATTERNS = [
+  'desktop',
+  'espeak',
+  'festival',
+  'mbrola',
+  'microsoft maria',
+  'microsoft daniel',
+  'microsoft helia',
+  'microsoft david',
+  'microsoft zira',
+  'microsoft mark',
+  'microsoft hazel',
+  'microsoft george',
+  'microsoft susan',
+  'microsoft richard',
+  'microsoft linda',
+  'microsoft james',
+  'microsoft catherine',
+  'microsoft helena',
+  'microsoft laura',
+  'microsoft pablo',
+  'microsoft sabina',
+  'microsoft raul',
+  'microsoft huihui',
+  'microsoft kangkang',
+  'microsoft yaoyao',
+  'microsoft hanhan',
+  'microsoft haruka',
+  'microsoft ichiro',
+  'microsoft ayumi',
+  'microsoft heami',
+  'microsoft hortense',
+  'microsoft julie',
+  'microsoft paul',
+  'microsoft hedvig',
+  'microsoft katja',
+  'microsoft stefan',
+];
+
+// Vozes genuinamente Neurais / Naturais de alta qualidade e entonação humana
+const NEURAL_HIGH_QUALITY_PATTERNS = [
+  'natural',
+  'neural',
+  'wavenet',
+  'siri',
+  'premium',
+  'enhanced',
+  // Português Neural (Edge / Azure)
+  'francisca',
+  'antonio',
+  'thalita',
+  'raquel',
+  'duarte',
+  // Inglês Neural (Edge / Azure)
+  'aria',
+  'jenny',
+  'guy',
+  'ava',
+  'andrew',
+  'emma',
+  'brian',
+  'christopher',
+  'michelle',
+  'steffan',
+  'sonia',
+  'ryan',
+  'libby',
+  'maisie',
+  // Espanhol Neural (Edge / Azure)
+  'elvira',
+  'alvaro',
+  'dalia',
+  'jorge',
+  'paloma',
+  'alonso',
+  'elena',
+  'tomas',
+  'salome',
+  'gonzalo',
+  // Mandarim Neural (Edge / Azure)
+  'xiaoxiao',
+  'yunxi',
+  'xiaoyi',
+  'yunjian',
+];
 
 const refreshVoices = (): SpeechSynthesisVoice[] => {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
   const list = window.speechSynthesis.getVoices();
   if (list && list.length > 0) {
+    if (list.length !== cachedVoices.length) {
+      lockedVoiceByLang.clear();
+    }
     cachedVoices = list;
   }
   return cachedVoices;
@@ -972,6 +1315,44 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.onvoiceschanged = refreshVoices;
   }
 }
+
+/**
+ * Aguarda até 350ms caso getVoices() ainda esteja vazio logo após recarregar a página,
+ * garantindo que até o 1º cartão já pegue a voz neural boa em vez da voz padrão robótica do SO.
+ */
+const ensureVoicesReady = (
+  callback: (voices: SpeechSynthesisVoice[]) => void
+): void => {
+  const immediate = refreshVoices();
+  if (immediate.length > 0) {
+    callback(immediate);
+    return;
+  }
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    callback([]);
+    return;
+  }
+
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    callback(refreshVoices());
+  };
+
+  const timer = setTimeout(finish, 350);
+  const onVoices = () => {
+    clearTimeout(timer);
+    if (typeof window.speechSynthesis.removeEventListener === 'function') {
+      window.speechSynthesis.removeEventListener('voiceschanged', onVoices);
+    }
+    finish();
+  };
+
+  if (typeof window.speechSynthesis.addEventListener === 'function') {
+    window.speechSynthesis.addEventListener('voiceschanged', onVoices);
+  }
+};
 
 const isCantoneseVoice = (v: SpeechSynthesisVoice): boolean => {
   const lang = (v.lang || '').toLowerCase();
@@ -989,13 +1370,50 @@ const isCantoneseVoice = (v: SpeechSynthesisVoice): boolean => {
   );
 };
 
-const selectBestVoice = (
+const isLegacyRoboticVoice = (v: SpeechSynthesisVoice): boolean => {
+  const name = (v.name || '').toLowerCase();
+  if (LEGACY_ROBOTIC_VOICE_PATTERNS.some((p) => name.includes(p))) {
+    return true;
+  }
+  if (
+    name.startsWith('microsoft ') &&
+    v.localService &&
+    !name.includes('natural') &&
+    !name.includes('neural') &&
+    !name.includes('online')
+  ) {
+    return true;
+  }
+  return false;
+};
+
+const isHighQualityBrowserVoice = (v: SpeechSynthesisVoice): boolean => {
+  if (isLegacyRoboticVoice(v)) return false;
+  const name = (v.name || '').toLowerCase();
+  if (NEURAL_HIGH_QUALITY_PATTERNS.some((p) => name.includes(p))) {
+    return true;
+  }
+  if ((name.includes('google') || name.includes('online')) && !v.localService) {
+    return true;
+  }
+  return false;
+};
+
+export const selectBestVoice = (
   targetLang: string
 ): { voice: SpeechSynthesisVoice | null; isHighQuality: boolean } => {
   const voices = refreshVoices();
   if (!voices.length) return { voice: null, isHighQuality: false };
 
   const normalizedTarget = targetLang.toLowerCase().replace('_', '-');
+  const cachedLocked = lockedVoiceByLang.get(normalizedTarget);
+  if (cachedLocked && voices.includes(cachedLocked)) {
+    return {
+      voice: cachedLocked,
+      isHighQuality: isHighQualityBrowserVoice(cachedLocked),
+    };
+  }
+
   const baseLang = normalizedTarget.split('-')[0];
 
   const candidates = voices.filter((v) => {
@@ -1012,8 +1430,11 @@ const selectBestVoice = (
   const scored = candidates.map((v) => {
     const vLang = (v.lang || '').toLowerCase().replace('_', '-');
     const name = (v.name || '').toLowerCase();
+    const highQuality = isHighQualityBrowserVoice(v);
+    const robotic = isLegacyRoboticVoice(v);
     let score = 0;
 
+    // 1. Correspondência de região (pt-BR vs pt-PT, en-US vs en-GB, es-ES vs es-MX)
     if (vLang === normalizedTarget) score += 100;
     else if (
       normalizedTarget === 'zh-cn' &&
@@ -1025,86 +1446,89 @@ const selectBestVoice = (
       (vLang.includes('tw') || vLang.includes('hant'))
     ) {
       score += 95;
-    } else if (vLang.startsWith(baseLang)) {
-      score += 40;
-    }
-
-    // Prioriza vozes Neurais / Naturais (Edge Xiaoxiao/Yunxi, Google, Apple Enhanced)
-    if (
-      name.includes('natural') ||
-      name.includes('neural') ||
-      name.includes('xiaoxiao') ||
-      name.includes('yunxi') ||
-      name.includes('xiaoyi') ||
-      name.includes('francisca') ||
-      name.includes('antonio')
-    ) {
-      score += 70;
-    } else if (name.includes('google')) {
-      score += 55;
     } else if (
-      name.includes('premium') ||
-      name.includes('enhanced') ||
-      name.includes('tingting') ||
-      name.includes('ting-ting') ||
-      name.includes('meijia') ||
-      name.includes('mei-jia')
+      normalizedTarget === 'es-mx' &&
+      (vLang.includes('mx') || vLang.includes('us') || vLang.includes('419') || vLang.includes('ar') || vLang.includes('co'))
     ) {
+      score += 90;
+    } else if (vLang.startsWith(baseLang)) {
       score += 45;
-    } else if (name.includes('online')) {
-      score += 35;
     }
 
-    // Penaliza vozes SAPI5 antigas robóticas de desktop quando houver opção melhor
-    if (name.includes('desktop') || name.includes('huihui') || name.includes('kangkang')) {
-      score -= 25;
+    // 2. Prioridade máxima para vozes Neurais / Naturais / Online de alta entonação
+    if (name.includes('natural') || name.includes('neural')) {
+      score += 180;
+    } else if (highQuality && name.includes('google')) {
+      score += 150;
+    } else if (highQuality) {
+      score += 135;
+    } else if (!v.localService) {
+      score += 90;
     }
 
-    return { voice: v, score };
+    // 3. Penalidade forte nas vozes SAPI5 robóticas locais do Windows (Maria, David, Zira, Helena...)
+    if (robotic) {
+      score -= 160;
+    }
+
+    return { voice: v, score, highQuality };
   });
 
   scored.sort((a, b) => b.score - a.score);
   const best = scored[0];
-  const bestName = (best.voice.name || '').toLowerCase();
-  const isLegacyDesktopSapi =
-    bestName.includes('desktop') ||
-    bestName.includes('huihui') ||
-    bestName.includes('kangkang');
+  lockedVoiceByLang.set(normalizedTarget, best.voice);
 
   return {
     voice: best.voice,
-    isHighQuality: !isLegacyDesktopSapi && best.score >= 80,
+    isHighQuality: best.highQuality,
   };
+};
+
+const disposeAudioElement = (el: HTMLAudioElement | null): void => {
+  if (!el) return;
+  el.onplaying = null;
+  el.onended = null;
+  el.onerror = null;
+  el.onloadedmetadata = null;
+  try {
+    el.pause();
+    el.removeAttribute('src');
+  } catch {}
 };
 
 export const stopActiveSpeech = (): void => {
   currentPlayToken += 1;
-  if (startWatchdogTimer) {
-    clearTimeout(startWatchdogTimer);
-    startWatchdogTimer = null;
+  isSessionActive = false;
+
+  if (pendingSpeakTimer) {
+    clearTimeout(pendingSpeakTimer);
+    pendingSpeakTimer = null;
   }
+
   if (activeAudioEl) {
-    try {
-      activeAudioEl.pause();
-      activeAudioEl.removeAttribute('src');
-      activeAudioEl.load();
-    } catch {}
+    const el = activeAudioEl;
     activeAudioEl = null;
+    disposeAudioElement(el);
   }
+
   if (activeUtterance) {
     activeUtterance.onstart = null;
     activeUtterance.onend = null;
     activeUtterance.onerror = null;
     activeUtterance = null;
   }
+
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
-      window.speechSynthesis.cancel();
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
     } catch {}
   }
 };
 
 export const isCurrentlySpeaking = (): boolean => {
+  if (isSessionActive) return true;
   const synthBusy =
     typeof window !== 'undefined' &&
     'speechSynthesis' in window &&
@@ -1113,36 +1537,56 @@ export const isCurrentlySpeaking = (): boolean => {
   return synthBusy || audioBusy;
 };
 
-const buildCloudTtsUrls = (text: string, lang: string): string[] => {
-  const clipped = text.slice(0, 190);
-  const encoded = encodeURIComponent(clipped);
-  const normalizedLang = lang.toLowerCase();
-  const urls: string[] = [];
+const resolveCanonicalGtxLang = (lang: string): string => {
+  const norm = lang.toLowerCase().replace('_', '-');
+  if (norm === 'pt-pt') return 'pt-PT';
+  if (norm.startsWith('pt')) return 'pt';
+  if (norm === 'en-gb' || norm === 'en-uk') return 'en-GB';
+  if (norm.startsWith('en')) return 'en';
+  if (norm === 'es-mx' || norm === 'es-419' || norm === 'es-us') return 'es-US';
+  if (norm.startsWith('es')) return 'es';
+  if (norm === 'zh-tw' || norm === 'zh-hk') return 'zh-TW';
+  if (norm.startsWith('zh')) return 'zh-CN';
+  if (norm.startsWith('fr')) return 'fr';
+  if (norm.startsWith('de')) return 'de';
+  if (norm.startsWith('ja')) return 'ja';
+  if (norm.startsWith('ko')) return 'ko';
+  return lang;
+};
 
-  const tl =
-    normalizedLang === 'zh-tw'
-      ? 'zh-TW'
-      : normalizedLang.startsWith('zh')
-      ? 'zh-CN'
-      : lang;
-
-  urls.push(
+const buildCloudNeuralUrls = (chunkText: string, lang: string): string[] => {
+  const encoded = encodeURIComponent(chunkText);
+  const tl = resolveCanonicalGtxLang(lang);
+  const urls: string[] = [
     `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=${encodeURIComponent(
       tl
-    )}&q=${encoded}`
-  );
+    )}&q=${encoded}`,
+  ];
 
-  if (normalizedLang.startsWith('zh')) {
-    urls.push(
-      `https://dict.youdao.com/dictvoice?le=zh&type=2&audio=${encoded}`
-    );
+  if (tl.toLowerCase().startsWith('zh')) {
+    urls.push(`https://dict.youdao.com/dictvoice?le=zh&type=2&audio=${encoded}`);
   }
 
   return urls;
 };
 
-const playViaCloudAudio = (
-  text: string,
+const createConfiguredAudio = (url: string, rate: number): HTMLAudioElement => {
+  const audio = document.createElement('audio');
+  audio.setAttribute('referrerpolicy', 'no-referrer');
+  audio.preload = 'auto';
+  (audio as any).preservesPitch = true;
+  (audio as any).mozPreservesPitch = true;
+  (audio as any).webkitPreservesPitch = true;
+  audio.src = url;
+  audio.playbackRate = rate;
+  audio.onloadedmetadata = () => {
+    audio.playbackRate = rate;
+  };
+  return audio;
+};
+
+const playViaCloudNeural = (
+  fullText: string,
   lang: string,
   rate: number,
   token: number,
@@ -1150,153 +1594,182 @@ const playViaCloudAudio = (
   onEnd: () => void,
   onAllFailed: () => void
 ): void => {
-  const urls = buildCloudTtsUrls(text, lang);
-  let idx = 0;
+  const chunks = splitTextIntoSpeechChunks(fullText, 195);
+  if (chunks.length === 0) {
+    onEnd();
+    return;
+  }
 
-  const tryNext = () => {
+  let anyChunkPlayed = false;
+
+  const playChunkAt = (chunkIdx: number) => {
     if (token !== currentPlayToken) return;
-    if (idx >= urls.length) {
-      onAllFailed();
+    if (chunkIdx >= chunks.length) {
+      activeAudioEl = null;
+      onEnd();
       return;
     }
 
-    const url = urls[idx++];
-    const audio = document.createElement('audio');
-    audio.setAttribute('referrerpolicy', 'no-referrer');
-    audio.preload = 'auto';
-    audio.src = url;
-    audio.playbackRate = rate;
-    activeAudioEl = audio;
+    const urls = buildCloudNeuralUrls(chunks[chunkIdx], lang);
+    let urlIdx = 0;
 
-    let started = false;
-    const failCurrent = () => {
+    const tryCandidateUrl = () => {
       if (token !== currentPlayToken) return;
-      if (activeAudioEl === audio) activeAudioEl = null;
-      tryNext();
+      if (urlIdx >= urls.length) {
+        activeAudioEl = null;
+        if (!anyChunkPlayed) {
+          onAllFailed();
+        } else {
+          onEnd();
+        }
+        return;
+      }
+
+      const url = urls[urlIdx++];
+      const audio = createConfiguredAudio(url, rate);
+      activeAudioEl = audio;
+
+      let startedThisAttempt = false;
+      let finishedThisAttempt = false;
+
+      const finishOnce = (action: 'next_chunk' | 'retry_url') => {
+        if (finishedThisAttempt || token !== currentPlayToken) return;
+        finishedThisAttempt = true;
+        if (activeAudioEl === audio) activeAudioEl = null;
+        disposeAudioElement(audio);
+        if (action === 'next_chunk') {
+          playChunkAt(chunkIdx + 1);
+        } else {
+          tryCandidateUrl();
+        }
+      };
+
+      audio.onplaying = () => {
+        if (token !== currentPlayToken || finishedThisAttempt) return;
+        if (!startedThisAttempt) {
+          startedThisAttempt = true;
+          if (!anyChunkPlayed) {
+            anyChunkPlayed = true;
+            onStart();
+          }
+        }
+      };
+
+      audio.onended = () => {
+        finishOnce('next_chunk');
+      };
+
+      audio.onerror = () => {
+        if (!startedThisAttempt) {
+          finishOnce('retry_url');
+        } else {
+          finishOnce('next_chunk');
+        }
+      };
+
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          if (!startedThisAttempt) {
+            finishOnce('retry_url');
+          }
+        });
+      }
     };
 
-    audio.onplaying = () => {
-      if (token !== currentPlayToken) return;
-      started = true;
-      audio.playbackRate = rate;
-      onStart();
-    };
-    audio.onended = () => {
-      if (token !== currentPlayToken) return;
-      if (activeAudioEl === audio) activeAudioEl = null;
-      onEnd();
-    };
-    audio.onerror = () => {
-      if (!started) failCurrent();
-      else onEnd();
-    };
-
-    const playPromise = audio.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {
-        if (!started) failCurrent();
-      });
-    }
+    tryCandidateUrl();
   };
 
-  tryNext();
+  playChunkAt(0);
 };
 
-const speakViaWebSpeech = (
+/**
+ * Reproduz via Web Speech API usando a voz neural selecionada, SEM timer watchdog concorrente
+ * (para nunca interromper frases maiores nem tocar duas vozes seguidas).
+ */
+const speakViaWebSpeechSingle = (
   text: string,
   lang: string,
   voice: SpeechSynthesisVoice | null,
   rate: number,
   token: number,
+  wasBusyBefore: boolean,
   onStart: () => void,
   onEnd: () => void,
-  onErrorFallback?: () => void
+  onRealErrorFallback?: () => void
 ): void => {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    if (onErrorFallback) onErrorFallback();
+    if (onRealErrorFallback) onRealErrorFallback();
     else onEnd();
     return;
   }
 
-  const utterance = new SpeechSynthesisUtterance(text);
-  activeUtterance = utterance;
-  if (voice) {
-    utterance.voice = voice;
-    utterance.lang = voice.lang || lang;
-  } else {
-    utterance.lang = lang;
-  }
-  utterance.rate = rate;
-
-  let hasStarted = false;
-
-  utterance.onstart = () => {
+  const launchUtterance = () => {
     if (token !== currentPlayToken) return;
-    hasStarted = true;
-    if (startWatchdogTimer) {
-      clearTimeout(startWatchdogTimer);
-      startWatchdogTimer = null;
-    }
-    onStart();
-  };
 
-  utterance.onend = () => {
-    if (token !== currentPlayToken) return;
-    if (startWatchdogTimer) {
-      clearTimeout(startWatchdogTimer);
-      startWatchdogTimer = null;
-    }
-    if (activeUtterance) {
-    activeUtterance.onstart = null;
-    activeUtterance.onend = null;
-    activeUtterance.onerror = null;
-    activeUtterance = null;
-  }
-    onEnd();
-  };
-
-  utterance.onerror = (ev) => {
-    if (token !== currentPlayToken) return;
-    if (startWatchdogTimer) {
-      clearTimeout(startWatchdogTimer);
-      startWatchdogTimer = null;
-    }
-    if (activeUtterance) {
-    activeUtterance.onstart = null;
-    activeUtterance.onend = null;
-    activeUtterance.onerror = null;
-    activeUtterance = null;
-  }
-    if (ev.error === 'canceled' || ev.error === 'interrupted') {
-      onEnd();
-      return;
-    }
-    if (!hasStarted && onErrorFallback) {
-      onErrorFallback();
+    const utterance = new SpeechSynthesisUtterance(text);
+    activeUtterance = utterance;
+    if (voice) {
+      utterance.voice = voice;
+      utterance.lang = voice.lang || lang;
     } else {
-      onEnd();
+      utterance.lang = lang;
     }
+    utterance.rate = rate;
+
+    let hasStarted = false;
+    let settled = false;
+
+    const cleanup = () => {
+      if (activeUtterance === utterance) {
+        activeUtterance.onstart = null;
+        activeUtterance.onend = null;
+        activeUtterance.onerror = null;
+        activeUtterance = null;
+      }
+    };
+
+    utterance.onstart = () => {
+      if (token !== currentPlayToken || settled) return;
+      hasStarted = true;
+      onStart();
+    };
+
+    utterance.onend = () => {
+      if (token !== currentPlayToken || settled) return;
+      settled = true;
+      cleanup();
+      onEnd();
+    };
+
+    utterance.onerror = (ev) => {
+      if (token !== currentPlayToken || settled) return;
+      settled = true;
+      cleanup();
+      if (ev.error === 'canceled' || ev.error === 'interrupted') {
+        onEnd();
+        return;
+      }
+      if (!hasStarted && onRealErrorFallback) {
+        onRealErrorFallback();
+      } else {
+        onEnd();
+      }
+    };
+
+    onStart();
+    window.speechSynthesis.speak(utterance);
   };
 
-  // Watchdog para vozes remotas do navegador (ex: Google zh-CN no Chrome) que às vezes travam silenciosamente
-  if (onErrorFallback && voice && !voice.localService) {
-    startWatchdogTimer = setTimeout(() => {
-      if (token !== currentPlayToken || hasStarted) return;
-      try {
-        window.speechSynthesis.cancel();
-      } catch {}
-      if (activeUtterance) {
-    activeUtterance.onstart = null;
-    activeUtterance.onend = null;
-    activeUtterance.onerror = null;
-    activeUtterance = null;
+  // Só aguarda um pequeno intervalo se realmente cancelou uma fala em andamento (evita bug do Chromium)
+  if (wasBusyBefore) {
+    pendingSpeakTimer = setTimeout(() => {
+      pendingSpeakTimer = null;
+      launchUtterance();
+    }, 55);
+  } else {
+    launchUtterance();
   }
-      onErrorFallback();
-    }, 1400);
-  }
-
-  onStart();
-  window.speechSynthesis.speak(utterance);
 };
 
 export interface SpeakOptions {
@@ -1320,16 +1793,20 @@ export const speakSmartCardText = ({
 }: SpeakOptions): void => {
   if (typeof window === 'undefined') return;
 
-  if (isCurrentlySpeaking()) {
+  const wasSpeakingBefore =
+    isCurrentlySpeaking() ||
+    ('speechSynthesis' in window &&
+      (window.speechSynthesis.speaking || window.speechSynthesis.pending));
+
+  if (!forcePlay && wasSpeakingBefore) {
     stopActiveSpeech();
     onStateChange?.(false);
-    if (!forcePlay) return;
-  } else {
-    stopActiveSpeech();
+    return;
   }
 
   const payload = resolveSpeechPayload(htmlContent, deck, card);
   if (!payload || !payload.text) {
+    stopActiveSpeech();
     onStateChange?.(false);
     if (!forcePlay) {
       onMessage?.('Nenhum texto disponível para leitura neste lado.', 'info');
@@ -1338,44 +1815,101 @@ export const speakSmartCardText = ({
   }
 
   const { text, lang } = payload;
-  const token = ++currentPlayToken;
-  const { voice, isHighQuality } = selectBestVoice(lang);
-  const isForeignWithoutGoodLocalVoice =
-    !lang.toLowerCase().startsWith('pt') && (!voice || (!isHighQuality && lang.toLowerCase().startsWith('zh')));
 
-  const handleStart = () => {
-    if (token === currentPlayToken) onStateChange?.(true);
-  };
-  const handleEnd = () => {
-    if (token === currentPlayToken) onStateChange?.(false);
-  };
-
-  // Quando o navegador/Windows NÃO possui voz nativa em Mandarim/idioma alvo (ex: Opera, Brave, Firefox no Windows)
-  // ou só possui SAPI5 robótica antiga para Mandarim, usa áudio neural online primeiro para nunca ler Mandarim com voz em Português!
-  if (isForeignWithoutGoodLocalVoice) {
-    playViaCloudAudio(text, lang, rate, token, handleStart, handleEnd, () => {
-      if (voice) {
-        speakViaWebSpeech(text, lang, voice, rate, token, handleStart, handleEnd);
-      } else {
-        handleEnd();
-        if (!forcePlay) {
-          onMessage?.(
-            'Sem voz instalada para este idioma no navegador e sem conexão para áudio online.',
-            'error'
-          );
-        }
-      }
-    });
+  // Evita disparos automáticos duplicados do mesmo cartão em < 250ms
+  const now = Date.now();
+  const sig = `${lang}::${text}`;
+  if (
+    forcePlay &&
+    isSessionActive &&
+    sig === lastAutoTriggerSig &&
+    now - lastAutoTriggerAt < 250
+  ) {
     return;
   }
 
-  // Pequeno atraso após cancel() evita bug do Chromium que descarta speak() chamado no mesmo tick
-  setTimeout(() => {
+  stopActiveSpeech();
+  lastAutoTriggerSig = sig;
+  lastAutoTriggerAt = now;
+
+  const token = ++currentPlayToken;
+  isSessionActive = true;
+
+  const handleStart = () => {
+    if (token === currentPlayToken) {
+      isSessionActive = true;
+      onStateChange?.(true);
+    }
+  };
+
+  const handleEnd = () => {
+    if (token === currentPlayToken) {
+      isSessionActive = false;
+      onStateChange?.(false);
+    }
+  };
+
+  const isMandarin = lang.toLowerCase().startsWith('zh');
+
+  ensureVoicesReady(() => {
     if (token !== currentPlayToken) return;
-    speakViaWebSpeech(text, lang, voice, rate, token, handleStart, handleEnd, () => {
-      playViaCloudAudio(text, lang, rate, token, handleStart, handleEnd, () => {
-        handleEnd();
+
+    const { voice, isHighQuality } = selectBestVoice(lang);
+
+    // 1. Mandarim: preserva exatamente o fluxo que já funciona perfeitamente
+    if (isMandarin && (!voice || !isHighQuality)) {
+      playViaCloudNeural(text, lang, rate, token, handleStart, handleEnd, () => {
+        if (voice) {
+          speakViaWebSpeechSingle(
+            text,
+            lang,
+            voice,
+            rate,
+            token,
+            false,
+            handleStart,
+            handleEnd
+          );
+        } else {
+          handleEnd();
+        }
       });
+      return;
+    }
+
+    // 2. Português, Inglês, Espanhol e demais idiomas quando o navegador tem voz instalada
+    // (priorizando fortemente a voz Neural/Online boa sobre as SAPI5 robóticas do Windows, SEM watchdog!)
+    if (voice) {
+      speakViaWebSpeechSingle(
+        text,
+        lang,
+        voice,
+        rate,
+        token,
+        wasSpeakingBefore,
+        handleStart,
+        handleEnd,
+        () => {
+          playViaCloudNeural(text, lang, rate, token, handleStart, handleEnd, () => {
+            handleEnd();
+          });
+        }
+      );
+      return;
+    }
+
+    // 3. Caso nenhuma voz explícita tenha sido listada em getVoices(), tenta nuvem e depois síntese direta sem exibir alerta falso
+    playViaCloudNeural(text, lang, rate, token, handleStart, handleEnd, () => {
+      speakViaWebSpeechSingle(
+        text,
+        lang,
+        null,
+        rate,
+        token,
+        wasSpeakingBefore,
+        handleStart,
+        handleEnd
+      );
     });
-  }, 35);
+  });
 };

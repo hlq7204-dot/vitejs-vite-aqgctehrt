@@ -1,4 +1,3 @@
-// @ts-nocheck
 import React, { useState, useMemo } from 'react';
 import {
   PieChart,
@@ -39,8 +38,193 @@ import type {
 } from '../../types';
 import { checkCardDue, isCardBuried } from '../../utils/fsrs';
 import { getCardStats, getTodayStr } from '../../utils/helpers';
+import { GlassSelect } from '../ui/GlassSelect';
 
 export type { CalendarEventItem } from '../../types';
+
+const SHORT_MONTHS = [
+  'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
+  'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
+];
+
+const AnnualHeatmapCard = React.memo(
+  ({
+    weeks,
+    studiedDaysYear,
+    totalYearRevisions,
+    bestDayName,
+    annualConsistencyPct,
+    currentStreak,
+    longestStreak,
+    hasStudiedToday,
+  }: any) => {
+    const [hoveredHeatInfo, setHoveredHeatInfo] = useState<string | null>(null);
+
+    return (
+      <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-lg font-black text-slate-100 flex items-center gap-2">
+            <Trophy className="w-5 h-5 text-amber-400" /> Constância Anual
+          </h3>
+          <div className="flex items-center gap-2">
+            {hoveredHeatInfo && (
+              <span className="text-xs font-semibold text-slate-200 app-inset border px-3 py-1 rounded-xl">
+                {hoveredHeatInfo}
+              </span>
+            )}
+            <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-xl border border-emerald-500/25">
+              {totalYearRevisions} revisões no ano
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="app-inset border rounded-2xl p-3.5 flex items-center gap-3">
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                hasStudiedToday
+                  ? 'bg-amber-500/15 text-amber-400'
+                  : 'bg-slate-500/10 text-slate-500 border border-slate-500/20'
+              }`}
+            >
+              <Flame
+                className={`w-5 h-5 ${
+                  hasStudiedToday ? 'fill-current' : 'opacity-55'
+                }`}
+              />
+            </div>
+            <div>
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                Ofensiva Atual / Recorde
+              </span>
+              <span className="text-lg font-black text-slate-100">
+                {currentStreak}d{' '}
+                <span className="text-xs text-slate-400 font-semibold">
+                  (máx {longestStreak}d)
+                </span>
+              </span>
+            </div>
+          </div>
+
+          <div className="app-inset border rounded-2xl p-3.5 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl glass-pill-accent flex items-center justify-center shrink-0">
+              <Award className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                Dia Mais Produtivo
+              </span>
+              <span className="text-base font-black text-slate-100 truncate block">
+                {bestDayName}
+              </span>
+            </div>
+          </div>
+
+          <div className="app-inset border rounded-2xl p-3.5 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 flex items-center justify-center text-emerald-400 shrink-0">
+              <CalendarDays className="w-5 h-5" />
+            </div>
+            <div>
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                Presença Anual
+              </span>
+              <span className="text-lg font-black text-slate-100">
+                {studiedDaysYear}d ({annualConsistencyPct}%)
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div
+          className="w-full overflow-x-auto custom-scrollbar pb-2 pt-2"
+          onMouseLeave={() => setHoveredHeatInfo(null)}
+        >
+          <div className="min-w-[740px] flex flex-col gap-1.5">
+            <div className="flex items-center gap-1 pl-8 mb-1 text-[10px] font-bold text-slate-400 uppercase">
+              {weeks.map((week: any[], wIdx: number) => {
+                const firstOfMonth = week.find(
+                  (c) =>
+                    !c.empty &&
+                    c.dayOfMonth <= 7 &&
+                    (wIdx === 0 ||
+                      weeks[wIdx - 1].every(
+                        (prev: any) => prev.empty || prev.month !== c.month
+                      ))
+                );
+                return (
+                  <div key={wIdx} className="w-3 shrink-0 relative h-3">
+                    {firstOfMonth && (
+                      <span className="absolute left-0 top-0 whitespace-nowrap">
+                        {SHORT_MONTHS[firstOfMonth.month]}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex items-start gap-1">
+              <div className="flex flex-col gap-1 pr-2 text-[9px] font-bold text-slate-400 uppercase leading-3 select-none">
+                <span className="h-3 flex items-center">Dom</span>
+                <span className="h-3 flex items-center opacity-0">Seg</span>
+                <span className="h-3 flex items-center">Ter</span>
+                <span className="h-3 flex items-center opacity-0">Qua</span>
+                <span className="h-3 flex items-center">Qui</span>
+                <span className="h-3 flex items-center opacity-0">Sex</span>
+                <span className="h-3 flex items-center">Sáb</span>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {weeks.map((week: any[], wIdx: number) => (
+                  <div key={wIdx} className="flex flex-col gap-1">
+                    {Array.from({ length: 7 }).map((_, dIdx) => {
+                      const cell = week[dIdx];
+                      if (!cell || cell.empty) {
+                        return (
+                          <div
+                            key={`empty-${wIdx}-${dIdx}`}
+                            className="w-3 h-3 rounded-[3px]"
+                          />
+                        );
+                      }
+                      const cCount = cell.count || 0;
+                      let cellColor = 'app-inset border';
+                      if (cCount === 0 && cell.isRecovered) {
+                        cellColor = 'bg-indigo-500/70 border border-indigo-400/50';
+                      } else if (cCount > 0 && cCount < 5) {
+                        cellColor = 'bg-emerald-500/30 border border-emerald-500/40';
+                      } else if (cCount >= 5 && cCount < 15) {
+                        cellColor = 'bg-emerald-500/60 border border-emerald-500/70';
+                      } else if (cCount >= 15 && cCount < 30) {
+                        cellColor = 'bg-emerald-500 border border-emerald-400';
+                      } else if (cCount >= 30) {
+                        cellColor = 'bg-emerald-400 border border-emerald-300';
+                      }
+
+                      const labelSummary =
+                        cCount === 0 && cell.isRecovered
+                          ? `Sequência protegida • ${cell.labelDate}`
+                          : `${cCount} ${cCount === 1 ? 'revisão' : 'revisões'} • ${cell.labelDate}`;
+
+                      return (
+                        <div
+                          key={cell.key}
+                          title={labelSummary}
+                          onMouseEnter={() => setHoveredHeatInfo(labelSummary)}
+                          className={`w-3 h-3 rounded-[3px] hover:ring-1 hover:ring-white/40 ${cellColor}`}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+);
 
 interface DisplayCalendarItem extends CalendarEventItem {
   originDate: string;
@@ -171,6 +355,7 @@ interface StatsViewProps {
   calendarMonth: Date;
   setCalendarMonth: (d: Date) => void;
   getDailyCount: (dateStr: string) => number;
+  activityMap?: Record<string, string[]>;
   streakRecoveries: string[];
   setStreakRecoveryDate: (dateStr: string | null) => void;
   forecastPeriod: string;
@@ -189,6 +374,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   calendarMonth,
   setCalendarMonth,
   getDailyCount,
+  activityMap = {},
   streakRecoveries,
   setStreakRecoveryDate,
   forecastPeriod,
@@ -842,7 +1028,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
       const dStr = `${y}-${m}-${dy}`;
       const c = getDailyCount(dStr);
       monthTotalRevisions += c;
-      if (c > 0 || streakRecoveries.includes(dStr)) monthActiveDays++;
+      if (c > 0) monthActiveDays++;
       const dItems = getItemsForDate(dStr);
       monthCompletedTasks += dItems.filter(
         (i) => i.type === 'task' && i.isCompletedOnDate
@@ -949,7 +1135,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 return (
                   <div
                     key={`${ev.originDate}-${ev.id}`}
-                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded app-surface border ${pMeta.stripeCls} truncate ${
+                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded app-inset border ${pMeta.stripeCls} truncate ${
                       ev.isCompletedOnDate ? 'line-through opacity-50' : 'text-slate-100'
                     }`}
                   >
@@ -1459,40 +1645,50 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <select
+                  <GlassSelect
                     value={newItemLink}
-                    onChange={(e) => setNewItemLink(e.target.value)}
-                    className="w-full app-inset border text-slate-200 text-xs rounded-xl px-2.5 py-2 focus:outline-none"
-                  >
-                    <option value="">Sem vínculo com baralho</option>
-                    {folders.length > 0 && (
-                      <optgroup label="Coleções">
-                        {folders.map((f) => (
-                          <option key={f.id} value={`folder:${f.id}`}>
-                            Coleção: {f.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    {activeDecksList.length > 0 && (
-                      <optgroup label="Baralhos">
-                        {activeDecksList.map((d) => (
-                          <option key={d.id} value={`deck:${d.id}`}>
-                            Baralho: {d.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </select>
+                    onChange={(val) => setNewItemLink(val)}
+                    variant="inset"
+                    size="sm"
+                    className="w-full"
+                    menuMinWidth={220}
+                    options={[
+                      { value: '', label: 'Sem vínculo com baralho' },
+                    ]}
+                    groups={[
+                      ...(folders.length > 0
+                        ? [
+                            {
+                              label: 'Coleções',
+                              options: folders.map((f) => ({
+                                value: `folder:${f.id}`,
+                                label: f.name,
+                              })),
+                            },
+                          ]
+                        : []),
+                      ...(activeDecksList.length > 0
+                        ? [
+                            {
+                              label: 'Baralhos',
+                              options: activeDecksList.map((d) => ({
+                                value: `deck:${d.id}`,
+                                label: d.name,
+                              })),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
 
                   {newItemType !== 'exam' ? (
-                    <select
+                    <GlassSelect
                       value={newItemRecurrence}
-                      onChange={(e) => {
-                        const val = e.target.value as CalendarRecurrence;
-                        setNewItemRecurrence(val);
+                      onChange={(val) => {
+                        const nextRec = val as CalendarRecurrence;
+                        setNewItemRecurrence(nextRec);
                         if (
-                          val === 'custom_days' &&
+                          nextRec === 'custom_days' &&
                           newItemRecurrenceDays.length === 0
                         ) {
                           setNewItemRecurrenceDays([
@@ -1500,14 +1696,17 @@ export const StatsView: React.FC<StatsViewProps> = ({
                           ]);
                         }
                       }}
-                      className="w-full app-inset border text-slate-200 text-xs rounded-xl px-2.5 py-2 focus:outline-none"
-                    >
-                      <option value="none">Não se repete</option>
-                      <option value="daily">Diariamente</option>
-                      <option value="weekdays">Seg–Sex</option>
-                      <option value="weekly">Semanalmente</option>
-                      <option value="custom_days">Dias específicos</option>
-                    </select>
+                      variant="inset"
+                      size="sm"
+                      className="w-full"
+                      options={[
+                        { value: 'none', label: 'Não se repete' },
+                        { value: 'daily', label: 'Diariamente' },
+                        { value: 'weekdays', label: 'Seg–Sex' },
+                        { value: 'weekly', label: 'Semanalmente' },
+                        { value: 'custom_days', label: 'Dias específicos' },
+                      ]}
+                    />
                   ) : (
                     <div />
                   )}
@@ -1824,12 +2023,17 @@ export const StatsView: React.FC<StatsViewProps> = ({
     );
   };
 
-  const renderMastery = () => {
+  const masteryData = useMemo(() => {
     const gCards = activeDecksList.flatMap((d) => d.cards || []);
     const gStats = getCardStats(gCards);
     const totalC = gCards.length || 1;
     const masteryPct =
       gCards.length > 0 ? Math.round((gStats.learned / totalC) * 100) : 0;
+    return { gCardsCount: gCards.length, gStats, totalC, masteryPct };
+  }, [activeDecksList]);
+
+  const renderMastery = () => {
+    const { gCardsCount, gStats, totalC, masteryPct } = masteryData;
 
     return (
       <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col h-full justify-between">
@@ -1838,7 +2042,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
             <PieChart className="w-5 h-5 text-cyan-400" /> Domínio Global
           </h3>
           <span className="text-xs font-bold text-slate-300 app-inset border px-2.5 py-1 rounded-xl">
-            {gCards.length} cartões
+            {gCardsCount} cartões
           </span>
         </div>
 
@@ -1918,7 +2122,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
     );
   };
 
-  const renderForecast = () => {
+  const forecastData = useMemo(() => {
     const allCards = activeDecksList.flatMap((d) => d.cards || []);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -2001,6 +2205,11 @@ export const StatsView: React.FC<StatsViewProps> = ({
     });
 
     const max = Math.max(...buckets.map((b) => b.count), 10);
+    return { buckets, max };
+  }, [activeDecksList, forecastPeriod]);
+
+  const renderForecast = () => {
+    const { buckets, max } = forecastData;
 
     return (
       <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col h-full">
@@ -2049,13 +2258,13 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   key={i}
                   className="relative flex flex-col items-center flex-1 min-w-0 h-full justify-end group/bar"
                 >
-                  <div className="absolute bottom-full mb-2 opacity-0 group-hover/bar:opacity-100 transition-opacity vivid-card border text-slate-100 text-xs font-bold px-2.5 py-1 rounded-xl pointer-events-none whitespace-nowrap z-50">
+                  <div className="absolute bottom-full mb-2 opacity-0 group-hover/bar:opacity-100 transition-opacity app-tooltip border text-slate-100 text-xs font-bold px-2.5 py-1 rounded-xl pointer-events-none whitespace-nowrap z-50">
                     {b.count} cartões ({b.label})
                   </div>
 
                   <div className="w-full max-w-[34px] relative flex items-end justify-center flex-grow app-inset rounded-t-xl border border-b-0 overflow-hidden">
                     <div
-                      className="w-full rounded-t-xl transition-all duration-500"
+                      className="w-full rounded-t-xl transition-all duration-300"
                       style={{
                         height: `${height}%`,
                         background:
@@ -2080,12 +2289,13 @@ export const StatsView: React.FC<StatsViewProps> = ({
     );
   };
 
-  const renderAnnualHeatmap = () => {
+  const annualHeatmapData = useMemo(() => {
     const today = new Date();
     today.setHours(12, 0, 0, 0);
     const totalDays = 365;
     const startDay = new Date(today);
     startDay.setDate(today.getDate() - (totalDays - 1));
+    const recoverySet = new Set(streakRecoveries || []);
 
     const startDayOfWeek = startDay.getDay();
     const cells: any[] = [];
@@ -2105,10 +2315,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
       const dy = String(d.getDate()).padStart(2, '0');
       const dateStr = `${y}-${m}-${dy}`;
       const count = getDailyCount(dateStr);
-      const isRecovered = streakRecoveries.includes(dateStr);
+      const isRecovered = recoverySet.has(dateStr);
 
-      if (count > 0 || isRecovered) studiedDaysYear++;
       if (count > 0) {
+        studiedDaysYear++;
         totalYearRevisions += count;
         weekdayTotals[d.getDay()] += count;
       }
@@ -2139,163 +2349,34 @@ export const StatsView: React.FC<StatsViewProps> = ({
     }
     const bestDayName =
       bestDowIndex !== -1 ? WEEKDAY_FULL[bestDowIndex] : 'Sem dados';
-
-    const currentStreak = calculateStreak();
-    const longestStreak = calculateLongestStreak();
     const annualConsistencyPct = Math.round((studiedDaysYear / totalDays) * 100);
-    const shortMonths = [
-      'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
-      'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
-    ];
 
-    return (
-      <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col gap-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-lg font-black text-slate-100 flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-amber-400" /> Constância Anual
-          </h3>
-          <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-xl border border-emerald-500/25">
-            {totalYearRevisions} revisões no ano
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div className="app-inset border rounded-2xl p-3.5 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/15 flex items-center justify-center text-amber-400 shrink-0">
-              <Flame className="w-5 h-5 fill-current" />
-            </div>
-            <div>
-              <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                Ofensiva Atual / Recorde
-              </span>
-              <span className="text-lg font-black text-slate-100">
-                {currentStreak}d{' '}
-                <span className="text-xs text-slate-400 font-semibold">
-                  (máx {longestStreak}d)
-                </span>
-              </span>
-            </div>
-          </div>
-
-          <div className="app-inset border rounded-2xl p-3.5 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl glass-pill-accent flex items-center justify-center shrink-0">
-              <Award className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                Dia Mais Produtivo
-              </span>
-              <span className="text-base font-black text-slate-100 truncate block">
-                {bestDayName}
-              </span>
-            </div>
-          </div>
-
-          <div className="app-inset border rounded-2xl p-3.5 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 flex items-center justify-center text-emerald-400 shrink-0">
-              <CalendarDays className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                Presença Anual
-              </span>
-              <span className="text-lg font-black text-slate-100">
-                {studiedDaysYear}d ({annualConsistencyPct}%)
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="w-full overflow-x-auto custom-scrollbar pb-2 pt-2">
-          <div className="min-w-[740px] flex flex-col gap-1.5">
-            <div className="flex items-center gap-1 pl-8 mb-1 text-[10px] font-bold text-slate-400 uppercase">
-              {weeks.map((week, wIdx) => {
-                const firstOfMonth = week.find(
-                  (c) =>
-                    !c.empty &&
-                    c.dayOfMonth <= 7 &&
-                    (wIdx === 0 ||
-                      weeks[wIdx - 1].every(
-                        (prev) => prev.empty || prev.month !== c.month
-                      ))
-                );
-                return (
-                  <div key={wIdx} className="w-3 shrink-0 relative h-3">
-                    {firstOfMonth && (
-                      <span className="absolute left-0 top-0 whitespace-nowrap">
-                        {shortMonths[firstOfMonth.month]}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex items-start gap-1">
-              <div className="flex flex-col gap-1 pr-2 text-[9px] font-bold text-slate-400 uppercase leading-3 select-none">
-                <span className="h-3 flex items-center">Dom</span>
-                <span className="h-3 flex items-center opacity-0">Seg</span>
-                <span className="h-3 flex items-center">Ter</span>
-                <span className="h-3 flex items-center opacity-0">Qua</span>
-                <span className="h-3 flex items-center">Qui</span>
-                <span className="h-3 flex items-center opacity-0">Sex</span>
-                <span className="h-3 flex items-center">Sáb</span>
-              </div>
-
-              <div className="flex items-center gap-1">
-                {weeks.map((week, wIdx) => (
-                  <div key={wIdx} className="flex flex-col gap-1">
-                    {Array.from({ length: 7 }).map((_, dIdx) => {
-                      const cell = week[dIdx];
-                      if (!cell || cell.empty) {
-                        return (
-                          <div
-                            key={`empty-${wIdx}-${dIdx}`}
-                            className="w-3 h-3 rounded-[3px]"
-                          />
-                        );
-                      }
-                      const cCount = cell.count || 0;
-                      let cellColor = 'app-inset border';
-                      if (cCount === 0 && cell.isRecovered) {
-                        cellColor = 'bg-indigo-500/70 border border-indigo-400/50';
-                      } else if (cCount > 0 && cCount < 5) {
-                        cellColor = 'bg-emerald-500/30 border border-emerald-500/40';
-                      } else if (cCount >= 5 && cCount < 15) {
-                        cellColor = 'bg-emerald-500/60 border border-emerald-500/70';
-                      } else if (cCount >= 15 && cCount < 30) {
-                        cellColor = 'bg-emerald-500 border border-emerald-400';
-                      } else if (cCount >= 30) {
-                        cellColor = 'bg-emerald-400 border border-emerald-300';
-                      }
-
-                      return (
-                        <div
-                          key={cell.key}
-                          className={`w-3 h-3 rounded-[3px] transition-transform hover:scale-150 hover:z-30 relative group/hcell ${cellColor}`}
-                        >
-                          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 opacity-0 group-hover/hcell:opacity-100 pointer-events-none vivid-card border text-slate-100 text-[10px] font-bold px-2 py-1 rounded-lg whitespace-nowrap z-50">
-                            {cCount} rev • {cell.labelDate}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
+    return {
+      weeks,
+      studiedDaysYear,
+      totalYearRevisions,
+      bestDayName,
+      annualConsistencyPct,
+    };
+  }, [activityMap, streakRecoveries]);
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 sm:gap-6 mb-8 pb-10">
       <div className="xl:col-span-3">{renderCalendar()}</div>
       <div className="xl:col-span-1">{renderMastery()}</div>
       <div className="xl:col-span-2">{renderForecast()}</div>
-      <div className="xl:col-span-3">{renderAnnualHeatmap()}</div>
+      <div className="xl:col-span-3">
+        <AnnualHeatmapCard
+          weeks={annualHeatmapData.weeks}
+          studiedDaysYear={annualHeatmapData.studiedDaysYear}
+          totalYearRevisions={annualHeatmapData.totalYearRevisions}
+          bestDayName={annualHeatmapData.bestDayName}
+          annualConsistencyPct={annualHeatmapData.annualConsistencyPct}
+          currentStreak={calculateStreak()}
+          longestStreak={calculateLongestStreak()}
+          hasStudiedToday={getDailyCount(getTodayStr()) > 0}
+        />
+      </div>
     </div>
   );
 };

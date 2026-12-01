@@ -1,6 +1,7 @@
 import React from 'react';
 import { History, CornerUpRight, Trash2, X, Flame } from 'lucide-react';
 import type { Deck, FolderPathOption, ItemToDelete, ItemToMove } from '../../types';
+import { GlassSelect } from '../ui/GlassSelect';
 
 interface StreakRecoveryModalProps {
   streakRecoveryDate: string | null;
@@ -31,11 +32,11 @@ export const StreakRecoveryModal: React.FC<StreakRecoveryModalProps> = ({
           Recuperar Ofensiva?
         </h3>
         <p className="text-slate-400 mb-6 text-xs sm:text-sm leading-relaxed">
-          Restaurar a ofensiva para o dia{' '}
+          Proteger a sequência no dia{' '}
           <span className="font-bold text-slate-100">
             {streakRecoveryDate.split('-').reverse().join('/')}
           </span>{' '}
-          e manter sua chama acesa.
+          para não perder seus dias acumulados (dias recuperados não somam ao total).
         </p>
         <div className="flex gap-2.5">
           <button
@@ -120,21 +121,22 @@ export const MoveItemModal: React.FC<MoveItemModalProps> = ({
           <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
             Destino
           </label>
-          <select
+          <GlassSelect
             value={moveTargetFolderId || ''}
-            onChange={(e) =>
-              setMoveTargetFolderId(
-                e.target.value === '' ? null : e.target.value
-              )
+            onChange={(val) =>
+              setMoveTargetFolderId(val === '' ? null : val)
             }
-            className="w-full app-inset border text-slate-100 py-3 px-3.5 rounded-xl text-sm font-semibold focus:outline-none"
-          >
-            {folderPaths.map((path) => (
-              <option key={path.id || 'root'} value={path.id || ''}>
-                {path.id === null ? 'Biblioteca Principal (Raiz)' : path.path}
-              </option>
-            ))}
-          </select>
+            variant="inset"
+            size="lg"
+            className="w-full"
+            options={folderPaths.map((path) => ({
+              value: path.id || '',
+              label:
+                path.id === null
+                  ? 'Biblioteca Principal (Raiz)'
+                  : path.path,
+            }))}
+          />
         </div>
 
         <div
@@ -223,24 +225,20 @@ export const MoveCardsModal: React.FC<MoveCardsModalProps> = ({
           <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
             Baralho de Destino
           </label>
-          <select
+          <GlassSelect
             value={moveCardsTargetDeckId || ''}
-            onChange={(e) =>
-              setMoveCardsTargetDeckId(
-                e.target.value === '' ? null : e.target.value
-              )
+            onChange={(val) =>
+              setMoveCardsTargetDeckId(val === '' ? null : val)
             }
-            className="w-full app-inset border text-slate-100 py-3 px-3.5 rounded-xl text-sm font-semibold focus:outline-none"
-          >
-            <option value="" disabled>
-              Escolha um baralho...
-            </option>
-            {availableDecks.map((deck) => (
-              <option key={deck.id} value={deck.id}>
-                {deck.name}
-              </option>
-            ))}
-          </select>
+            variant="inset"
+            size="lg"
+            className="w-full"
+            placeholder="Escolha um baralho..."
+            options={availableDecks.map((deck) => ({
+              value: deck.id,
+              label: deck.name,
+            }))}
+          />
         </div>
 
         <div

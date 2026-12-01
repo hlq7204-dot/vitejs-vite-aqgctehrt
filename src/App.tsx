@@ -83,6 +83,7 @@ import {
 
 const STORAGE_EVENTS_KEY = 'lumina_agenda_items';
 const STORAGE_EVENTS_TS_KEY = 'lumina_agenda_updated_at';
+const STORAGE_PREFS_TS_KEY = 'lumina_preferences_updated_at';
 
 const playGentleAlertChime = () => {
   try {
@@ -110,8 +111,10 @@ export default function App() {
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const isCloudUser = Boolean(user && !user.isLocal && db);
 
+  const firstLoadRefProfile = useRef(true);
   const firstLoadRefFolders = useRef(true);
   const firstLoadRefDecks = useRef(true);
+  const latestPrefsRef = useRef<any>({});
   const isProcessingRef = useRef(false);
   const hasCleanedUpPhantoms = useRef(false);
   const notifiedAlertsRef = useRef(new Set());
@@ -209,8 +212,29 @@ export default function App() {
   const [currentFolderId, setCurrentFolderId] = useState(null);
   const [currentView, setCurrentView] = useState('dashboard'); 
   const [mainTab, setMainTab] = useState('home'); 
-  const [reportPeriod, setReportPeriod] = useState('week'); 
-  const [forecastPeriod, setForecastPeriod] = useState('week');
+  const [sortMode, setSortMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lumina_sortMode');
+      if (saved && ['featured', 'due', 'name', 'mastery'].includes(saved)) {
+        return saved;
+      }
+    } catch (e) {}
+    return 'featured';
+  });
+  const [reportPeriod, setReportPeriod] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lumina_reportPeriod');
+      if (saved && ['week', 'month', 'all'].includes(saved)) return saved;
+    } catch (e) {}
+    return 'week';
+  });
+  const [forecastPeriod, setForecastPeriod] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lumina_forecastPeriod');
+      if (saved && ['week', 'month', 'year'].includes(saved)) return saved;
+    } catch (e) {}
+    return 'week';
+  });
   const [reportSelectedDeckIds, setReportSelectedDeckIds] = useState(() => {
     try {
       const saved = localStorage.getItem('lumina_reportSelectedDecks');
@@ -348,6 +372,69 @@ export default function App() {
       ? Math.max(0, effectiveDailyNewLimit - newIntroducedTodayCount)
       : null;
 
+  latestPrefsRef.current = {
+    ambientTheme,
+    dailyGoal: Number(dailyGoal) || 50,
+    dailyNewLimit: effectiveDailyNewLimit,
+    learningSteps,
+    desiredRetention,
+    speechRate,
+    sortMode,
+    reportPeriod,
+    forecastPeriod,
+    reportSelectedDeckIds,
+    newCardsToday,
+  };
+
+  const syncPreferencesToCloud = (patch) => {
+    const nowTs = Date.now();
+    try {
+      localStorage.setItem(STORAGE_PREFS_TS_KEY, String(nowTs));
+    } catch (e) {}
+    if (!isCloudUser) return;
+    const payload = {
+      ...patch,
+      preferencesUpdatedAt: nowTs,
+    };
+    const fields = Object.keys(payload);
+    if (fields.length > 0) {
+      setDoc(
+        doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'main'),
+        payload,
+        { mergeFields: fields }
+      ).catch(console.error);
+    }
+  };
+
+  const handleSelectAmbientTheme = (nextTheme) => {
+    setAmbientTheme(nextTheme);
+    syncPreferencesToCloud({ ambientTheme: nextTheme });
+  };
+
+  const handleChangeSortMode = (nextMode) => {
+    setSortMode(nextMode);
+    syncPreferencesToCloud({ sortMode: nextMode });
+  };
+
+  const handleChangeForecastPeriod = (nextPeriod) => {
+    setForecastPeriod(nextPeriod);
+    syncPreferencesToCloud({ forecastPeriod: nextPeriod });
+  };
+
+  const handleChangeReportPeriod = (nextPeriod) => {
+    setReportPeriod(nextPeriod);
+    syncPreferencesToCloud({ reportPeriod: nextPeriod });
+  };
+
+  const handleChangeReportSelectedDeckIds = (updaterOrVal) => {
+    setReportSelectedDeckIds((prev) => {
+      const next =
+        typeof updaterOrVal === 'function' ? updaterOrVal(prev) : updaterOrVal;
+      syncPreferencesToCloud({ reportSelectedDeckIds: next });
+      return next;
+    });
+  };
+
   const syncDataToCloud = (newMap, newRecs, newCalEvents = null, newCalTs = null) => {
     if (!isCloudUser) return;
     const payload = {};
@@ -474,8 +561,12 @@ export default function App() {
   useEffect(() => { try { localStorage.setItem('lumina_dailyGoal', String(dailyGoal)); } catch(e){} }, [dailyGoal]);
   useEffect(() => { try { localStorage.setItem('lumina_dailyNewLimit', String(effectiveDailyNewLimit)); } catch(e){} }, [effectiveDailyNewLimit]);
   useEffect(() => { try { localStorage.setItem('lumina_learningSteps', JSON.stringify(learningSteps)); } catch(e){} }, [learningSteps]);
+  useEffect(() => { try { localStorage.setItem('lumina_desiredRetention', String(desiredRetention)); } catch(e){} }, [desiredRetention]);
   useEffect(() => { try { localStorage.setItem('lumina_newCardsToday', JSON.stringify(newCardsToday)); } catch(e){} }, [newCardsToday]);
   useEffect(() => { try { localStorage.setItem('lumina_speechRate', String(speechRate)); } catch(e){} }, [speechRate]);
+  useEffect(() => { try { localStorage.setItem('lumina_sortMode', sortMode); } catch(e){} }, [sortMode]);
+  useEffect(() => { try { localStorage.setItem('lumina_reportPeriod', reportPeriod); } catch(e){} }, [reportPeriod]);
+  useEffect(() => { try { localStorage.setItem('lumina_forecastPeriod', forecastPeriod); } catch(e){} }, [forecastPeriod]);
   useEffect(() => {
     try {
       localStorage.setItem('lumina_ambientTheme', ambientTheme);
@@ -536,6 +627,7 @@ export default function App() {
     };
     initAuth();
     const unsubscribe = onAuthStateChanged(auth, (u) => {
+      firstLoadRefProfile.current = true;
       setUser(u || LOCAL_GUEST_USER);
       setIsAuthLoading(false);
     });
@@ -582,6 +674,7 @@ export default function App() {
       if (auth && user && !user.isLocal) {
         await signOut(auth);
       }
+      firstLoadRefProfile.current = true;
       firstLoadRefFolders.current = true;
       firstLoadRefDecks.current = true;
       setUser(LOCAL_GUEST_USER);
@@ -663,15 +756,130 @@ export default function App() {
           } catch (e) {}
         }
 
-        if (data.dailyGoal) setDailyGoal(data.dailyGoal);
-        if (typeof data.dailyNewLimit === 'number') setDailyNewLimit(Math.max(0, data.dailyNewLimit));
-        if (Array.isArray(data.learningSteps)) {
-          const parsedSteps = parseLearningSteps(data.learningSteps);
-          setLearningSteps(parsedSteps);
-          setLearningStepsInput(parsedSteps.join(', '));
+        const applyCloudPreferences = (cloudData, tsValue) => {
+          if (
+            typeof cloudData.ambientTheme === 'string' &&
+            AMBIENT_THEMES.some((t) => t.id === cloudData.ambientTheme)
+          ) {
+            setAmbientTheme(cloudData.ambientTheme);
+          }
+          if (typeof cloudData.dailyGoal === 'number' && cloudData.dailyGoal > 0) {
+            setDailyGoal(cloudData.dailyGoal);
+          }
+          if (typeof cloudData.dailyNewLimit === 'number') {
+            setDailyNewLimit(Math.max(0, cloudData.dailyNewLimit));
+          }
+          if (Array.isArray(cloudData.learningSteps)) {
+            const parsedSteps = parseLearningSteps(cloudData.learningSteps);
+            setLearningSteps(parsedSteps);
+            setLearningStepsInput(parsedSteps.join(', '));
+          }
+          if (cloudData.desiredRetention !== undefined) {
+            setDesiredRetention(
+              clamp(parseFloat(cloudData.desiredRetention), 0.75, 0.97)
+            );
+          }
+          if (typeof cloudData.speechRate === 'number') {
+            setSpeechRate(cloudData.speechRate < 1.0 ? 0.7 : 1.0);
+          }
+          if (
+            typeof cloudData.sortMode === 'string' &&
+            ['featured', 'due', 'name', 'mastery'].includes(cloudData.sortMode)
+          ) {
+            setSortMode(cloudData.sortMode);
+          }
+          if (
+            typeof cloudData.reportPeriod === 'string' &&
+            ['week', 'month', 'all'].includes(cloudData.reportPeriod)
+          ) {
+            setReportPeriod(cloudData.reportPeriod);
+          }
+          if (
+            typeof cloudData.forecastPeriod === 'string' &&
+            ['week', 'month', 'year'].includes(cloudData.forecastPeriod)
+          ) {
+            setForecastPeriod(cloudData.forecastPeriod);
+          }
+          if (
+            cloudData.reportSelectedDeckIds === null ||
+            Array.isArray(cloudData.reportSelectedDeckIds)
+          ) {
+            setReportSelectedDeckIds(cloudData.reportSelectedDeckIds);
+          }
+          if (
+            cloudData.newCardsToday &&
+            cloudData.newCardsToday.date === getTodayStr() &&
+            typeof cloudData.newCardsToday.count === 'number'
+          ) {
+            setNewCardsToday(cloudData.newCardsToday);
+          }
+          if (tsValue > 0) {
+            try {
+              localStorage.setItem(STORAGE_PREFS_TS_KEY, String(tsValue));
+            } catch (e) {}
+          }
+        };
+
+        const cloudPrefsTs =
+          typeof data.preferencesUpdatedAt === 'number'
+            ? data.preferencesUpdatedAt
+            : 0;
+        let localPrefsTs = 0;
+        try {
+          const savedPrefsTs = localStorage.getItem(STORAGE_PREFS_TS_KEY);
+          if (savedPrefsTs) localPrefsTs = parseInt(savedPrefsTs, 10) || 0;
+        } catch (e) {}
+
+        if (firstLoadRefProfile.current) {
+          firstLoadRefProfile.current = false;
+          if (localPrefsTs > cloudPrefsTs) {
+            const cur = latestPrefsRef.current;
+            const uploadTs = localPrefsTs || Date.now();
+            const prefPayload = {
+              ambientTheme: cur.ambientTheme,
+              dailyGoal: cur.dailyGoal,
+              dailyNewLimit: cur.dailyNewLimit,
+              learningSteps: cur.learningSteps,
+              desiredRetention: cur.desiredRetention,
+              speechRate: cur.speechRate,
+              sortMode: cur.sortMode,
+              reportPeriod: cur.reportPeriod,
+              forecastPeriod: cur.forecastPeriod,
+              reportSelectedDeckIds: cur.reportSelectedDeckIds,
+              newCardsToday: cur.newCardsToday,
+              preferencesUpdatedAt: uploadTs,
+            };
+            setDoc(profileRef, prefPayload, {
+              mergeFields: Object.keys(prefPayload),
+            }).catch(console.error);
+          } else if (cloudPrefsTs === 0 && !data.ambientTheme) {
+            applyCloudPreferences(data, 0);
+            const cur = latestPrefsRef.current;
+            const seedTs = Date.now();
+            const seedPayload = {
+              ambientTheme: cur.ambientTheme,
+              speechRate: cur.speechRate,
+              sortMode: cur.sortMode,
+              reportPeriod: cur.reportPeriod,
+              forecastPeriod: cur.forecastPeriod,
+              reportSelectedDeckIds: cur.reportSelectedDeckIds,
+              newCardsToday: cur.newCardsToday,
+              preferencesUpdatedAt: seedTs,
+            };
+            try {
+              localStorage.setItem(STORAGE_PREFS_TS_KEY, String(seedTs));
+            } catch (e) {}
+            setDoc(profileRef, seedPayload, {
+              mergeFields: Object.keys(seedPayload),
+            }).catch(console.error);
+          } else {
+            applyCloudPreferences(data, cloudPrefsTs);
+          }
+        } else if (!docSnap.metadata.hasPendingWrites) {
+          applyCloudPreferences(data, cloudPrefsTs);
         }
-        if (data.desiredRetention) setDesiredRetention(clamp(parseFloat(data.desiredRetention), 0.75, 0.97));
       } else {
+        firstLoadRefProfile.current = false;
         const localActivity = localStorage.getItem('lumina_activity');
         const activityToSync = localActivity ? JSON.parse(localActivity) : {};
         const localRecs = localStorage.getItem('lumina_streakRecoveries');
@@ -680,15 +888,28 @@ export default function App() {
           localStorage.getItem(STORAGE_EVENTS_KEY) ||
           localStorage.getItem('lumina_calendarEvents');
         const calEventsToSync = localCalEvents ? JSON.parse(localCalEvents) : {};
+        const cur = latestPrefsRef.current;
+        const initTs = Date.now();
+        try {
+          localStorage.setItem(STORAGE_PREFS_TS_KEY, String(initTs));
+        } catch (e) {}
         setDoc(profileRef, {
           activityMap: activityToSync,
           streakRecoveries: recsToSync,
           calendarEvents: calEventsToSync,
-          calendarUpdatedAt: Date.now(),
-          dailyGoal: 50,
-          dailyNewLimit: 0,
-          learningSteps: [...DEFAULT_LEARNING_STEPS],
-          desiredRetention: 0.90
+          calendarUpdatedAt: initTs,
+          ambientTheme: cur.ambientTheme,
+          dailyGoal: cur.dailyGoal,
+          dailyNewLimit: cur.dailyNewLimit,
+          learningSteps: cur.learningSteps,
+          desiredRetention: cur.desiredRetention,
+          speechRate: cur.speechRate,
+          sortMode: cur.sortMode,
+          reportPeriod: cur.reportPeriod,
+          forecastPeriod: cur.forecastPeriod,
+          reportSelectedDeckIds: cur.reportSelectedDeckIds,
+          newCardsToday: cur.newCardsToday,
+          preferencesUpdatedAt: initTs,
         }).catch(console.error);
       }
     }, console.error);
@@ -740,14 +961,40 @@ export default function App() {
   );
 
   const toggleSpeechRate = () => {
-    setSpeechRate((prev) => (prev < 1.0 ? 1.0 : 0.7));
+    setSpeechRate((prev) => {
+      const next = prev < 1.0 ? 1.0 : 0.7;
+      syncPreferencesToCloud({ speechRate: next });
+      return next;
+    });
+  };
+
+  const resolveDeckWithFolderLang = (deckObj) => {
+    if (!deckObj) return deckObj;
+    if (
+      deckObj.voiceLang &&
+      deckObj.voiceLang !== 'auto' &&
+      deckObj.voiceLang !== 'pt-BR'
+    ) {
+      return deckObj;
+    }
+    if (inferVoiceLangFromDeckName(deckObj.name)) return deckObj;
+    let pid = deckObj.parentId;
+    let depth = 0;
+    while (pid && depth++ < 12) {
+      const parentFolder = folders.find((f) => f.id === pid);
+      if (!parentFolder) break;
+      const folderLang = inferVoiceLangFromDeckName(parentFolder.name);
+      if (folderLang) return { ...deckObj, voiceLang: folderLang };
+      pid = parentFolder.parentId;
+    }
+    return deckObj;
   };
 
   const speakCardText = (htmlContent, e, forcePlay = false) => {
     if (e) e.stopPropagation();
     speakSmartCardText({
       htmlContent,
-      deck: activeReviewDeck,
+      deck: resolveDeckWithFolderLang(activeReviewDeck),
       card: activeReviewCard,
       rate: speechRate,
       forcePlay,
@@ -760,7 +1007,7 @@ export default function App() {
     if (e) e.stopPropagation();
     speakSmartCardText({
       htmlContent: card?.front,
-      deck: activeDeck,
+      deck: resolveDeckWithFolderLang(activeDeck),
       card,
       rate: speechRate,
       forcePlay: false,
@@ -834,48 +1081,60 @@ export default function App() {
   };
 
   const calculateStreak = () => {
-    let streak = 0; let d = new Date();
-    let loopSafeguard = 0; 
-    while (loopSafeguard < 3650) { 
+    const todayStr = getTodayStr();
+    const recoverySet = new Set(streakRecoveries || []);
+    let streak = 0;
+    const d = new Date();
+    let loopSafeguard = 0;
+    while (loopSafeguard < 3650) {
       loopSafeguard++;
-      const y = d.getFullYear(); const m = String(d.getMonth() + 1).padStart(2, '0'); const dy = String(d.getDate()).padStart(2, '0');
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const dy = String(d.getDate()).padStart(2, '0');
       const str = `${y}-${m}-${dy}`;
-      
-      const isCompleted = getDailyCount(str) > 0 || streakRecoveries.includes(str);
+      const studiedOnDay = getDailyCount(str) > 0;
 
-      if (isCompleted) { 
-        streak++; 
-        d.setDate(d.getDate() - 1); 
-      } else if (streak === 0 && str === getTodayStr()) { 
-        d.setDate(d.getDate() - 1); 
-      } else { 
-        break; 
+      if (studiedOnDay) {
+        streak++;
+        d.setDate(d.getDate() - 1);
+      } else if (str === todayStr) {
+        // Hoje ainda sem estudo: não soma ao contador nem quebra a sequência de ontem
+        d.setDate(d.getDate() - 1);
+      } else if (recoverySet.has(str)) {
+        // Dia recuperado: protege contra quebra, mas NÃO conta como dia estudado
+        d.setDate(d.getDate() - 1);
+      } else {
+        break;
       }
     }
     return streak;
   };
 
   const calculateLongestStreak = () => {
-    const activeDatesSet = new Set([
-      ...Object.keys(activityMap).filter(k => getDailyCount(k) > 0),
-      ...(streakRecoveries || [])
-    ]);
-    if (activeDatesSet.size === 0) return 0;
+    const studiedSet = new Set(
+      Object.keys(activityMap).filter((k) => getDailyCount(k) > 0)
+    );
+    if (studiedSet.size === 0) return 0;
 
-    const sortedDates = Array.from(activeDatesSet).sort();
-    let maxStreak = 1;
-    let currentRun = 1;
+    const recoverySet = new Set(streakRecoveries || []);
+    const allDates = Array.from(new Set([...studiedSet, ...recoverySet])).sort();
+    if (allDates.length === 0) return 0;
 
-    for (let i = 1; i < sortedDates.length; i++) {
-      const prevDate = new Date(sortedDates[i - 1] + 'T12:00:00');
-      const currDate = new Date(sortedDates[i] + 'T12:00:00');
+    let currentRun = studiedSet.has(allDates[0]) ? 1 : 0;
+    let maxStreak = currentRun;
+
+    for (let i = 1; i < allDates.length; i++) {
+      const prevDate = new Date(allDates[i - 1] + 'T12:00:00');
+      const currDate = new Date(allDates[i] + 'T12:00:00');
       const diffDays = Math.round((currDate - prevDate) / 86400000);
       if (diffDays === 1) {
-        currentRun++;
-        if (currentRun > maxStreak) maxStreak = currentRun;
+        if (studiedSet.has(allDates[i])) {
+          currentRun++;
+        }
       } else if (diffDays > 1) {
-        currentRun = 1;
+        currentRun = studiedSet.has(allDates[i]) ? 1 : 0;
       }
+      if (currentRun > maxStreak) maxStreak = currentRun;
     }
     return Math.max(maxStreak, calculateStreak());
   };
@@ -1194,10 +1453,14 @@ export default function App() {
     setSessionStats(prev => ({ reviewed: prev.reviewed + 1, correct: prev.correct + (quality > 0 ? 1 : 0) }));
     const todayStr = getTodayStr();
     if (wasNewCard) {
-      setNewCardsToday((prev) => ({
-        date: todayStr,
-        count: (prev.date === todayStr ? prev.count : 0) + 1,
-      }));
+      setNewCardsToday((prev) => {
+        const next = {
+          date: todayStr,
+          count: (prev.date === todayStr ? prev.count : 0) + 1,
+        };
+        syncPreferencesToCloud({ newCardsToday: next });
+        return next;
+      });
     }
     const currentDayData = Array.isArray(activityMap[todayStr]) ? activityMap[todayStr] : [];
     const newActivityMap = { ...activityMap, [todayStr]: [...currentDayData, updatedCard.id] };
@@ -1238,10 +1501,14 @@ export default function App() {
 
     const todayStr = getTodayStr();
     if (wasNewCard) {
-      setNewCardsToday((prev) => ({
-        date: todayStr,
-        count: prev.date === todayStr ? Math.max(0, prev.count - 1) : 0,
-      }));
+      setNewCardsToday((prev) => {
+        const next = {
+          date: todayStr,
+          count: prev.date === todayStr ? Math.max(0, prev.count - 1) : 0,
+        };
+        syncPreferencesToCloud({ newCardsToday: next });
+        return next;
+      });
     }
     if (Array.isArray(activityMap[todayStr])) {
       const currentList = [...activityMap[todayStr]];
@@ -1407,16 +1674,28 @@ export default function App() {
           : learningSteps;
         const restoredRetention = parsed.desiredRetention ? clamp(parseFloat(parsed.desiredRetention), 0.75, 0.97) : desiredRetention;
 
+        const restoredTheme =
+          typeof parsed.ambientTheme === 'string' &&
+          AMBIENT_THEMES.some((t) => t.id === parsed.ambientTheme)
+            ? parsed.ambientTheme
+            : ambientTheme;
+
         setFolders(restoredFolders);
         setDecks(restoredDecks);
         setActivityMap(restoredActivity);
         setStreakRecoveries(restoredRecoveries);
+        setAmbientTheme(restoredTheme);
         setDailyGoal(restoredGoal);
         setDailyNewLimit(restoredNewLimit);
         setLearningSteps(restoredSteps);
         setLearningStepsInput(restoredSteps.join(', '));
         setDesiredRetention(restoredRetention);
         handleUpdateCalendarEvents(restoredCalendarEvents);
+
+        const restoreTs = Date.now();
+        try {
+          localStorage.setItem(STORAGE_PREFS_TS_KEY, String(restoreTs));
+        } catch (e) {}
 
         if (isCloudUser) {
           restoredFolders.forEach(f => updateFolderInCloud(f));
@@ -1427,11 +1706,13 @@ export default function App() {
               activityMap: restoredActivity,
               streakRecoveries: restoredRecoveries,
               calendarEvents: restoredCalendarEvents,
-              calendarUpdatedAt: Date.now(),
+              calendarUpdatedAt: restoreTs,
+              ambientTheme: restoredTheme,
               dailyGoal: restoredGoal,
               dailyNewLimit: restoredNewLimit,
               learningSteps: restoredSteps,
-              desiredRetention: restoredRetention
+              desiredRetention: restoredRetention,
+              preferencesUpdatedAt: restoreTs
             },
             {
               mergeFields: [
@@ -1439,10 +1720,12 @@ export default function App() {
                 'streakRecoveries',
                 'calendarEvents',
                 'calendarUpdatedAt',
+                'ambientTheme',
                 'dailyGoal',
                 'dailyNewLimit',
                 'learningSteps',
-                'desiredRetention'
+                'desiredRetention',
+                'preferencesUpdatedAt'
               ]
             }
           ).catch(console.error);
@@ -1506,25 +1789,18 @@ export default function App() {
     setLearningStepsInput(finalSteps.join(', '));
     setDesiredRetention(finalRetention);
     setIsSettingsOpen(false);
-    if (isCloudUser) {
-      setDoc(
-        doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'main'),
-        {
-          dailyGoal: finalGoal,
-          dailyNewLimit: finalNewLimit,
-          learningSteps: finalSteps,
-          desiredRetention: finalRetention
-        },
-        {
-          mergeFields: [
-            'dailyGoal',
-            'dailyNewLimit',
-            'learningSteps',
-            'desiredRetention'
-          ]
-        }
-      ).catch(console.error);
-    }
+    syncPreferencesToCloud({
+      ambientTheme,
+      dailyGoal: finalGoal,
+      dailyNewLimit: finalNewLimit,
+      learningSteps: finalSteps,
+      desiredRetention: finalRetention,
+      speechRate,
+      sortMode,
+      reportPeriod,
+      forecastPeriod,
+      reportSelectedDeckIds,
+    });
     showToast("Configurações salvas!");
   };
 
@@ -2202,13 +2478,10 @@ export default function App() {
         totalGlobalDue={calculateTotalDue(globalStats)}
         onStartGlobalReview={() => startReview(null, false, null, true)}
         streakCount={calculateStreak()}
-        hasDoneToday={
-          getDailyCount(todayStrForBadge) > 0 ||
-          streakRecoveries.includes(todayStrForBadge)
-        }
+        hasDoneToday={getDailyCount(todayStrForBadge) > 0}
         todayTasksPending={todayTasksPendingCount}
         ambientTheme={ambientTheme}
-        onSelectAmbientTheme={setAmbientTheme}
+        onSelectAmbientTheme={handleSelectAmbientTheme}
         isGuestMode={Boolean(!user || user.isLocal)}
         onSignInGoogle={signInWithGoogle}
         onOpenCustomStudy={() => openCustomStudyModal('all', null)}
@@ -2278,17 +2551,19 @@ export default function App() {
               streakRecoveries={streakRecoveries}
               setStreakRecoveryDate={setStreakRecoveryDate}
               forecastPeriod={forecastPeriod}
-              setForecastPeriod={setForecastPeriod}
+              setForecastPeriod={handleChangeForecastPeriod}
               calculateStreak={calculateStreak}
               calculateLongestStreak={calculateLongestStreak}
               activityMap={activityMap}
               reportPeriod={reportPeriod}
-              setReportPeriod={setReportPeriod}
+              setReportPeriod={handleChangeReportPeriod}
               reportSelectedDeckIds={reportSelectedDeckIds}
-              setReportSelectedDeckIds={setReportSelectedDeckIds}
+              setReportSelectedDeckIds={handleChangeReportSelectedDeckIds}
               desiredRetention={desiredRetention}
               calendarEvents={calendarEvents}
               onUpdateCalendarEvents={handleUpdateCalendarEvents}
+              sortMode={sortMode}
+              setSortMode={handleChangeSortMode}
             />
           )}
             {currentView === 'deck-detail' && (
@@ -2419,6 +2694,10 @@ export default function App() {
         onExportJSON={handleExportJSON}
         onTriggerRestoreBackup={() => backupInputRef.current?.click()}
         onExportCSV={handleExportCSV}
+        isCloudSynced={isCloudUser}
+        userEmail={user?.email || user?.displayName || null}
+        onSignInGoogle={signInWithGoogle}
+        onLogout={handleLogout}
       />
 
       <CustomStudyModal

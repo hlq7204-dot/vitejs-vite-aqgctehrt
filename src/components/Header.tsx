@@ -20,7 +20,6 @@ import {
   Plus,
   Palette,
   Check,
-  ChevronRight,
 } from 'lucide-react';
 import type { Folder } from '../types';
 import { AMBIENT_THEMES } from '../constants/themes';
@@ -179,7 +178,7 @@ export const Header: React.FC<HeaderProps> = ({
   }
 
   const displayStreak = Math.max(streakCount, 0);
-  const isFlameLit = hasDoneToday || displayStreak > 0;
+  const isFlameLit = Boolean(hasDoneToday);
   const darkThemes = AMBIENT_THEMES.filter((t) => t.mode === 'dark');
   const lightThemes = AMBIENT_THEMES.filter((t) => t.mode === 'light');
   const currentThemeObj =
@@ -346,23 +345,34 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           type="button"
           onClick={() => onSelectTab('stats')}
-          className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-2 border transition-all active:scale-95 ${
+          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all active:scale-95 ${
             isFlameLit
               ? 'bg-gradient-to-r from-orange-500/20 via-amber-500/15 to-rose-500/15 text-amber-400 border-orange-500/35 shadow-[0_2px_12px_rgba(249,115,22,0.2)]'
-              : 'app-inset text-slate-400'
+              : 'app-inset text-slate-500'
           }`}
-          title="Ver ofensiva e calendário"
+          title={
+            isFlameLit
+              ? 'Ofensiva ativa hoje'
+              : 'Chama apagada — estude 1 cartão hoje para acender'
+          }
         >
-          <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-orange-500 via-amber-500 to-rose-500 text-white flex items-center justify-center shadow-sm">
+          <span
+            className={`w-6 h-6 rounded-lg flex items-center justify-center transition-all ${
+              isFlameLit
+                ? 'bg-gradient-to-br from-orange-500 via-amber-500 to-rose-500 text-white shadow-sm'
+                : 'bg-slate-500/10 text-slate-500 border border-slate-500/20'
+            }`}
+          >
             <Flame
-              className={`w-3.5 h-3.5 fill-current ${
-                isFlameLit ? 'streak-flame-alive' : ''
+              className={`w-3.5 h-3.5 ${
+                isFlameLit
+                  ? 'fill-current streak-flame-alive'
+                  : 'opacity-55'
               }`}
             />
           </span>
-          <span className="tabular-nums text-sm">{displayStreak}</span>
-          <span className="text-[11px] font-bold opacity-90">
-            {displayStreak === 1 ? 'dia' : 'dias'}
+          <span className="tabular-nums text-sm leading-none">
+            {displayStreak}
           </span>
         </button>
 
@@ -462,69 +472,49 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         </div>
 
-        {/* DESTAQUE DA OFENSIVA (FOGUINHO VISÍVEL E INTERATIVO) */}
+        {/* OFENSIVA LIMPA: APENAS A CHAMA (ACESA OU APAGADA) E O NÚMERO */}
         <div className="px-3 mb-2">
           <button
             type="button"
             onClick={() => onSelectTab('stats')}
-            className={`w-full rounded-xl border transition-all text-left group active:scale-[0.99] app-surface ${
+            className={`w-full rounded-xl border transition-all group active:scale-[0.99] app-surface ${
               collapsed
                 ? 'p-2 flex flex-col items-center justify-center gap-1'
-                : 'px-3 py-2.5 flex items-center justify-between gap-2.5'
+                : 'px-3.5 py-2 flex items-center justify-center gap-2.5'
             } ${
               isFlameLit
                 ? 'hover:border-amber-500/35'
-                : 'hover:border-slate-500/30'
+                : 'hover:border-slate-500/25'
             }`}
-            title="Abrir Calendário e Ofensivas"
+            title={
+              isFlameLit
+                ? 'Ofensiva ativa hoje — abrir Calendário'
+                : 'Chama apagada — estude pelo menos 1 cartão hoje para acender'
+            }
           >
             <div
-              className={`flex items-center ${
-                collapsed ? 'flex-col gap-1' : 'gap-3 min-w-0'
+              className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-all group-hover:scale-105 ${
+                isFlameLit
+                  ? 'bg-gradient-to-br from-orange-500 via-amber-500 to-rose-500 text-white shadow-[0_2px_10px_rgba(249,115,22,0.35)]'
+                  : 'bg-slate-500/10 text-slate-500 border border-slate-500/20'
               }`}
             >
-              <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
+              <Flame
+                className={`w-4 h-4 ${
                   isFlameLit
-                    ? 'bg-gradient-to-br from-orange-500 via-amber-500 to-rose-500 text-white shadow-sm'
-                    : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                    ? 'fill-current streak-flame-alive'
+                    : 'opacity-55'
                 }`}
-              >
-                <Flame
-                  className={`w-5 h-5 fill-current ${
-                    isFlameLit ? 'streak-flame-alive' : ''
-                  }`}
-                />
-              </div>
-
-              {collapsed ? (
-                <span className="text-xs font-black tabular-nums text-amber-400 leading-none">
-                  {displayStreak}
-                </span>
-              ) : (
-                <div className="min-w-0">
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-lg font-black tabular-nums text-slate-100 leading-none">
-                      {displayStreak}
-                    </span>
-                    <span className="text-xs font-extrabold text-amber-400">
-                      {displayStreak === 1 ? 'dia seguido' : 'dias seguidos'}
-                    </span>
-                  </div>
-                  <p className="text-[10px] font-semibold text-slate-400 truncate mt-0.5">
-                    {hasDoneToday
-                      ? 'Ofensiva garantida hoje!'
-                      : displayStreak > 0
-                      ? 'Estude hoje p/ manter a chama'
-                      : 'Revise hoje p/ acender a chama'}
-                  </p>
-                </div>
-              )}
+              />
             </div>
 
-            {!collapsed && (
-              <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
-            )}
+            <span
+              className={`tabular-nums leading-none ${
+                collapsed ? 'text-xs font-bold' : 'text-base font-bold'
+              } ${isFlameLit ? 'text-amber-400' : 'text-slate-500'}`}
+            >
+              {displayStreak}
+            </span>
           </button>
         </div>
 

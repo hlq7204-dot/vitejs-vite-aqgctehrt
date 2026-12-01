@@ -110,11 +110,13 @@ export const PRESET_ITEM_ICONS: string[] = [
 export const VOICE_LANGUAGES: { code: string; label: string }[] = [
   { code: 'auto', label: 'Automático (Detectar idioma do cartão)' },
   { code: 'pt-BR', label: 'Português (Brasil)' },
-  { code: 'zh-CN', label: 'Mandarim (Chinês Simplificado)' },
-  { code: 'zh-TW', label: 'Mandarim (Chinês Tradicional)' },
+  { code: 'pt-PT', label: 'Português (Portugal)' },
   { code: 'en-US', label: 'Inglês (EUA)' },
   { code: 'en-GB', label: 'Inglês (Reino Unido)' },
-  { code: 'es-ES', label: 'Espanhol' },
+  { code: 'es-ES', label: 'Espanhol (Espanha)' },
+  { code: 'es-MX', label: 'Espanhol (América Latina)' },
+  { code: 'zh-CN', label: 'Mandarim (Chinês Simplificado)' },
+  { code: 'zh-TW', label: 'Mandarim (Chinês Tradicional)' },
   { code: 'fr-FR', label: 'Francês' },
   { code: 'de-DE', label: 'Alemão' },
   { code: 'ja-JP', label: 'Japonês' },
@@ -486,58 +488,53 @@ export const globalStyles = `
   .app-canvas .uppercase.tracking-widest,
   .app-canvas .uppercase.tracking-wider { letter-spacing: 0.06em; }
 
+  .app-canvas button:focus:not(:focus-visible),
+  .app-canvas [tabindex]:focus:not(:focus-visible) {
+    outline: none;
+  }
+
   .app-canvas :focus-visible {
-    outline: 2px solid var(--accent-primary);
+    outline: 1.5px solid var(--accent-border);
     outline-offset: 2px;
   }
 
   .app-canvas {
-    background: var(--bg-canvas-grad);
-    background-attachment: fixed;
+    background-color: var(--bg-canvas);
     color: var(--text-main);
-    transition: background 0.35s ease, color 0.25s ease;
+    transition: background-color 0.3s ease, color 0.25s ease;
   }
 
-  /* Luz ambiente bem sutil atrás do vidro (sem lavar a tela toda de cor) */
+  /* Camada fixa única acelerada por GPU (evita repaint de background-attachment: fixed ao rolar) */
   .app-ambient-backdrop {
     position: fixed;
     inset: 0;
+    background: var(--bg-canvas-grad);
     pointer-events: none;
     overflow: hidden;
     z-index: 0;
+    contain: strict;
+    transform: translateZ(0);
   }
   .app-ambient-orb {
     position: absolute;
     border-radius: 9999px;
-    filter: blur(130px);
-    opacity: 0.78;
-    transition: background 0.6s ease;
-    will-change: transform;
+    filter: blur(110px);
+    opacity: 0.72;
+    transform: translateZ(0);
   }
   .app-ambient-orb-1 {
     top: -180px;
     left: 12%;
-    width: 440px;
-    height: 440px;
+    width: 420px;
+    height: 420px;
     background: var(--orb-a);
-    animation: glassFloatA 20s ease-in-out infinite alternate;
   }
   .app-ambient-orb-2 {
     bottom: -180px;
     right: 6%;
-    width: 480px;
-    height: 480px;
+    width: 460px;
+    height: 460px;
     background: var(--orb-b);
-    animation: glassFloatB 24s ease-in-out infinite alternate;
-  }
-
-  @keyframes glassFloatA {
-    0% { transform: translate3d(0, 0, 0) scale(1); }
-    100% { transform: translate3d(32px, 20px, 0) scale(1.05); }
-  }
-  @keyframes glassFloatB {
-    0% { transform: translate3d(0, 0, 0) scale(1); }
-    100% { transform: translate3d(-28px, -18px, 0) scale(1.04); }
   }
 
   /* Superfícies Liquid Glass discretas (bordas quase imperceptíveis, vidro elegante) */
@@ -569,8 +566,6 @@ export const globalStyles = `
   .app-inset {
     background-color: var(--bg-inset) !important;
     border-color: var(--border-subtle) !important;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
   }
 
   .app-popover {
@@ -597,8 +592,12 @@ export const globalStyles = `
   .glass-segment {
     background-color: var(--bg-inset);
     border: 1px solid var(--border-subtle);
-    backdrop-filter: blur(14px) saturate(135%);
-    -webkit-backdrop-filter: blur(14px) saturate(135%);
+  }
+
+  .app-tooltip {
+    background-color: var(--bg-popover);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-soft);
   }
 
   .glass-segment-active {

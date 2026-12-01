@@ -26,6 +26,7 @@ import type {
 } from '../types';
 import { checkCardDue } from '../utils/fsrs';
 import { getTodayStr } from '../utils/helpers';
+import { GlassSelect } from './ui/GlassSelect';
 
 interface TodayDisplayItem extends CalendarEventItem {
   originDate: string;
@@ -458,31 +459,40 @@ export const TodayAgendaWidget: React.FC<TodayAgendaWidgetProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <select
+            <GlassSelect
               value={quickLink}
-              onChange={(e) => setQuickLink(e.target.value)}
-              className="flex-grow bg-slate-900 border border-slate-800 text-slate-300 text-xs rounded-xl px-3 py-2 focus:outline-none focus:border-indigo-500 transition-colors"
-            >
-              <option value="">Vincular a baralho ou coleção (opcional)</option>
-              {folders.length > 0 && (
-                <optgroup label="Coleções">
-                  {folders.map((f) => (
-                    <option key={f.id} value={`folder:${f.id}`}>
-                      Coleção: {f.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {activeDecksList.length > 0 && (
-                <optgroup label="Baralhos">
-                  {activeDecksList.map((d) => (
-                    <option key={d.id} value={`deck:${d.id}`}>
-                      Baralho: {d.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
+              onChange={(val) => setQuickLink(val)}
+              variant="inset"
+              size="sm"
+              className="flex-grow"
+              options={[
+                { value: '', label: 'Vincular a baralho ou coleção (opcional)' },
+              ]}
+              groups={[
+                ...(folders.length > 0
+                  ? [
+                      {
+                        label: 'Coleções',
+                        options: folders.map((f) => ({
+                          value: `folder:${f.id}`,
+                          label: f.name,
+                        })),
+                      },
+                    ]
+                  : []),
+                ...(activeDecksList.length > 0
+                  ? [
+                      {
+                        label: 'Baralhos',
+                        options: activeDecksList.map((d) => ({
+                          value: `deck:${d.id}`,
+                          label: d.name,
+                        })),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
 
             <div className="flex items-center gap-2 shrink-0 flex-wrap">
               <button

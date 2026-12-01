@@ -28,6 +28,7 @@ import {
   GraduationCap,
   Bell,
   ArrowRight,
+  ArrowUpDown,
   Clock,
 } from 'lucide-react';
 import type {
@@ -53,6 +54,7 @@ import {
 import { MobileBottomNav } from '../Header';
 import { StatsView } from '../stats/StatsWidgets';
 import { ReportsView } from './ReportsView';
+import { GlassSelect } from '../ui/GlassSelect';
 
 interface DashboardViewProps {
   mainTab: string;
@@ -128,9 +130,11 @@ interface DashboardViewProps {
   desiredRetention: number;
   calendarEvents?: Record<string, CalendarEventItem[]>;
   onUpdateCalendarEvents?: (newEvents: Record<string, CalendarEventItem[]>) => void;
+  sortMode?: SortMode;
+  setSortMode?: (mode: SortMode) => void;
 }
 
-type SortMode = 'featured' | 'due' | 'name' | 'mastery';
+export type SortMode = 'featured' | 'due' | 'name' | 'mastery';
 
 const PRIORITY_RANK: Record<EventPriority, number> = {
   high: 0,
@@ -210,9 +214,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   desiredRetention,
   calendarEvents = {},
   onUpdateCalendarEvents,
+  sortMode: controlledSortMode,
+  setSortMode: controlledSetSortMode,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortMode, setSortMode] = useState<SortMode>('featured');
+  const [internalSortMode, setInternalSortMode] = useState<SortMode>('featured');
+  const sortMode = controlledSortMode ?? internalSortMode;
+  const setSortMode = controlledSetSortMode ?? setInternalSortMode;
 
   const todayStr = getTodayStr();
 
@@ -513,17 +521,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   )}
                 </div>
 
-                <select
+                <GlassSelect
                   value={sortMode}
-                  onChange={(e) => setSortMode(e.target.value as SortMode)}
-                  className="vivid-card border text-slate-200 text-[13px] font-medium rounded-xl px-3 py-2.5 focus:outline-none"
+                  onChange={(val) => setSortMode(val as SortMode)}
+                  leadingIcon={<ArrowUpDown className="w-3.5 h-3.5" />}
                   title="Ordenar por"
-                >
-                  <option value="featured">Destaques</option>
-                  <option value="due">Mais Pendentes</option>
-                  <option value="name">Nome (A–Z)</option>
-                  <option value="mastery">Maior Domínio</option>
-                </select>
+                  menuMinWidth={195}
+                  options={[
+                    { value: 'featured', label: 'Destaques' },
+                    { value: 'due', label: 'Mais Pendentes' },
+                    { value: 'name', label: 'Nome (A–Z)' },
+                    { value: 'mastery', label: 'Maior Domínio' },
+                  ]}
+                />
 
                 <button
                   type="button"
@@ -1465,6 +1475,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           calendarMonth={calendarMonth}
           setCalendarMonth={setCalendarMonth}
           getDailyCount={getDailyCount}
+          activityMap={activityMap}
           streakRecoveries={streakRecoveries}
           setStreakRecoveryDate={setStreakRecoveryDate}
           forecastPeriod={forecastPeriod}
