@@ -47,6 +47,42 @@ const SHORT_MONTHS = [
   'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
 ];
 
+export interface HeatmapThresholds {
+  t1: number;
+  t2: number;
+  t3: number;
+  t4: number;
+  t5: number;
+}
+
+export function computeHeatmapThresholds(
+  dailyGoal = 50,
+  maxDailyCount = 0
+): HeatmapThresholds {
+  const round5 = (v: number) => Math.max(5, Math.round(v / 5) * 5);
+  const goal = Math.max(dailyGoal || 50, 40);
+  const peak = Math.max(goal * 3.6, Math.round(maxDailyCount * 0.9), 180);
+  const t1 = round5(Math.min(goal * 0.4, peak * 0.12));
+  const t2 = round5(Math.max(t1 + 10, Math.min(goal * 0.9, peak * 0.26)));
+  const t3 = round5(Math.max(t2 + 15, peak * 0.46));
+  const t4 = round5(Math.max(t3 + 20, peak * 0.72));
+  const t5 = round5(Math.max(t4 + 25, peak));
+  return { t1, t2, t3, t4, t5 };
+}
+
+export function getHeatmapLevel(
+  count: number,
+  thresholds: HeatmapThresholds
+): 0 | 1 | 2 | 3 | 4 | 5 | 6 {
+  if (count <= 0) return 0;
+  if (count <= thresholds.t1) return 1;
+  if (count <= thresholds.t2) return 2;
+  if (count <= thresholds.t3) return 3;
+  if (count <= thresholds.t4) return 4;
+  if (count < thresholds.t5) return 5;
+  return 6;
+}
+
 const AnnualHeatmapCard = React.memo(
   ({
     weeks,
@@ -57,8 +93,32 @@ const AnnualHeatmapCard = React.memo(
     currentStreak,
     longestStreak,
     hasStudiedToday,
+    thresholds,
+    maxDailyYear,
   }: any) => {
     const [hoveredHeatInfo, setHoveredHeatInfo] = useState<string | null>(null);
+
+    const legendSteps = [
+      { cls: 'app-inset border', label: '0 revisões' },
+      { cls: 'heat-lv-1 border', label: `1–${thresholds.t1} revisões` },
+      {
+        cls: 'heat-lv-2 border',
+        label: `${thresholds.t1 + 1}–${thresholds.t2} revisões`,
+      },
+      {
+        cls: 'heat-lv-3 border',
+        label: `${thresholds.t2 + 1}–${thresholds.t3} revisões`,
+      },
+      {
+        cls: 'heat-lv-4 border',
+        label: `${thresholds.t3 + 1}–${thresholds.t4} revisões`,
+      },
+      {
+        cls: 'heat-lv-5 border',
+        label: `${thresholds.t4 + 1}–${thresholds.t5 - 1} revisões`,
+      },
+      { cls: 'heat-lv-6 border', label: `${thresholds.t5}+ revisões (Pico)` },
+    ];
 
     return (
       <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col gap-5">
@@ -70,6 +130,11 @@ const AnnualHeatmapCard = React.memo(
             {hoveredHeatInfo && (
               <span className="text-xs font-semibold text-slate-200 app-inset border px-3 py-1 rounded-xl">
                 {hoveredHeatInfo}
+              </span>
+            )}
+            {maxDailyYear > 0 && (
+              <span className="text-xs font-semibold text-slate-300 app-inset border px-2.5 py-1 rounded-xl tabular-nums">
+                Recorde/dia: {maxDailyYear}
               </span>
             )}
             <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-xl border border-emerald-500/25">
@@ -188,17 +253,12 @@ const AnnualHeatmapCard = React.memo(
                         );
                       }
                       const cCount = cell.count || 0;
+                      const lv = getHeatmapLevel(cCount, thresholds);
                       let cellColor = 'app-inset border';
                       if (cCount === 0 && cell.isRecovered) {
                         cellColor = 'bg-indigo-500/70 border border-indigo-400/50';
-                      } else if (cCount > 0 && cCount < 5) {
-                        cellColor = 'bg-emerald-500/30 border border-emerald-500/40';
-                      } else if (cCount >= 5 && cCount < 15) {
-                        cellColor = 'bg-emerald-500/60 border border-emerald-500/70';
-                      } else if (cCount >= 15 && cCount < 30) {
-                        cellColor = 'bg-emerald-500 border border-emerald-400';
-                      } else if (cCount >= 30) {
-                        cellColor = 'bg-emerald-400 border border-emerald-300';
+                      } else if (lv > 0) {
+                        cellColor = `heat-lv-${lv} border`;
                       }
 
                       const labelSummary =
@@ -219,6 +279,29 @@ const AnnualHeatmapCard = React.memo(
                 ))}
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Legenda progressiva dos 6 níveis de intensidade */}
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-[11px] text-slate-400"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <span className="text-[11px] text-slate-500">
+            Escala ajustada ao seu ritmo ({thresholds.t5}+ = pico máximo)
+          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-semibold text-slate-500">Menos</span>
+            {legendSteps.map((st, idx) => (
+              <span
+                key={idx}
+                title={st.label}
+                onMouseEnter={() => setHoveredHeatInfo(st.label)}
+                onMouseLeave={() => setHoveredHeatInfo(null)}
+                className={`w-3 h-3 rounded-[3px] inline-block cursor-default ${st.cls}`}
+              />
+            ))}
+            <span className="text-[10px] font-semibold text-slate-500">Mais</span>
           </div>
         </div>
       </div>
@@ -356,6 +439,7 @@ interface StatsViewProps {
   setCalendarMonth: (d: Date) => void;
   getDailyCount: (dateStr: string) => number;
   activityMap?: Record<string, string[]>;
+  dailyGoal?: number;
   streakRecoveries: string[];
   setStreakRecoveryDate: (dateStr: string | null) => void;
   forecastPeriod: string;
@@ -375,6 +459,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   setCalendarMonth,
   getDailyCount,
   activityMap = {},
+  dailyGoal = 50,
   streakRecoveries,
   setStreakRecoveryDate,
   forecastPeriod,
@@ -1067,10 +1152,21 @@ export const StatsView: React.FC<StatsViewProps> = ({
       if (isCompleted) {
         if (count === 0 && isRecovered) {
           cellClasses = 'glass-pill-accent';
-        } else if (count > 0 && count < 10) {
-          cellClasses = 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400';
         } else {
-          cellClasses = 'bg-emerald-500/30 border-emerald-500/50 text-emerald-300 font-bold';
+          const lv = getHeatmapLevel(count, annualHeatmapData.thresholds);
+          if (lv <= 1) {
+            cellClasses = 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400';
+          } else if (lv === 2) {
+            cellClasses = 'bg-emerald-500/20 border-emerald-500/35 text-emerald-400';
+          } else if (lv === 3) {
+            cellClasses = 'bg-emerald-500/30 border-emerald-500/50 text-emerald-300 font-semibold';
+          } else if (lv === 4) {
+            cellClasses = 'bg-emerald-500/42 border-emerald-400/65 text-emerald-200 font-bold';
+          } else if (lv === 5) {
+            cellClasses = 'bg-emerald-500/55 border-emerald-300/80 text-white font-bold';
+          } else {
+            cellClasses = 'bg-emerald-400/65 border-emerald-200 text-white font-bold shadow-[0_0_12px_rgba(52,211,153,0.35)]';
+          }
         }
       } else if (examsCount > 0) {
         cellClasses = 'bg-purple-500/15 border-purple-400/40 text-purple-300';
@@ -2305,6 +2401,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
     let studiedDaysYear = 0;
     let totalYearRevisions = 0;
+    let maxDailyYear = 0;
     const weekdayTotals = [0, 0, 0, 0, 0, 0, 0];
 
     for (let i = 0; i < totalDays; i++) {
@@ -2320,6 +2417,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
       if (count > 0) {
         studiedDaysYear++;
         totalYearRevisions += count;
+        if (count > maxDailyYear) maxDailyYear = count;
         weekdayTotals[d.getDay()] += count;
       }
 
@@ -2350,6 +2448,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
     const bestDayName =
       bestDowIndex !== -1 ? WEEKDAY_FULL[bestDowIndex] : 'Sem dados';
     const annualConsistencyPct = Math.round((studiedDaysYear / totalDays) * 100);
+    const thresholds = computeHeatmapThresholds(dailyGoal, maxDailyYear);
 
     return {
       weeks,
@@ -2357,8 +2456,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
       totalYearRevisions,
       bestDayName,
       annualConsistencyPct,
+      maxDailyYear,
+      thresholds,
     };
-  }, [activityMap, streakRecoveries]);
+  }, [activityMap, streakRecoveries, dailyGoal]);
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 sm:gap-6 mb-8 pb-10">
@@ -2375,6 +2476,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
           currentStreak={calculateStreak()}
           longestStreak={calculateLongestStreak()}
           hasStudiedToday={getDailyCount(getTodayStr()) > 0}
+          thresholds={annualHeatmapData.thresholds}
+          maxDailyYear={annualHeatmapData.maxDailyYear}
         />
       </div>
     </div>

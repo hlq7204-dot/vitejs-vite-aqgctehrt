@@ -199,7 +199,6 @@ export const globalStyles = `
     --bg-popover: rgba(16, 22, 32, 0.92);
     --accent-primary: #0ea5e9;
     --accent-primary-hover: #38bdf8;
-    --accent-secondary: #6366f1;
     --accent-text: #7dd3fc;
     --accent-soft: rgba(14, 165, 233, 0.13);
     --accent-border: rgba(56, 189, 248, 0.24);
@@ -220,7 +219,6 @@ export const globalStyles = `
     --bg-popover: rgba(19, 22, 30, 0.92);
     --accent-primary: #6366f1;
     --accent-primary-hover: #818cf8;
-    --accent-secondary: #8b5cf6;
     --accent-text: #a5b4fc;
     --accent-soft: rgba(99, 102, 241, 0.14);
     --accent-border: rgba(129, 140, 248, 0.24);
@@ -241,7 +239,6 @@ export const globalStyles = `
     --bg-popover: rgba(17, 23, 20, 0.92);
     --accent-primary: #10b981;
     --accent-primary-hover: #34d399;
-    --accent-secondary: #14b8a6;
     --accent-text: #6ee7b7;
     --accent-soft: rgba(16, 185, 129, 0.13);
     --accent-border: rgba(52, 211, 153, 0.24);
@@ -262,7 +259,6 @@ export const globalStyles = `
     --bg-popover: rgba(24, 18, 21, 0.92);
     --accent-primary: #e11d48;
     --accent-primary-hover: #f43f5e;
-    --accent-secondary: #fb7185;
     --accent-text: #fda4af;
     --accent-soft: rgba(225, 29, 72, 0.14);
     --accent-border: rgba(251, 113, 133, 0.24);
@@ -283,7 +279,6 @@ export const globalStyles = `
     --bg-popover: rgba(22, 19, 29, 0.92);
     --accent-primary: #9333ea;
     --accent-primary-hover: #a855f7;
-    --accent-secondary: #c084fc;
     --accent-text: #d8b4fe;
     --accent-soft: rgba(168, 85, 247, 0.14);
     --accent-border: rgba(192, 132, 252, 0.24);
@@ -304,7 +299,6 @@ export const globalStyles = `
     --bg-popover: rgba(16, 24, 27, 0.92);
     --accent-primary: #0d9488;
     --accent-primary-hover: #14b8a6;
-    --accent-secondary: #06b6d4;
     --accent-text: #5eead4;
     --accent-soft: rgba(20, 184, 166, 0.13);
     --accent-border: rgba(45, 212, 191, 0.24);
@@ -325,7 +319,6 @@ export const globalStyles = `
     --bg-popover: rgba(24, 22, 20, 0.92);
     --accent-primary: #ea580c;
     --accent-primary-hover: #f97316;
-    --accent-secondary: #f59e0b;
     --accent-text: #fdba74;
     --accent-soft: rgba(249, 115, 22, 0.13);
     --accent-border: rgba(251, 146, 60, 0.24);
@@ -346,7 +339,6 @@ export const globalStyles = `
     --bg-popover: rgba(25, 20, 18, 0.92);
     --accent-primary: #dc2626;
     --accent-primary-hover: #ef4444;
-    --accent-secondary: #f97316;
     --accent-text: #fca5a5;
     --accent-soft: rgba(239, 68, 68, 0.13);
     --accent-border: rgba(248, 113, 113, 0.24);
@@ -367,7 +359,6 @@ export const globalStyles = `
     --bg-popover: rgba(21, 27, 37, 0.92);
     --accent-primary: #3b82f6;
     --accent-primary-hover: #60a5fa;
-    --accent-secondary: #38bdf8;
     --accent-text: #93c5fd;
     --accent-soft: rgba(59, 130, 246, 0.13);
     --accent-border: rgba(147, 197, 253, 0.24);
@@ -388,7 +379,6 @@ export const globalStyles = `
     --bg-popover: rgba(24, 19, 24, 0.92);
     --accent-primary: #db2777;
     --accent-primary-hover: #ec4899;
-    --accent-secondary: #c084fc;
     --accent-text: #f9a8d4;
     --accent-soft: rgba(236, 72, 153, 0.14);
     --accent-border: rgba(244, 114, 182, 0.24);
@@ -416,7 +406,6 @@ export const globalStyles = `
     --text-muted: #71717a;
     --accent-primary: #4f46e5;
     --accent-primary-hover: #4338ca;
-    --accent-secondary: #d97706;
     --accent-text: #4338ca;
     --accent-soft: rgba(79, 70, 229, 0.11);
     --accent-border: rgba(79, 70, 229, 0.24);
@@ -449,7 +438,6 @@ export const globalStyles = `
     --text-muted: #64748b;
     --accent-primary: #0284c7;
     --accent-primary-hover: #0369a1;
-    --accent-secondary: #4f46e5;
     --accent-text: #0369a1;
     --accent-soft: rgba(2, 132, 199, 0.11);
     --accent-border: rgba(2, 132, 199, 0.24);
@@ -464,19 +452,9 @@ export const globalStyles = `
   }
 
   body, html {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    min-height: 100vh;
-    overflow-x: hidden;
     background: var(--bg-canvas);
     color: var(--text-main);
-    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
   }
-  #root { width: 100%; min-height: 100vh; }
   :fullscreen { width: 100vw; height: 100vh; background: var(--bg-canvas); }
   ::backdrop { background: var(--bg-canvas); }
   ::selection { background: var(--accent-soft); }
@@ -600,6 +578,50 @@ export const globalStyles = `
     box-shadow: var(--shadow-soft);
   }
 
+  /* Escala progressiva de 6 níveis para o Mapa de Calor (diferencia bem de 1 até 200+ revisões) */
+  .heat-lv-1 {
+    background-color: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.26);
+  }
+  .heat-lv-2 {
+    background-color: rgba(16, 185, 129, 0.34);
+    border-color: rgba(16, 185, 129, 0.44);
+  }
+  .heat-lv-3 {
+    background-color: rgba(16, 185, 129, 0.56);
+    border-color: rgba(16, 185, 129, 0.66);
+  }
+  .heat-lv-4 {
+    background-color: rgba(16, 185, 129, 0.80);
+    border-color: rgba(52, 211, 153, 0.85);
+  }
+  .heat-lv-5 {
+    background-color: #34d399;
+    border-color: #6ee7b7;
+  }
+  .heat-lv-6 {
+    background-color: #a7f3d0;
+    border-color: #d1fae5;
+    box-shadow: 0 0 8px rgba(110, 231, 183, 0.55);
+  }
+
+  [data-theme="paper"] .heat-lv-4,
+  [data-theme="crystal"] .heat-lv-4 {
+    background-color: #10b981;
+    border-color: #059669;
+  }
+  [data-theme="paper"] .heat-lv-5,
+  [data-theme="crystal"] .heat-lv-5 {
+    background-color: #047857;
+    border-color: #065f46;
+  }
+  [data-theme="paper"] .heat-lv-6,
+  [data-theme="crystal"] .heat-lv-6 {
+    background-color: #064e3b;
+    border-color: #022c22;
+    box-shadow: 0 0 6px rgba(6, 78, 59, 0.35);
+  }
+
   .glass-segment-active {
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0) 100%), var(--accent-soft) !important;
     color: var(--accent-text) !important;
@@ -643,7 +665,6 @@ export const globalStyles = `
 
   /* Adaptação Liquid Glass discreta das superfícies secundárias em todos os temas escuros */
   [data-theme]:not([data-theme="paper"]):not([data-theme="crystal"]) .bg-slate-900,
-  [data-theme]:not([data-theme="paper"]):not([data-theme="crystal"]) .bg-slate-900\\/60,
   [data-theme]:not([data-theme="paper"]):not([data-theme="crystal"]) .bg-slate-900\\/80,
   [data-theme]:not([data-theme="paper"]):not([data-theme="crystal"]) .bg-slate-900\\/90,
   [data-theme]:not([data-theme="paper"]):not([data-theme="crystal"]) .bg-slate-900\\/95 {
@@ -668,15 +689,11 @@ export const globalStyles = `
   /* Temas Claros (Papel & Tinta e Brisa Clara): Liquid Glass claro discreto com alto contraste */
   [data-theme="paper"] .bg-slate-900,
   [data-theme="paper"] .bg-slate-900\\/50,
-  [data-theme="paper"] .bg-slate-900\\/60,
-  [data-theme="paper"] .bg-slate-900\\/75,
   [data-theme="paper"] .bg-slate-900\\/80,
   [data-theme="paper"] .bg-slate-900\\/90,
   [data-theme="paper"] .bg-slate-900\\/95,
   [data-theme="crystal"] .bg-slate-900,
   [data-theme="crystal"] .bg-slate-900\\/50,
-  [data-theme="crystal"] .bg-slate-900\\/60,
-  [data-theme="crystal"] .bg-slate-900\\/75,
   [data-theme="crystal"] .bg-slate-900\\/80,
   [data-theme="crystal"] .bg-slate-900\\/90,
   [data-theme="crystal"] .bg-slate-900\\/95 {
@@ -691,9 +708,7 @@ export const globalStyles = `
   [data-theme="paper"] .bg-slate-950\\/35,
   [data-theme="paper"] .bg-slate-950\\/40,
   [data-theme="paper"] .bg-slate-950\\/50,
-  [data-theme="paper"] .bg-slate-950\\/55,
   [data-theme="paper"] .bg-slate-950\\/60,
-  [data-theme="paper"] .bg-slate-950\\/65,
   [data-theme="paper"] .bg-slate-950\\/70,
   [data-theme="paper"] .bg-slate-950\\/75,
   [data-theme="paper"] .bg-slate-950\\/80,
@@ -703,9 +718,7 @@ export const globalStyles = `
   [data-theme="crystal"] .bg-slate-950\\/35,
   [data-theme="crystal"] .bg-slate-950\\/40,
   [data-theme="crystal"] .bg-slate-950\\/50,
-  [data-theme="crystal"] .bg-slate-950\\/55,
   [data-theme="crystal"] .bg-slate-950\\/60,
-  [data-theme="crystal"] .bg-slate-950\\/65,
   [data-theme="crystal"] .bg-slate-950\\/70,
   [data-theme="crystal"] .bg-slate-950\\/75,
   [data-theme="crystal"] .bg-slate-950\\/80,
@@ -730,8 +743,6 @@ export const globalStyles = `
   [data-theme="paper"] .border-slate-800\\/80,
   [data-theme="paper"] .border-slate-800\\/90,
   [data-theme="paper"] .border-slate-700,
-  [data-theme="paper"] .border-slate-700\\/90,
-  [data-theme="paper"] .border-white\\/\\[0\\.06\\],
   [data-theme="paper"] .border-white\\/\\[0\\.07\\],
   [data-theme="paper"] .border-white\\/\\[0\\.08\\],
   [data-theme="paper"] .border-white\\/\\[0\\.09\\],
@@ -740,8 +751,6 @@ export const globalStyles = `
   [data-theme="crystal"] .border-slate-800\\/80,
   [data-theme="crystal"] .border-slate-800\\/90,
   [data-theme="crystal"] .border-slate-700,
-  [data-theme="crystal"] .border-slate-700\\/90,
-  [data-theme="crystal"] .border-white\\/\\[0\\.06\\],
   [data-theme="crystal"] .border-white\\/\\[0\\.07\\],
   [data-theme="crystal"] .border-white\\/\\[0\\.08\\],
   [data-theme="crystal"] .border-white\\/\\[0\\.09\\],

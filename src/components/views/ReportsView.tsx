@@ -18,9 +18,18 @@ import {
   EyeOff,
   RotateCcw,
 } from 'lucide-react';
-import type { ActivityMap, Card, Deck, Folder } from '../../types';
+import type {
+  ActivityMap,
+  Card,
+  CustomStudyConfig,
+  Deck,
+  Folder,
+} from '../../types';
 import { DECK_THEMES } from '../../constants/themes';
 import { forgetting_curve, getCardRatingBreakdown } from '../../utils/fsrs';
+import { SubjectRadarPanel } from '../stats/SubjectRadarPanel';
+import { EmojiIcon, TextWithFlags } from '../ui/EmojiIcon';
+import { matchesSmartSearch } from '../../utils/smartSearch';
 
 interface ReportsViewProps {
   validDecks: Deck[];
@@ -31,6 +40,17 @@ interface ReportsViewProps {
   selectedDeckIds: string[] | null;
   setSelectedDeckIds: React.Dispatch<React.SetStateAction<string[] | null>>;
   desiredRetention: number;
+  startReview?: (
+    deckId: string | null,
+    forceAll?: boolean,
+    folderId?: string | null,
+    studyAllGlobal?: boolean
+  ) => void;
+  openCustomStudyModal?: (
+    sourceType?: 'all' | 'folder' | 'deck',
+    sourceId?: string | null,
+    presetOverride?: CustomStudyConfig['preset']
+  ) => void;
 }
 
 interface DeckGroup {
@@ -49,6 +69,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   selectedDeckIds,
   setSelectedDeckIds,
   desiredRetention,
+  startReview,
+  openCustomStudyModal,
 }) => {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [filterQuery, setFilterQuery] = useState('');
@@ -136,19 +158,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   // Lista de baralhos disponíveis no seletor ( filtrados pela busca e toggle de ignorados )
   const selectableDecks = useMemo(() => {
     const base = effectiveShowIgnored ? validDecks : activeDecks;
-    const q = filterQuery.trim().toLowerCase().replace(/^#/, '');
+    const q = filterQuery.trim();
     if (!q) return base;
 
     return base.filter((d) => {
-      const nameMatch = d.name.toLowerCase().includes(q);
-      const folderPath = (
-        (d.parentId ? folderPathMap.get(d.parentId) : '') || ''
-      ).toLowerCase();
-      const folderMatch = folderPath.includes(q);
-      const tagMatch = (d.cards || []).some((c) =>
-        (c.tags || []).some((t) => t.toLowerCase().includes(q))
+      const folderPath = d.parentId ? folderPathMap.get(d.parentId) || '' : '';
+      const deckTags = Array.from(
+        new Set((d.cards || []).flatMap((c) => c.tags || []))
       );
-      return nameMatch || folderMatch || tagMatch;
+      return matchesSmartSearch(q, [d.name, d.description, folderPath, deckTags]);
     });
   }, [validDecks, activeDecks, effectiveShowIgnored, filterQuery, folderPathMap]);
 
@@ -802,7 +820,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                                           deck.color || DECK_THEMES[0].color
                                         }`}
                                       >
-                                        <BookOpen className="w-3.5 h-3.5" />
+                                        {deck.icon ? (
+                                          <EmojiIcon icon={deck.icon} size="xs" />
+                                        ) : (
+                                          <BookOpen className="w-3.5 h-3.5" />
+                                        )}
                                       </div>
 
                                       <div className="min-w-0 flex flex-col">
@@ -815,7 +837,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                                               : 'text-slate-200'
                                           }`}
                                         >
-                                          {deck.name}
+                                          <TextWithFlags text={deck.name} flagSize="xs" />
                                         </span>
                                         {deck.isIgnored && (
                                           <span className="text-[10px] font-bold text-slate-500 flex items-center gap-1">
@@ -1079,6 +1101,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </span>
         </div>
       </div>
+
+      {/* RAIO-X POR DISCIPLINA / EDITAL (RADAR DE MATÉRIAS & GARGALOS) */}
+      <SubjectRadarPanel
+        folders={folders}
+        validDecks={validDecks}
+        activityMap={activityMap}
+        reportPeriod={reportPeriod}
+        desiredRetention={desiredRetention}
+        selectedDeckIds={selectedDeckIds}
+        setSelectedDeckIds={setSelectedDeckIds}
+        startReview={startReview}
+        openCustomStudyModal={openCustomStudyModal}
+      />
 
       {/* MEIO: DIFICULDADE E RESPOSTAS (VISUAL LIMPO) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

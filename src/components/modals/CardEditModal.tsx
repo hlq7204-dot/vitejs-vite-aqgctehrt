@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Pencil,
   Check,
@@ -11,7 +11,12 @@ import {
 } from 'lucide-react';
 import { CARD_TYPES } from '../../constants/themes';
 import { RichTextEditor } from '../RichTextEditor';
-import type { CardType } from '../../types';
+import { DuplicateCardAlert } from '../ui/DuplicateCardAlert';
+import {
+  buildDuplicateCardIndex,
+  findSimilarCards,
+} from '../../utils/duplicateDetector';
+import type { CardType, Deck } from '../../types';
 
 interface CardEditModalProps {
   isOpen: boolean;
@@ -43,6 +48,9 @@ interface CardEditModalProps {
   cardTagsInput: string;
   setCardTagsInput: (val: string) => void;
   onSave: (e: React.FormEvent) => void;
+  allDecks?: Deck[];
+  activeDeckId?: string | null;
+  editingCardId?: string | null;
 }
 
 export const CardEditModal: React.FC<CardEditModalProps> = ({
@@ -75,8 +83,41 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
   cardTagsInput,
   setCardTagsInput,
   onSave,
+  allDecks = [],
+  activeDeckId = null,
+  editingCardId = null,
 }) => {
   const [showExtraFields, setShowExtraFields] = useState(false);
+  const [debouncedFront, setDebouncedFront] = useState(newCardFront);
+
+  useEffect(() => {
+    if (!isOpen || !newCardFront) {
+      setDebouncedFront('');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedFront(newCardFront);
+    }, 160);
+    return () => clearTimeout(timer);
+  }, [isOpen, newCardFront]);
+
+  const duplicateIndex = useMemo(
+    () => (isOpen ? buildDuplicateCardIndex(allDecks) : []),
+    [isOpen, allDecks]
+  );
+
+  const duplicateMatches = useMemo(
+    () =>
+      isOpen
+        ? findSimilarCards({
+            frontHtml: debouncedFront,
+            activeDeckId,
+            excludeCardId: editingCardId,
+            index: duplicateIndex,
+          })
+        : [],
+    [isOpen, debouncedFront, activeDeckId, editingCardId, duplicateIndex]
+  );
 
   useEffect(() => {
     if (isOpen && (newCardPhonetic || newCardHint || newCardMnemonic)) {
@@ -164,6 +205,11 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
               placeholder=""
               value={newCardFront}
               onChange={setNewCardFront}
+            />
+
+            <DuplicateCardAlert
+              matches={duplicateMatches}
+              inputKey={debouncedFront}
             />
 
             {cardType === 'choice' && (

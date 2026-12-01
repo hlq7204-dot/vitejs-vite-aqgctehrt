@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { Folder } from '../types';
 import { AMBIENT_THEMES } from '../constants/themes';
+import { EmojiIcon, TextWithFlags } from './ui/EmojiIcon';
 
 interface MobileBottomNavProps {
   mainTab: string;
@@ -616,13 +617,11 @@ export const Header: React.FC<HeaderProps> = ({
                           }`}
                         >
                           {f.icon ? (
-                            <span className="text-sm leading-none shrink-0">
-                              {f.icon}
-                            </span>
+                            <EmojiIcon icon={f.icon} size="xs" className="shrink-0" />
                           ) : (
                             <FolderIcon className="w-3.5 h-3.5 shrink-0 text-slate-400" />
                           )}
-                          <span className="truncate">{f.name}</span>
+                          <TextWithFlags text={f.name} flagSize="xs" className="truncate" />
                         </button>
 
                         {onCreateCollection && (
@@ -664,13 +663,11 @@ export const Header: React.FC<HeaderProps> = ({
                                 }`}
                               >
                                 {sub.icon ? (
-                                  <span className="text-xs leading-none shrink-0">
-                                    {sub.icon}
-                                  </span>
+                                  <EmojiIcon icon={sub.icon} size="xs" className="shrink-0" />
                                 ) : (
                                   <FolderIcon className="w-3 h-3 shrink-0 text-slate-400" />
                                 )}
-                                <span className="truncate">{sub.name}</span>
+                                <TextWithFlags text={sub.name} flagSize="xs" className="truncate" />
                               </button>
                             );
                           })}

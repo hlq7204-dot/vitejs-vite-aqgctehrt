@@ -55,6 +55,8 @@ import { MobileBottomNav } from '../Header';
 import { StatsView } from '../stats/StatsWidgets';
 import { ReportsView } from './ReportsView';
 import { GlassSelect } from '../ui/GlassSelect';
+import { EmojiIcon, TextWithFlags } from '../ui/EmojiIcon';
+import { scoreSmartSearch } from '../../utils/smartSearch';
 
 interface DashboardViewProps {
   mainTab: string;
@@ -74,7 +76,8 @@ interface DashboardViewProps {
   setActiveMenuId: (id: string | null) => void;
   openCustomStudyModal: (
     sourceType?: 'all' | 'folder' | 'deck',
-    sourceId?: string | null
+    sourceId?: string | null,
+    presetOverride?: CustomStudyConfig['preset']
   ) => void;
   setCustomStudyConfig: React.Dispatch<React.SetStateAction<CustomStudyConfig>>;
   setIsCustomStudyModalOpen: (open: boolean) => void;
@@ -345,18 +348,47 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     );
   };
 
-  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const trimmedSearch = searchQuery.trim();
+
+  const folderFullPathMap = useMemo(() => {
+    const byId = new Map<string, Folder>();
+    folders.forEach((f) => byId.set(f.id, f));
+    const map = new Map<string, string>();
+    folders.forEach((f) => {
+      const parts: string[] = [];
+      let curr: string | null = f.id;
+      const seen = new Set<string>();
+      while (curr && !seen.has(curr)) {
+        seen.add(curr);
+        const node = byId.get(curr);
+        if (!node) break;
+        parts.unshift(node.name);
+        curr = node.parentId;
+      }
+      map.set(f.id, parts.join(' '));
+    });
+    return map;
+  }, [folders]);
 
   const displayedFolders = useMemo(() => {
-    const base = normalizedSearch
-      ? folders.filter(
-          (f) =>
-            f.name.toLowerCase().includes(normalizedSearch) ||
-            (f.description || '').toLowerCase().includes(normalizedSearch)
-        )
+    const scoreById = new Map<string, number>();
+    const base = trimmedSearch
+      ? folders.filter((f) => {
+          const s = scoreSmartSearch(trimmedSearch, [
+            f.name,
+            f.description,
+            folderFullPathMap.get(f.id),
+          ]);
+          if (s > 0) scoreById.set(f.id, s);
+          return s > 0;
+        })
       : folders.filter((f) => f.parentId === currentFolderId);
 
     return [...base].sort((a, b) => {
+      if (trimmedSearch) {
+        const diffScore = (scoreById.get(b.id) || 0) - (scoreById.get(a.id) || 0);
+        if (diffScore !== 0) return diffScore;
+      }
       if (Boolean(a.isPinned) !== Boolean(b.isPinned)) {
         return a.isPinned ? -1 : 1;
       }
@@ -380,18 +412,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       }
       return 0;
     });
-  }, [folders, currentFolderId, normalizedSearch, sortMode, getFolderStats, getDecksInFolder]);
+  }, [folders, currentFolderId, trimmedSearch, folderFullPathMap, sortMode, getFolderStats, getDecksInFolder]);
 
   const displayedDecks = useMemo(() => {
-    const base = normalizedSearch
-      ? validDecks.filter(
-          (d) =>
-            d.name.toLowerCase().includes(normalizedSearch) ||
-            (d.description || '').toLowerCase().includes(normalizedSearch)
-        )
+    const scoreById = new Map<string, number>();
+    const base = trimmedSearch
+      ? validDecks.filter((d) => {
+          const deckTags = Array.from(
+            new Set((d.cards || []).flatMap((c) => c.tags || []))
+          );
+          const s = scoreSmartSearch(trimmedSearch, [
+            d.name,
+            d.description,
+            d.parentId ? folderFullPathMap.get(d.parentId) : '',
+            deckTags,
+          ]);
+          if (s > 0) scoreById.set(d.id, s);
+          return s > 0;
+        })
       : validDecks.filter((d) => d.parentId === currentFolderId);
 
     return [...base].sort((a, b) => {
+      if (trimmedSearch) {
+        const diffScore = (scoreById.get(b.id) || 0) - (scoreById.get(a.id) || 0);
+        if (diffScore !== 0) return diffScore;
+      }
       if (Boolean(a.isPinned) !== Boolean(b.isPinned)) {
         return a.isPinned ? -1 : 1;
       }
@@ -413,7 +458,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       }
       return 0;
     });
-  }, [validDecks, currentFolderId, normalizedSearch, sortMode]);
+  }, [validDecks, currentFolderId, trimmedSearch, folderFullPathMap, sortMode]);
 
   const totalGlobalDue = calculateTotalDue(globalStats);
   const todayDone = getDailyCount(todayStr);
@@ -577,8 +622,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           : 'hover:text-slate-100'
                       }`}
                     >
-                      {crumb.icon && <span>{crumb.icon}</span>}
-                      <span>{crumb.name}</span>
+                      {crumb.icon && <EmojiIcon icon={crumb.icon} size="xs" />}
+                      <TextWithFlags text={crumb.name} flagSize="xs" />
                     </button>
                   </React.Fragment>
                 ))}
@@ -593,7 +638,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       }`}
                     >
                       {currentFolderObj.icon ? (
-                        <span>{currentFolderObj.icon}</span>
+                        <EmojiIcon icon={currentFolderObj.icon} size="lg" />
                       ) : (
                         <FolderIcon className="w-6 h-6" />
                       )}
@@ -601,7 +646,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div>
                       <div className="flex items-center gap-2">
                         <h2 className="text-xl sm:text-2xl font-semibold text-slate-100 tracking-[-0.01em]">
-                          {currentFolderObj.name}
+                          <TextWithFlags text={currentFolderObj.name} flagSize="md" />
                         </h2>
                         <button
                           type="button"
@@ -668,7 +713,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           )}
 
           {/* RESUMO DO DIA: 3 CARTÕES LIMPOS */}
-          {currentFolderId === null && !normalizedSearch && (
+          {currentFolderId === null && !trimmedSearch && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Para revisar hoje */}
               <div className="vivid-card border rounded-2xl p-5 flex flex-col justify-between gap-5">
@@ -925,9 +970,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-xl ${colorClass}`}
                         >
                           {folder.icon ? (
-                            <span className="leading-none select-none">
-                              {folder.icon}
-                            </span>
+                            <EmojiIcon icon={folder.icon} size="lg" />
                           ) : (
                             <FolderIcon className="w-5 h-5" />
                           )}
@@ -1065,7 +1108,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           className="font-semibold text-slate-100 text-[15px] truncate"
                           title={folder.name}
                         >
-                          {folder.name}
+                          <TextWithFlags text={folder.name} flagSize="sm" />
                         </h3>
                         {folder.description && (
                           <p className="text-xs text-slate-400 line-clamp-1 mt-0.5">
@@ -1107,7 +1150,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             </section>
           ) : (
-            !normalizedSearch &&
+            !trimmedSearch &&
             displayedDecks.length > 0 && (
               <div className="flex items-center justify-between gap-3 py-2.5 px-4 rounded-2xl app-inset border">
                 <span className="text-xs font-medium text-slate-400">
@@ -1178,9 +1221,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-xl ${colorClass}`}
                         >
                           {deck.icon ? (
-                            <span className="leading-none select-none">
-                              {deck.icon}
-                            </span>
+                            <EmojiIcon icon={deck.icon} size="lg" />
                           ) : (
                             <BookOpen className="w-5 h-5" />
                           )}
@@ -1350,7 +1391,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             className="text-[15px] font-semibold text-slate-100 line-clamp-2 break-words"
                             title={deck.name}
                           >
-                            {deck.name}
+                            <TextWithFlags text={deck.name} flagSize="sm" />
                           </h3>
                           {deck.autoPlayAudio && (
                             <span
@@ -1421,7 +1462,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {/* ESTADO VAZIO LIMPO (APENAS QUANDO NÃO HÁ NENHUM ITEM) */}
           {displayedFolders.length === 0 && displayedDecks.length === 0 && (
             <div className="vivid-card border rounded-2xl p-10 text-center flex flex-col items-center gap-3">
-              {normalizedSearch ? (
+              {trimmedSearch ? (
                 <>
                   <Search className="w-7 h-7 text-slate-400" />
                   <p className="text-sm text-slate-200 font-semibold">
@@ -1476,6 +1517,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           setCalendarMonth={setCalendarMonth}
           getDailyCount={getDailyCount}
           activityMap={activityMap}
+          dailyGoal={dailyGoal}
           streakRecoveries={streakRecoveries}
           setStreakRecoveryDate={setStreakRecoveryDate}
           forecastPeriod={forecastPeriod}
@@ -1497,6 +1539,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           selectedDeckIds={reportSelectedDeckIds}
           setSelectedDeckIds={setReportSelectedDeckIds}
           desiredRetention={desiredRetention}
+          startReview={startReview}
+          openCustomStudyModal={openCustomStudyModal}
         />
       )}
     </div>

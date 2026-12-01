@@ -25,6 +25,13 @@ import {
   speakSmartCardText,
 } from '../../utils/speech';
 import { GlassSelect } from '../ui/GlassSelect';
+import {
+  EmojiIcon,
+  FlagSvg,
+  TextWithFlags,
+  extractFlagIsoCode,
+  voiceLangToFlagCode,
+} from '../ui/EmojiIcon';
 
 interface FolderDeckModalProps {
   isOpen: boolean;
@@ -289,7 +296,7 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
               className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-xl transition-all duration-300 ${newItemColor}`}
             >
               {newItemIcon ? (
-                <span className="leading-none select-none">{newItemIcon}</span>
+                <EmojiIcon icon={newItemIcon} size="lg" />
               ) : modalType === 'folder' ? (
                 <Folder className="w-6 h-6" />
               ) : (
@@ -299,10 +306,15 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-bold text-slate-100 truncate text-base">
-                  {newItemName.trim() ||
-                    (modalType === 'folder'
-                      ? 'Nome da Coleção'
-                      : 'Nome do Baralho')}
+                  <TextWithFlags
+                    text={
+                      newItemName.trim() ||
+                      (modalType === 'folder'
+                        ? 'Nome da Coleção'
+                        : 'Nome do Baralho')
+                    }
+                    flagSize="sm"
+                  />
                 </span>
                 {newItemPinned && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 text-[10px] font-bold shrink-0">
@@ -419,8 +431,17 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                           setNewItemIcon(e.target.value);
                         }}
                         placeholder="Padrão"
-                        className="w-full app-inset border text-slate-100 rounded-xl p-3 text-center text-base focus:outline-none"
+                        className={`w-full app-inset border rounded-xl p-3 text-center text-base focus:outline-none ${
+                          extractFlagIsoCode(newItemIcon)
+                            ? 'text-transparent caret-slate-200'
+                            : 'text-slate-100'
+                        }`}
                       />
+                      {extractFlagIsoCode(newItemIcon) && (
+                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                          <EmojiIcon icon={newItemIcon} size="md" />
+                        </div>
+                      )}
                       {newItemIcon && (
                         <button
                           type="button"
@@ -522,7 +543,7 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                               : undefined
                           }
                         >
-                          {emoji}
+                          <EmojiIcon icon={emoji} size="md" />
                         </button>
                       );
                     })}
@@ -556,7 +577,7 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                         title={theme.label}
                       >
                         {newItemIcon ? (
-                          <span className="text-base">{newItemIcon}</span>
+                          <EmojiIcon icon={newItemIcon} size="sm" />
                         ) : modalType === 'folder' ? (
                           <Folder className="w-4 h-4" />
                         ) : (
@@ -599,10 +620,14 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                     variant="surface"
                     size="lg"
                     className="w-full"
-                    options={VOICE_LANGUAGES.map((lang) => ({
-                      value: lang.code,
-                      label: lang.label,
-                    }))}
+                    options={VOICE_LANGUAGES.map((lang) => {
+                      const fCode = voiceLangToFlagCode(lang.code);
+                      return {
+                        value: lang.code,
+                        label: lang.label,
+                        icon: fCode ? <FlagSvg code={fCode} size="xs" /> : undefined,
+                      };
+                    })}
                   />
 
                   {setNewItemAutoPlay && (

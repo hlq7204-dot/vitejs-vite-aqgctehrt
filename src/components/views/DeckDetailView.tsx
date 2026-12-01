@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -39,6 +39,13 @@ import {
 } from '../../utils/helpers';
 import { RichTextEditor } from '../RichTextEditor';
 import { GlassSelect } from '../ui/GlassSelect';
+import { DuplicateCardAlert } from '../ui/DuplicateCardAlert';
+import {
+  buildDuplicateCardIndex,
+  findSimilarCards,
+} from '../../utils/duplicateDetector';
+import { EmojiIcon, TextWithFlags } from '../ui/EmojiIcon';
+import { matchesSmartSearch } from '../../utils/smartSearch';
 
 interface DeckDetailViewProps {
   activeDeck: Deck | undefined;
@@ -105,6 +112,8 @@ interface DeckDetailViewProps {
   onBulkToggleSuspendCards?: () => void;
   onBulkAddTagToCards?: (rawTagInput: string) => void;
   onBulkResetCardsProgress?: () => void;
+  allDecks?: Deck[];
+  onOpenCardFromDeck?: (deckId: string, card: Card) => void;
 }
 
 export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
@@ -165,12 +174,47 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
   onBulkToggleSuspendCards,
   onBulkAddTagToCards,
   onBulkResetCardsProgress,
+  allDecks,
+  onOpenCardFromDeck,
 }) => {
   const [bulkActionPanel, setBulkActionPanel] = useState<
     'none' | 'tag' | 'reset' | 'delete'
   >('none');
   const [bulkTagInput, setBulkTagInput] = useState('');
   const [showExtraFields, setShowExtraFields] = useState(false);
+  const [debouncedFront, setDebouncedFront] = useState(newCardFront);
+
+  useEffect(() => {
+    if (!newCardFront) {
+      setDebouncedFront('');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedFront(newCardFront);
+    }, 160);
+    return () => clearTimeout(timer);
+  }, [newCardFront]);
+
+  const decksForDuplicateCheck = useMemo(() => {
+    if (allDecks && allDecks.length > 0) return allDecks;
+    return activeDeck ? [activeDeck] : [];
+  }, [allDecks, activeDeck]);
+
+  const duplicateCardIndex = useMemo(
+    () => buildDuplicateCardIndex(decksForDuplicateCheck),
+    [decksForDuplicateCheck]
+  );
+
+  const duplicateMatches = useMemo(
+    () =>
+      findSimilarCards({
+        frontHtml: debouncedFront,
+        activeDeckId: activeDeck?.id || null,
+        excludeCardId: editingCardId,
+        index: duplicateCardIndex,
+      }),
+    [debouncedFront, activeDeck?.id, editingCardId, duplicateCardIndex]
+  );
 
   useEffect(() => {
     if (
@@ -218,25 +262,17 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
       }
     }
     if (deckSearchQuery.trim() !== '') {
-      const q = deckSearchQuery.toLowerCase().trim().replace(/^#/, '');
-      const frontText = (card.front || '')
-        .replace(/<[^>]*>/g, ' ')
-        .toLowerCase();
-      const backText = (card.back || '')
-        .replace(/<[^>]*>/g, ' ')
-        .toLowerCase();
-      const phoneticText = (card.phonetic || '').toLowerCase();
-      const typeAns = (card.typeAnswer || '').toLowerCase();
-      const optsText = (card.options || []).join(' ').toLowerCase();
-      const tagsText = (card.tags || []).join(' ').toLowerCase();
-      if (
-        !frontText.includes(q) &&
-        !backText.includes(q) &&
-        !phoneticText.includes(q) &&
-        !typeAns.includes(q) &&
-        !optsText.includes(q) &&
-        !tagsText.includes(q)
-      ) {
+      const matched = matchesSmartSearch(deckSearchQuery, [
+        card.front,
+        card.back,
+        card.phonetic,
+        card.hint,
+        card.mnemonic,
+        card.typeAnswer,
+        card.options,
+        card.tags,
+      ]);
+      if (!matched) {
         return false;
       }
     }
@@ -272,14 +308,14 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
               }`}
             >
               {activeDeck.icon ? (
-                <span className="leading-none select-none">{activeDeck.icon}</span>
+                <EmojiIcon icon={activeDeck.icon} size="xl" />
               ) : (
                 <BookOpen className="w-7 h-7 sm:w-8 sm:h-8" />
               )}
             </div>
             <div>
               <h1 className="text-2xl sm:text-3xl font-black text-slate-100 flex items-center gap-3 flex-wrap">
-                {activeDeck.name}
+                <TextWithFlags text={activeDeck.name} flagSize="lg" />
                 {activeDeck.isIgnored && (
                   <span className="bg-slate-800 text-slate-400 text-xs font-bold px-2 py-1 rounded border border-slate-700 flex items-center gap-1 uppercase tracking-wider">
                     <EyeOff className="w-3 h-3" /> Ignorado
@@ -410,6 +446,18 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                 placeholder=""
                 value={newCardFront}
                 onChange={setNewCardFront}
+              />
+
+              <DuplicateCardAlert
+                matches={duplicateMatches}
+                inputKey={debouncedFront}
+                onEditExisting={(match) => {
+                  if (match.scope === 'same-deck') {
+                    editCard(match.card);
+                  } else if (onOpenCardFromDeck) {
+                    onOpenCardFromDeck(match.deckId, match.card);
+                  }
+                }}
               />
 
               {cardType === 'choice' && (

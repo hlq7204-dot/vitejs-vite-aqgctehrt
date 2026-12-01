@@ -1307,11 +1307,15 @@ export default function App() {
     setCurrentView('review');
   };
 
-  const openCustomStudyModal = (sourceType = 'all', sourceId = null) => {
+  const openCustomStudyModal = (
+    sourceType = 'all',
+    sourceId = null,
+    presetOverride = 'cram'
+  ) => {
     setCustomStudyConfig({
       sourceType,
       sourceId,
-      preset: 'cram',
+      preset: presetOverride || 'cram',
       cardType: 'all',
       tag: 'all',
       limit: 20,
@@ -2634,6 +2638,16 @@ export default function App() {
                 onBulkToggleSuspendCards={handleBulkToggleSuspendCards}
                 onBulkAddTagToCards={handleBulkAddTagToCards}
                 onBulkResetCardsProgress={handleBulkResetCardsProgress}
+                allDecks={validDecks}
+                onOpenCardFromDeck={(targetDeckId, targetCard) => {
+                  setActiveDeckId(targetDeckId);
+                  setDeckSearchQuery('');
+                  setDeckStatusFilter('all');
+                  setDeckTypeFilter('all');
+                  setDeckTagFilter('all');
+                  setCurrentView('deck-detail');
+                  editCard(targetCard);
+                }}
               />
             )}
             {currentView === 'review' && (
@@ -2809,6 +2823,13 @@ export default function App() {
         cardTagsInput={cardTagsInput}
         setCardTagsInput={setCardTagsInput}
         onSave={handleSaveCard}
+        allDecks={validDecks}
+        activeDeckId={
+          currentView === 'review'
+            ? reviewQueue[currentCardIndex]?._deckId || activeDeckId
+            : activeDeckId
+        }
+        editingCardId={editingCardId}
       />
 
       <Toast toast={toast} />
