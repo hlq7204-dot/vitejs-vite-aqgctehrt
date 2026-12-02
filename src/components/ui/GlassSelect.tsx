@@ -148,15 +148,15 @@ export const GlassSelect: React.FC<GlassSelectProps> = ({
 
   const sizeClasses =
     size === 'sm'
-      ? 'px-3 py-2 text-xs rounded-xl gap-2'
+      ? 'px-3 py-1.5 text-xs rounded-xl gap-2'
       : size === 'lg'
-      ? 'px-3.5 py-3 text-sm rounded-xl gap-2.5'
-      : 'px-3.5 py-2.5 text-[13px] rounded-xl gap-2.5';
+      ? 'px-3.5 py-2.5 text-sm rounded-xl gap-2.5'
+      : 'px-3.5 py-2 text-[13px] rounded-xl gap-2.5';
 
   const baseSurfaceClasses =
     variant === 'inset'
-      ? 'app-inset border text-slate-100 hover:border-white/15'
-      : 'vivid-card vivid-card-hover border text-slate-100';
+      ? 'app-input-inset'
+      : 'app-btn-secondary';
 
   const handleSelect = (opt: GlassSelectOption) => {
     if (opt.disabled) return;
@@ -175,14 +175,14 @@ export const GlassSelect: React.FC<GlassSelectProps> = ({
           e.stopPropagation();
           handleSelect(opt);
         }}
-        className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left transition-all ${
+        className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-[10px] text-left transition-all ${
           size === 'sm' ? 'text-xs' : 'text-[13px]'
         } ${
           opt.disabled
-            ? 'opacity-40 cursor-not-allowed text-slate-500'
+            ? 'opacity-40 cursor-not-allowed t-faint'
             : active
             ? 'glass-segment-active font-semibold'
-            : 'text-slate-200 hover:text-slate-100 app-row-hover font-medium border border-transparent'
+            : 't-sec app-row-hover font-medium border border-transparent'
         }`}
       >
         <span className="flex items-center gap-2 min-w-0 truncate">
@@ -190,10 +190,7 @@ export const GlassSelect: React.FC<GlassSelectProps> = ({
           <span className="truncate">{opt.label}</span>
         </span>
         {active && (
-          <Check
-            className="w-3.5 h-3.5 shrink-0"
-            style={{ color: 'var(--accent-primary)' }}
-          />
+          <Check className="w-3.5 h-3.5 shrink-0 t-accent-strong" />
         )}
       </button>
     );
@@ -220,15 +217,15 @@ export const GlassSelect: React.FC<GlassSelectProps> = ({
         style={
           isOpen
             ? {
-                borderColor: 'var(--border-strong)',
-                boxShadow: '0 0 0 2px var(--accent-soft)',
+                borderColor: 'var(--accent-border)',
+                boxShadow: '0 0 0 3px var(--accent-soft)',
               }
             : undefined
         }
       >
         <span className="flex items-center gap-2 min-w-0 truncate">
           {leadingIcon && (
-            <span className="text-slate-400 shrink-0 flex items-center">
+            <span className="t-muted shrink-0 flex items-center">
               {leadingIcon}
             </span>
           )}
@@ -239,15 +236,15 @@ export const GlassSelect: React.FC<GlassSelectProps> = ({
           )}
           <span
             className={`truncate ${
-              selectedOption ? 'text-slate-100' : 'text-slate-400'
+              selectedOption ? 't-main' : 't-faint'
             }`}
           >
             {selectedOption ? selectedOption.label : placeholder}
           </span>
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${
-            isOpen ? 'rotate-180 text-slate-200' : ''
+          className={`w-3.5 h-3.5 t-muted shrink-0 transition-transform duration-200 ${
+            isOpen ? 'rotate-180 t-main' : ''
           }`}
         />
       </button>
@@ -268,7 +265,7 @@ export const GlassSelect: React.FC<GlassSelectProps> = ({
               width: coords.width,
               maxHeight: coords.maxHeight,
             }}
-            className="z-[140] vivid-card app-popover border rounded-2xl p-1.5 overflow-y-auto custom-scrollbar animate-in fade-in zoom-in-95 duration-150"
+            className="z-[160] app-menu rounded-2xl p-1.5 overflow-y-auto custom-scrollbar"
           >
             <div className="space-y-0.5">
               {options.map((opt) => renderOptionRow(opt))}
@@ -278,16 +275,11 @@ export const GlassSelect: React.FC<GlassSelectProps> = ({
                     key={grp.label}
                     className={
                       options.length > 0 || gIdx > 0
-                        ? 'pt-1.5 mt-1 border-t'
+                        ? 'pt-1.5 mt-1.5 border-t app-divider'
                         : ''
                     }
-                    style={
-                      options.length > 0 || gIdx > 0
-                        ? { borderColor: 'var(--border-subtle)' }
-                        : undefined
-                    }
                   >
-                    <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 select-none">
+                    <div className="app-eyebrow px-2.5 py-1 select-none">
                       {grp.label}
                     </div>
                     <div className="space-y-0.5">

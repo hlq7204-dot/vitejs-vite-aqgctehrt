@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Palette,
   Folder,
@@ -12,14 +12,34 @@ import {
   X,
   SlidersHorizontal,
   CornerDownRight,
+  Search,
+  Layers,
+  Tag,
 } from 'lucide-react';
-import type { DeckCardOrder, FolderPathOption } from '../../types';
+import type {
+  CardVisualStyle,
+  DeckCardOrder,
+  FolderPathOption,
+} from '../../types';
 import {
   FOLDER_THEMES,
   DECK_THEMES,
   VOICE_LANGUAGES,
-  PRESET_ITEM_ICONS,
 } from '../../constants/themes';
+import {
+  CURATED_ICONS,
+  CURATED_EMOJIS,
+  ICON_CATEGORIES,
+  EMOJI_CATEGORIES,
+  CARD_VISUAL_STYLES,
+  BADGE_PRESETS,
+  getCuratedIconMeta,
+  getCardStyleProps,
+  extractItemAccentRgb,
+  isCuratedIconKey,
+  type IconCategoryId,
+  type EmojiCategoryId,
+} from '../../constants/icons';
 import {
   inferVoiceLangFromDeckName,
   speakSmartCardText,
@@ -29,7 +49,6 @@ import {
   EmojiIcon,
   FlagSvg,
   TextWithFlags,
-  extractFlagIsoCode,
   voiceLangToFlagCode,
 } from '../ui/EmojiIcon';
 
@@ -50,6 +69,10 @@ interface FolderDeckModalProps {
   setNewItemColor: (val: string) => void;
   newItemIcon?: string;
   setNewItemIcon?: (val: string) => void;
+  newItemCardStyle?: CardVisualStyle;
+  setNewItemCardStyle?: (val: CardVisualStyle) => void;
+  newItemBadge?: string;
+  setNewItemBadge?: (val: string) => void;
   newItemPinned?: boolean;
   setNewItemPinned?: (val: boolean) => void;
   newItemVoiceLang?: string;
@@ -63,6 +86,13 @@ interface FolderDeckModalProps {
   onSubmit: (e: React.FormEvent) => void;
 }
 
+const normalizeSearch = (str: string) =>
+  str
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
 const inferIconFromName = (name: string): string | null => {
   const lower = name.toLowerCase();
   if (/mandarim|chin[eê]s|chinese|hsk|pinyin/.test(lower)) return '🇨🇳';
@@ -73,11 +103,22 @@ const inferIconFromName = (name: string): string | null => {
   if (/alem[aã]o|deutsch/.test(lower)) return '🇩🇪';
   if (/japon[eê]s|nihongo|jlpt/.test(lower)) return '🇯🇵';
   if (/coreano|hangul|topik/.test(lower)) return '🇰🇷';
-  if (/portugu[eê]s|reda[cç][aã]o|gram[aá]tica/.test(lower)) return '🇧🇷';
-  if (/direito|lei|constitucional|penal|concurso/.test(lower)) return '⚖️';
-  if (/programa[cç][aã]o|c[oó]digo|ti\b|javascript|python/.test(lower)) return '💻';
-  if (/medicina|biologia|anatomia/.test(lower)) return '🧬';
-  if (/exatas|matem[aá]tica|f[ií]sica|c[aá]lculo/.test(lower)) return '📐';
+  if (/italiano/.test(lower)) return '🇮🇹';
+  if (/portugu[eê]s|reda[cç][aã]o|gram[aá]tica/.test(lower)) return 'icon:quill';
+  if (/direito|lei|constitucional|penal|jur[ií]dic/.test(lower)) return 'icon:scales';
+  if (/concurso|edital|tribunal|administra/.test(lower)) return 'icon:landmark';
+  if (/filosofia|hist[oó]ria|sociologia/.test(lower)) return 'icon:classical-pillars';
+  if (/programa[cç][aã]o|c[oó]digo|ti\b|javascript|typescript|python|react/.test(lower)) return 'icon:braces';
+  if (/linux|devops|terminal|shell|redes/.test(lower)) return 'icon:terminal';
+  if (/medicina|sa[uú]de|sus|cl[ií]nica|enfermagem/.test(lower)) return 'icon:asclepius';
+  if (/biologia|gen[eé]tica|anatomia/.test(lower)) return 'icon:dna';
+  if (/qu[ií]mica|farmac/.test(lower)) return 'icon:flask';
+  if (/f[ií]sica|qu[aâ]ntica/.test(lower)) return 'icon:atom';
+  if (/exatas|matem[aá]tica|c[aá]lculo|estat[ií]stica/.test(lower)) return 'icon:sigma';
+  if (/finan[cç]as|economia|banc[aá]ri|invest/.test(lower)) return 'icon:finance';
+  if (/xadrez|estrat[eé]gia|l[oó]gica|racioc[ií]nio/.test(lower)) return 'icon:chess-knight';
+  if (/m[uú]sica|harmonia/.test(lower)) return 'icon:music';
+  if (/design|arte|arquitetura/.test(lower)) return 'icon:palette';
   return null;
 };
 
@@ -98,6 +139,10 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
   setNewItemColor,
   newItemIcon = '',
   setNewItemIcon,
+  newItemCardStyle = 'glass',
+  setNewItemCardStyle,
+  newItemBadge = '',
+  setNewItemBadge,
   newItemPinned = false,
   setNewItemPinned,
   newItemVoiceLang = 'auto',
@@ -113,14 +158,51 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
   const [hasTouchedVoiceLang, setHasTouchedVoiceLang] = useState(false);
   const [hasTouchedIcon, setHasTouchedIcon] = useState(false);
   const [activeSection, setActiveSection] = useState<'style' | 'study'>('style');
+  const [pickerTab, setPickerTab] = useState<'emojis' | 'icons'>('emojis');
+  const [emojiCategory, setEmojiCategory] = useState<'all' | EmojiCategoryId>('all');
+  const [iconCategory, setIconCategory] = useState<'all' | IconCategoryId>('all');
+  const [iconQuery, setIconQuery] = useState('');
 
   useEffect(() => {
     if (!isOpen) {
       setHasTouchedVoiceLang(false);
       setHasTouchedIcon(false);
       setActiveSection('style');
+      setEmojiCategory('all');
+      setIconCategory('all');
+      setIconQuery('');
+    } else {
+      setPickerTab(isCuratedIconKey(newItemIcon) ? 'icons' : 'emojis');
     }
   }, [isOpen]);
+
+  const emojiQueryMatches = useMemo(() => {
+    const tokens = normalizeSearch(iconQuery).split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) return CURATED_EMOJIS;
+    return CURATED_EMOJIS.filter((entry) => {
+      const haystack = normalizeSearch(`${entry.label} ${entry.keywords.join(' ')}`);
+      return tokens.every((tok) => haystack.includes(tok));
+    });
+  }, [iconQuery]);
+
+  const iconQueryMatches = useMemo(() => {
+    const tokens = normalizeSearch(iconQuery).split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) return CURATED_ICONS;
+    return CURATED_ICONS.filter((entry) => {
+      const haystack = normalizeSearch(`${entry.label} ${entry.keywords.join(' ')}`);
+      return tokens.every((tok) => haystack.includes(tok));
+    });
+  }, [iconQuery]);
+
+  const filteredEmojis = useMemo(() => {
+    if (emojiCategory === 'all') return emojiQueryMatches;
+    return emojiQueryMatches.filter((entry) => entry.category === emojiCategory);
+  }, [emojiCategory, emojiQueryMatches]);
+
+  const filteredIcons = useMemo(() => {
+    if (iconCategory === 'all') return iconQueryMatches;
+    return iconQueryMatches.filter((entry) => entry.category === iconCategory);
+  }, [iconCategory, iconQueryMatches]);
 
   if (!isOpen) return null;
 
@@ -176,6 +258,10 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
   const themesList = modalType === 'folder' ? FOLDER_THEMES : DECK_THEMES;
   const activeThemeObj =
     themesList.find((t) => t.color === newItemColor) || themesList[0];
+  const selectedIconMeta = getCuratedIconMeta(newItemIcon);
+  const previewCardProps = getCardStyleProps(newItemCardStyle, newItemColor);
+  const accentRgb = extractItemAccentRgb(newItemColor);
+  const cleanPreviewBadge = newItemBadge.trim();
 
   const orderOptions: { id: DeckCardOrder; label: string; desc: string }[] = [
     {
@@ -197,251 +283,357 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black/65 backdrop-blur-md z-[70] flex items-center justify-center p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 app-modal-backdrop z-[70] flex items-center justify-center p-2.5 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="vivid-card border rounded-3xl w-full max-w-xl p-6 sm:p-7 shadow-[0_28px_80px_rgba(0,0,0,0.65)] animate-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto custom-scrollbar"
+        className="app-modal app-card-sheen rounded-[22px] w-full max-w-[920px] max-h-[92vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Cabeçalho */}
-        <div className="flex items-start justify-between gap-3 mb-4">
-          <div className="flex items-center gap-3">
-            <div
-              className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                color: 'var(--accent-primary)',
-                borderColor: 'var(--border-strong)',
-              }}
-            >
-              {modalType === 'folder' ? (
-                <FolderPlus className="w-5 h-5" />
-              ) : (
-                <BookOpen className="w-5 h-5" />
-              )}
-            </div>
-            <div>
-              <h3 className="text-xl sm:text-2xl font-black text-slate-100 leading-tight">
-                {modalMode === 'edit' ? 'Personalizar ' : 'Criar '}
-                {modalType === 'folder' ? 'Coleção' : 'Baralho'}
-              </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {modalType === 'folder'
-                  ? 'Agrupe baralhos e subcoleções por matéria, concurso ou idioma'
-                  : 'Configure visual, ícone, voz e comportamento de estudo'}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl app-inset border text-slate-400 hover:text-slate-100 transition-colors shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Alternador rápido Coleção <-> Baralho ao criar */}
-        {modalMode === 'create' && setModalType && (
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl app-inset border mb-4">
-            <button
-              type="button"
-              onClick={() => {
-                setModalType('folder');
-                setActiveSection('style');
-              }}
-              className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-                modalType === 'folder'
-                  ? 'app-surface text-slate-100 border shadow-sm'
-                  : 'text-slate-400 hover:text-slate-100 border border-transparent'
-              }`}
-            >
-              <Folder
-                className="w-3.5 h-3.5"
-                style={
-                  modalType === 'folder'
-                    ? { color: 'var(--accent-primary)' }
-                    : undefined
-                }
-              />
-              Nova Coleção
-            </button>
-            <button
-              type="button"
-              onClick={() => setModalType('deck')}
-              className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-                modalType === 'deck'
-                  ? 'app-surface text-slate-100 border shadow-sm'
-                  : 'text-slate-400 hover:text-slate-100 border border-transparent'
-              }`}
-            >
-              <BookOpen
-                className="w-3.5 h-3.5"
-                style={
-                  modalType === 'deck'
-                    ? { color: 'var(--accent-primary)' }
-                    : undefined
-                }
-              />
-              Novo Baralho
-            </button>
-          </div>
-        )}
-
-        {/* PRÉVIA EM TEMPO REAL DO CARTÃO DE COLEÇÃO/BARALHO */}
-        <div className="mb-4 p-3.5 rounded-2xl app-inset border flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div
-              className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-xl transition-all duration-300 ${newItemColor}`}
-            >
-              {newItemIcon ? (
-                <EmojiIcon icon={newItemIcon} size="lg" />
-              ) : modalType === 'folder' ? (
-                <Folder className="w-6 h-6" />
-              ) : (
-                <BookOpen className="w-6 h-6" />
-              )}
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-slate-100 truncate text-base">
-                  <TextWithFlags
-                    text={
-                      newItemName.trim() ||
-                      (modalType === 'folder'
-                        ? 'Nome da Coleção'
-                        : 'Nome do Baralho')
-                    }
-                    flagSize="sm"
-                  />
-                </span>
-                {newItemPinned && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 text-[10px] font-bold shrink-0">
-                    <Star className="w-2.5 h-2.5 fill-current" /> Fixado
-                  </span>
+        {/* Cabeçalho fixo */}
+        <div className="shrink-0 px-5 sm:px-6 pt-4 sm:pt-5 pb-3 border-b app-divider flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 border"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  color: 'var(--accent-primary)',
+                  borderColor: 'var(--accent-border)',
+                }}
+              >
+                {modalType === 'folder' ? (
+                  <FolderPlus className="w-[18px] h-[18px]" />
+                ) : (
+                  <BookOpen className="w-[18px] h-[18px]" />
                 )}
               </div>
-              <p className="text-xs text-slate-400 truncate mt-0.5">
-                {newItemDesc.trim() ||
-                  `Cor ${activeThemeObj?.label || 'Padrão'}`}
-              </p>
+              <div className="min-w-0">
+                <h3 className="text-[18px] sm:text-[20px] font-semibold t-main tracking-[-0.02em] leading-tight truncate">
+                  {modalMode === 'edit' ? 'Personalizar ' : 'Criar '}
+                  {modalType === 'folder' ? 'Coleção' : 'Baralho'}
+                </h3>
+                <p className="text-xs t-muted mt-0.5 truncate hidden sm:block">
+                  {modalType === 'folder'
+                    ? 'Personalize símbolo, acabamento, etiqueta e cor da coleção'
+                    : 'Configure identidade visual, símbolo, voz e comportamento de estudo'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Alternador rápido Coleção <-> Baralho no cabeçalho em telas médias+ */}
+              {modalMode === 'create' && setModalType && (
+                <div className="hidden sm:grid grid-cols-2 gap-1 p-1 rounded-xl glass-segment">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalType('folder');
+                      setActiveSection('style');
+                    }}
+                    className={`h-7 px-2.5 rounded-[8px] text-[11.5px] font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                      modalType === 'folder'
+                        ? 'glass-segment-active'
+                        : 't-muted app-row-hover border border-transparent'
+                    }`}
+                  >
+                    <Folder className="w-3 h-3" />
+                    Coleção
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalType('deck')}
+                    className={`h-7 px-2.5 rounded-[8px] text-[11.5px] font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                      modalType === 'deck'
+                        ? 'glass-segment-active'
+                        : 't-muted app-row-hover border border-transparent'
+                    }`}
+                  >
+                    <BookOpen className="w-3 h-3" />
+                    Baralho
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="app-icon-btn shrink-0"
+                title="Fechar"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
-          {setNewItemPinned && (
-            <button
-              type="button"
-              onClick={() => setNewItemPinned(!newItemPinned)}
-              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
-                newItemPinned
-                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
-                  : 'app-surface text-slate-400 hover:text-slate-100'
-              }`}
-              title="Fixar no topo"
-            >
-              <Star
-                className={`w-3.5 h-3.5 ${
-                  newItemPinned ? 'fill-current text-amber-400' : ''
+          {/* Alternador Coleção <-> Baralho no mobile */}
+          {modalMode === 'create' && setModalType && (
+            <div className="grid sm:hidden grid-cols-2 gap-1 p-1 rounded-xl glass-segment">
+              <button
+                type="button"
+                onClick={() => {
+                  setModalType('folder');
+                  setActiveSection('style');
+                }}
+                className={`h-8 px-3 rounded-[9px] text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                  modalType === 'folder'
+                    ? 'glass-segment-active'
+                    : 't-muted app-row-hover border border-transparent'
                 }`}
-              />
-              {newItemPinned ? 'Fixado' : 'Fixar'}
-            </button>
+              >
+                <Folder className="w-3.5 h-3.5" />
+                Nova Coleção
+              </button>
+              <button
+                type="button"
+                onClick={() => setModalType('deck')}
+                className={`h-8 px-3 rounded-[9px] text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                  modalType === 'deck'
+                    ? 'glass-segment-active'
+                    : 't-muted app-row-hover border border-transparent'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                Novo Baralho
+              </button>
+            </div>
           )}
         </div>
 
-        {modalType === 'deck' && (
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl app-inset border mb-4">
-            <button
-              type="button"
-              onClick={() => setActiveSection('style')}
-              className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-                activeSection === 'style'
-                  ? 'app-surface text-slate-100 border shadow-sm'
-                  : 'text-slate-400 hover:text-slate-100 border border-transparent'
-              }`}
-            >
-              <Palette
-                className="w-3.5 h-3.5"
-                style={
-                  activeSection === 'style'
-                    ? { color: 'var(--accent-primary)' }
-                    : undefined
-                }
-              />
-              Identidade & Local
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSection('study')}
-              className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
-                activeSection === 'study'
-                  ? 'app-surface text-slate-100 border shadow-sm'
-                  : 'text-slate-400 hover:text-slate-100 border border-transparent'
-              }`}
-            >
-              <SlidersHorizontal
-                className="w-3.5 h-3.5"
-                style={
-                  activeSection === 'study'
-                    ? { color: 'var(--accent-primary)' }
-                    : undefined
-                }
-              />
-              Voz & Regras FSRS
-            </button>
-          </div>
-        )}
+        <form onSubmit={onSubmit} className="flex flex-col flex-1 min-h-0">
+          {/* Layout 2 colunas no desktop (preview fixo à esquerda + opções roláveis à direita) e preview fixo no topo no mobile */}
+          <div className="flex-1 min-h-0 flex flex-col md:grid md:grid-cols-[276px_minmax(0,1fr)] overflow-hidden">
+            {/* COLUNA / TOPO FIXO: PRÉVIA AO VIVO DO CARD */}
+            <aside className="shrink-0 sticky top-0 z-10 border-b md:border-b-0 md:border-r app-divider app-inset px-4 py-3 md:p-5 flex flex-col md:justify-center gap-2.5 md:gap-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="app-eyebrow">Prévia ao vivo</span>
+                {setNewItemPinned && (
+                  <button
+                    type="button"
+                    onClick={() => setNewItemPinned(!newItemPinned)}
+                    className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                      newItemPinned
+                        ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
+                        : 'app-btn-secondary'
+                    }`}
+                    title="Fixar no topo da biblioteca"
+                  >
+                    <Star
+                      className={`w-3 h-3 ${
+                        newItemPinned ? 'fill-current text-amber-400' : ''
+                      }`}
+                    />
+                    {newItemPinned ? 'Fixado' : 'Fixar'}
+                  </button>
+                )}
+              </div>
 
-        <form onSubmit={onSubmit} className="space-y-4">
-          {(modalType === 'folder' || activeSection === 'style') && (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">
-                    Nome
-                  </label>
-                  <input
-                    type="text"
-                    autoFocus
-                    required
-                    value={newItemName}
-                    onChange={(e) => handleNameChange(e.target.value)}
+              <div
+                className={`${previewCardProps.className} rounded-[18px] p-3.5 md:p-4 border flex flex-col gap-3 md:gap-4 transition-all duration-200`}
+                style={previewCardProps.style}
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div
+                    className={`app-tile-icon w-10 h-10 md:w-11 md:h-11 rounded-xl flex items-center justify-center shrink-0 text-xl transition-all duration-300 ${newItemColor}`}
+                  >
+                    {newItemIcon ? (
+                      <EmojiIcon icon={newItemIcon} size="lg" />
+                    ) : modalType === 'folder' ? (
+                      <Folder className="w-5 h-5" />
+                    ) : (
+                      <BookOpen className="w-5 h-5" />
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {newItemPinned && (
+                      <Star className="w-3.5 h-3.5 text-amber-400 fill-current" />
+                    )}
+                    <span className="app-chip chip-new">12</span>
+                    <span className="app-chip chip-review">8</span>
+                  </div>
+                </div>
+
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-semibold t-main text-[14.5px] md:text-[15px] leading-snug truncate">
+                      <TextWithFlags
+                        text={
+                          newItemName.trim() ||
+                          (modalType === 'folder'
+                            ? 'Nome da Coleção'
+                            : 'Nome do Baralho')
+                        }
+                        flagSize="sm"
+                      />
+                    </span>
+                    {cleanPreviewBadge && (
+                      <span
+                        className="app-item-badge"
+                        style={{ '--item-rgb': accentRgb } as React.CSSProperties}
+                      >
+                        {cleanPreviewBadge}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11.5px] md:text-xs t-muted truncate mt-0.5">
+                    {newItemDesc.trim() ||
+                      `${activeThemeObj?.label || 'Padrão'} · ${
+                        CARD_VISUAL_STYLES.find((s) => s.id === newItemCardStyle)
+                          ?.label || 'Vidro'
+                      }`}
+                  </p>
+                </div>
+
+                {/* Barra de domínio e rodapé (compacta no mobile, completa no desktop) */}
+                <div className="hidden md:flex flex-col gap-2.5">
+                  <div className="flex items-center gap-2">
+                    <div className="app-progress flex-1" style={{ height: 4 }}>
+                      <div className="app-progress-bar" style={{ width: '78%' }} />
+                    </div>
+                    <span className="text-[10.5px] font-semibold t-sec tabular-nums">
+                      78%
+                    </span>
+                  </div>
+                  <div className="pt-2.5 border-t app-divider flex items-center justify-between gap-2 text-[11.5px] t-muted">
+                    <span>
+                      {modalType === 'folder' ? '3 baralhos' : '42 cartões'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-semibold t-sec">
+                      <Play className="w-2.5 h-2.5 fill-current t-accent-strong" />
+                      Estudar
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Resumo discreto dos tokens escolhidos no desktop */}
+              <div className="hidden md:flex flex-wrap items-center gap-1.5 text-[11px] t-muted pt-0.5">
+                <span className="app-chip">{activeThemeObj?.label || 'Padrão'}</span>
+                <span className="app-chip">
+                  {CARD_VISUAL_STYLES.find((s) => s.id === newItemCardStyle)?.label ||
+                    'Vidro'}
+                </span>
+                {selectedIconMeta && (
+                  <span className="app-chip app-chip-accent">
+                    {selectedIconMeta.label}
+                  </span>
+                )}
+              </div>
+            </aside>
+
+            {/* COLUNA DIREITA: OPÇÕES ROLÁVEIS */}
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-4 sm:px-6 py-4 space-y-4">
+
+            {modalType === 'deck' && (
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl glass-segment">
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('style')}
+                  className={`h-8 px-3 rounded-[9px] text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                    activeSection === 'style'
+                      ? 'glass-segment-active'
+                      : 't-muted app-row-hover border border-transparent'
+                  }`}
+                >
+                  <Palette className="w-3.5 h-3.5" />
+                  Identidade & Local
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('study')}
+                  className={`h-8 px-3 rounded-[9px] text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                    activeSection === 'study'
+                      ? 'glass-segment-active'
+                      : 't-muted app-row-hover border border-transparent'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  Voz & Regras FSRS
+                </button>
+              </div>
+            )}
+
+            {(modalType === 'folder' || activeSection === 'style') && (
+              <>
+                {/* Nome e Localização */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div
+                    className={
+                      setParentFolderId && folderPaths.length > 0
+                        ? ''
+                        : 'sm:col-span-2'
+                    }
+                  >
+                    <label className="app-field-label">Nome</label>
+                    <input
+                      type="text"
+                      autoFocus
+                      required
+                      value={newItemName}
+                      onChange={(e) => handleNameChange(e.target.value)}
+                      placeholder={
+                        modalType === 'folder'
+                          ? 'Ex: Mandarim HSK, Concurso, Faculdade...'
+                          : 'Ex: Vocabulário Mandarim, Frases...'
+                      }
+                      className="app-input-inset w-full h-10 rounded-xl px-3.5 text-[13.5px]"
+                    />
+                  </div>
+
+                  {setParentFolderId && folderPaths.length > 0 && (
+                    <div>
+                      <label className="app-field-label flex items-center gap-1.5">
+                        <CornerDownRight className="w-3.5 h-3.5 t-muted" />
+                        Localização
+                      </label>
+                      <GlassSelect
+                        value={parentFolderId || ''}
+                        onChange={(val) =>
+                          setParentFolderId(val === '' ? null : val)
+                        }
+                        variant="inset"
+                        size="lg"
+                        className="w-full"
+                        options={folderPaths.map((p) => ({
+                          value: p.id || '',
+                          label:
+                            p.id === null
+                              ? 'Biblioteca Principal (Raiz)'
+                              : p.path,
+                        }))}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Descrição */}
+                <div>
+                  <label className="app-field-label">Descrição (opcional)</label>
+                  <textarea
+                    value={newItemDesc}
+                    onChange={(e) => setNewItemDesc(e.target.value)}
                     placeholder={
                       modalType === 'folder'
-                        ? 'Ex: Mandarim HSK, Concurso, Faculdade...'
-                        : 'Ex: Vocabulário Mandarim, Frases...'
+                        ? 'Adicione uma nota ou meta para esta coleção...'
+                        : 'Descreva o foco deste baralho...'
                     }
-                    className="w-full app-inset border text-slate-100 rounded-xl p-3 text-sm focus:outline-none"
+                    className="app-input-inset w-full rounded-xl p-3 text-[13.5px] resize-none h-14 custom-scrollbar"
                   />
                 </div>
 
+                {/* Acervo de Emojis + Ícones Vetoriais com Abas, Categorias e Busca */}
                 {setNewItemIcon && (
-                  <div>
-                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">
-                      Emoji
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        maxLength={4}
-                        value={newItemIcon}
-                        onChange={(e) => {
-                          setHasTouchedIcon(true);
-                          setNewItemIcon(e.target.value);
-                        }}
-                        placeholder="Padrão"
-                        className={`w-full app-inset border rounded-xl p-3 text-center text-base focus:outline-none ${
-                          extractFlagIsoCode(newItemIcon)
-                            ? 'text-transparent caret-slate-200'
-                            : 'text-slate-100'
-                        }`}
-                      />
-                      {extractFlagIsoCode(newItemIcon) && (
-                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                          <EmojiIcon icon={newItemIcon} size="md" />
-                        </div>
-                      )}
+                  <div className="p-3.5 rounded-2xl app-inset border space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="app-eyebrow">Símbolo / Ícone</span>
+                        {newItemIcon && (
+                          <span className="app-chip app-chip-accent">
+                            {selectedIconMeta?.label || 'Personalizado'}
+                          </span>
+                        )}
+                      </div>
                       {newItemIcon && (
                         <button
                           type="button"
@@ -449,303 +641,531 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                             setHasTouchedIcon(true);
                             setNewItemIcon('');
                           }}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100 p-0.5"
-                          title="Usar ícone padrão"
+                          className="text-[11px] font-semibold t-accent hover:underline"
+                        >
+                          Usar padrão
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Abas Emojis vs Ícones */}
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-xl glass-segment">
+                      <button
+                        type="button"
+                        onClick={() => setPickerTab('emojis')}
+                        className={`h-8 px-3 rounded-[9px] text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                          pickerTab === 'emojis'
+                            ? 'glass-segment-active'
+                            : 't-muted app-row-hover border border-transparent'
+                        }`}
+                      >
+                        <span>Emojis</span>
+                        <span className="text-[10.5px] opacity-75 tabular-nums">
+                          ({emojiQueryMatches.length})
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPickerTab('icons')}
+                        className={`h-8 px-3 rounded-[9px] text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                          pickerTab === 'icons'
+                            ? 'glass-segment-active'
+                            : 't-muted app-row-hover border border-transparent'
+                        }`}
+                      >
+                        <span>Ícones</span>
+                        <span className="text-[10.5px] opacity-75 tabular-nums">
+                          ({iconQueryMatches.length})
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Busca rápida */}
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 t-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
+                      <input
+                        type="text"
+                        value={iconQuery}
+                        onChange={(e) => setIconQuery(e.target.value)}
+                        placeholder={
+                          pickerTab === 'emojis'
+                            ? 'Buscar emoji (ex: brasil, mandarim, direito, livro, foco)...'
+                            : 'Buscar ícone (ex: xadrez, direito, código, caligrafia, prisma)...'
+                        }
+                        className="app-input w-full h-9 rounded-xl pl-8 pr-8 text-xs"
+                      />
+                      {iconQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setIconQuery('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-6 h-6 rounded-md flex items-center justify-center t-muted app-row-hover"
+                          title="Limpar busca"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
+
+                    {/* Categorias da aba ativa */}
+                    {pickerTab === 'emojis' ? (
+                      <>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setEmojiCategory('all')}
+                            className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                              emojiCategory === 'all'
+                                ? 'glass-segment-active'
+                                : 'app-btn-soft'
+                            }`}
+                          >
+                            Todos
+                          </button>
+                          {EMOJI_CATEGORIES.map((cat) => (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => setEmojiCategory(cat.id)}
+                              className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                                emojiCategory === cat.id
+                                  ? 'glass-segment-active'
+                                  : 'app-btn-soft'
+                              }`}
+                            >
+                              {cat.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        {filteredEmojis.length === 0 ? (
+                          <div className="py-5 text-center text-xs t-muted space-y-2">
+                            <div>
+                              Nenhum emoji encontrado para &ldquo;{iconQuery}&rdquo;.
+                            </div>
+                            {iconQueryMatches.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIconCategory('all');
+                                  setPickerTab('icons');
+                                }}
+                                className="text-xs font-semibold t-accent hover:underline"
+                              >
+                                Ver {iconQueryMatches.length} resultado(s) em Ícones →
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-6 sm:grid-cols-10 gap-1.5 max-h-40 overflow-y-auto custom-scrollbar pr-0.5">
+                            {filteredEmojis.map((entry) => {
+                              const active = newItemIcon === entry.value;
+                              return (
+                                <button
+                                  key={entry.value}
+                                  type="button"
+                                  onClick={() => {
+                                    setHasTouchedIcon(true);
+                                    setNewItemIcon(active ? '' : entry.value);
+                                  }}
+                                  className={`h-10 rounded-xl flex items-center justify-center border transition-all ${
+                                    active
+                                      ? 'glass-segment-active scale-[1.03]'
+                                      : 'border-transparent t-sec app-row-hover'
+                                  }`}
+                                  title={entry.label}
+                                  aria-label={entry.label}
+                                  aria-pressed={active}
+                                >
+                                  <EmojiIcon icon={entry.value} size="md" />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setIconCategory('all')}
+                            className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                              iconCategory === 'all'
+                                ? 'glass-segment-active'
+                                : 'app-btn-soft'
+                            }`}
+                          >
+                            Todos
+                          </button>
+                          {ICON_CATEGORIES.map((cat) => (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => setIconCategory(cat.id)}
+                              className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                                iconCategory === cat.id
+                                  ? 'glass-segment-active'
+                                  : 'app-btn-soft'
+                              }`}
+                            >
+                              {cat.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        {filteredIcons.length === 0 ? (
+                          <div className="py-5 text-center text-xs t-muted space-y-2">
+                            <div>
+                              Nenhum ícone encontrado para &ldquo;{iconQuery}&rdquo;.
+                            </div>
+                            {emojiQueryMatches.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEmojiCategory('all');
+                                  setPickerTab('emojis');
+                                }}
+                                className="text-xs font-semibold t-accent hover:underline"
+                              >
+                                Ver {emojiQueryMatches.length} resultado(s) em Emojis →
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-6 sm:grid-cols-10 gap-1.5 max-h-40 overflow-y-auto custom-scrollbar pr-0.5">
+                            {filteredIcons.map((entry) => {
+                              const active = newItemIcon === entry.value;
+                              return (
+                                <button
+                                  key={entry.value}
+                                  type="button"
+                                  onClick={() => {
+                                    setHasTouchedIcon(true);
+                                    setNewItemIcon(active ? '' : entry.value);
+                                  }}
+                                  className={`h-10 rounded-xl flex items-center justify-center border transition-all ${
+                                    active
+                                      ? 'glass-segment-active scale-[1.03]'
+                                      : 'border-transparent t-sec app-row-hover'
+                                  }`}
+                                  title={entry.label}
+                                  aria-label={entry.label}
+                                  aria-pressed={active}
+                                >
+                                  <EmojiIcon icon={entry.value} size="md" />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 )}
-              </div>
 
-              {/* Localização / Onde Guardar (Raiz ou dentro de qualquer Coleção existente) */}
-              {setParentFolderId && folderPaths.length > 0 && (
-                <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center gap-1.5">
-                    <CornerDownRight className="w-3.5 h-3.5" /> Localização (Onde guardar)
-                  </label>
-                  <GlassSelect
-                    value={parentFolderId || ''}
-                    onChange={(val) =>
-                      setParentFolderId(val === '' ? null : val)
-                    }
-                    variant="inset"
-                    size="lg"
-                    className="w-full"
-                    options={folderPaths.map((p) => ({
-                      value: p.id || '',
-                      label:
-                        p.id === null
-                          ? 'Biblioteca Principal (Raiz)'
-                          : p.path,
-                    }))}
-                  />
+                {/* Acabamento do Card + Etiqueta Curta */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {setNewItemCardStyle && (
+                    <div className="p-3.5 rounded-2xl app-inset border space-y-2.5">
+                      <div className="app-eyebrow flex items-center gap-1.5">
+                        <Layers className="w-3 h-3 t-accent-strong" />
+                        Acabamento do Card
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {CARD_VISUAL_STYLES.map((opt) => {
+                          const selected = newItemCardStyle === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setNewItemCardStyle(opt.id)}
+                              className={`p-2.5 rounded-xl border text-left transition-all ${
+                                selected
+                                  ? 'glass-segment-active'
+                                  : 'app-btn-secondary'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1.5 mb-1">
+                                <span className="text-xs font-semibold t-main">
+                                  {opt.label}
+                                </span>
+                                <span
+                                  className="w-4 h-2.5 rounded-[4px] border shrink-0"
+                                  style={
+                                    opt.id === 'gradient'
+                                      ? {
+                                          background: `linear-gradient(135deg, rgba(${accentRgb}, 0.42), rgba(${accentRgb}, 0.08))`,
+                                          borderColor: `rgba(${accentRgb}, 0.35)`,
+                                        }
+                                      : opt.id === 'accent-border'
+                                      ? {
+                                          backgroundColor: 'var(--bg-surface)',
+                                          borderColor: `rgba(${accentRgb}, 0.85)`,
+                                          boxShadow: `inset 0 2px 0 rgba(${accentRgb}, 0.85)`,
+                                        }
+                                      : opt.id === 'minimal'
+                                      ? {
+                                          backgroundColor: 'transparent',
+                                          borderColor: 'var(--border-strong)',
+                                        }
+                                      : {
+                                          background:
+                                            'var(--glass-sheen), var(--bg-surface)',
+                                          borderColor: 'var(--border-strong)',
+                                        }
+                                  }
+                                />
+                              </div>
+                              <div className="text-[10.5px] t-muted leading-tight">
+                                {opt.desc}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {setNewItemBadge && (
+                    <div className="p-3.5 rounded-2xl app-inset border space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="app-eyebrow flex items-center gap-1.5">
+                          <Tag className="w-3 h-3 t-accent-strong" />
+                          Etiqueta Curta (opcional)
+                        </span>
+                        {newItemBadge && (
+                          <button
+                            type="button"
+                            onClick={() => setNewItemBadge('')}
+                            className="text-[11px] font-semibold t-accent hover:underline"
+                          >
+                            Limpar
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        type="text"
+                        maxLength={20}
+                        value={newItemBadge}
+                        onChange={(e) => setNewItemBadge(e.target.value)}
+                        placeholder="Ex: Edital 2026, HSK 3, C1..."
+                        className="app-input w-full h-9 rounded-xl px-3 text-xs"
+                      />
+                      <div className="flex flex-wrap gap-1">
+                        {BADGE_PRESETS.map((preset) => {
+                          const active =
+                            newItemBadge.trim().toLowerCase() ===
+                            preset.toLowerCase();
+                          return (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() =>
+                                setNewItemBadge(active ? '' : preset)
+                              }
+                              className={`h-6 px-2 rounded-md text-[10.5px] font-semibold border transition-all ${
+                                active
+                                  ? 'glass-segment-active'
+                                  : 'app-btn-soft'
+                              }`}
+                            >
+                              {preset}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
 
-              <div>
-                <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Descrição (opcional)
-                </label>
-                <textarea
-                  value={newItemDesc}
-                  onChange={(e) => setNewItemDesc(e.target.value)}
-                  placeholder={
-                    modalType === 'folder'
-                      ? 'Adicione uma nota ou meta para esta coleção...'
-                      : 'Descreva o foco deste baralho...'
-                  }
-                  className="w-full app-inset border text-slate-100 rounded-xl p-3 text-sm focus:outline-none resize-none h-16 custom-scrollbar"
-                />
-              </div>
-
-              {setNewItemIcon && (
+                {/* Paleta de Cores */}
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-                      Ícones Rápidos
-                    </label>
-                    {newItemIcon && (
+                  <div className="app-eyebrow flex items-center gap-1.5 mb-2">
+                    <Palette className="w-3 h-3 t-accent-strong" />
+                    Cor · {activeThemeObj?.label}
+                  </div>
+                  <div className="grid grid-cols-6 sm:grid-cols-10 gap-2 p-3 rounded-2xl app-inset border">
+                    {themesList.map((theme) => {
+                      const selected = newItemColor === theme.color;
+                      return (
+                        <button
+                          key={theme.id}
+                          type="button"
+                          onClick={() => setNewItemColor(theme.color)}
+                          className={`relative h-9 rounded-xl flex items-center justify-center transition-all duration-200 ${
+                            theme.color
+                          } ${
+                            selected
+                              ? 'scale-105 z-10'
+                              : 'opacity-75 hover:opacity-100 hover:scale-105'
+                          }`}
+                          style={
+                            selected
+                              ? {
+                                  boxShadow:
+                                    '0 0 0 2px var(--bg-canvas), 0 0 0 4px var(--accent-primary)',
+                                }
+                              : undefined
+                          }
+                          title={theme.label}
+                        >
+                          {newItemIcon ? (
+                            <EmojiIcon icon={newItemIcon} size="sm" />
+                          ) : modalType === 'folder' ? (
+                            <Folder className="w-4 h-4" />
+                          ) : (
+                            <BookOpen className="w-4 h-4" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {modalType === 'deck' && activeSection === 'study' && (
+              <div className="space-y-3.5 animate-in fade-in duration-150">
+                {setNewItemVoiceLang && (
+                  <div className="p-4 rounded-2xl app-inset border space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[12px] font-semibold t-sec flex items-center gap-2">
+                        <Volume2 className="w-3.5 h-3.5 t-accent-strong" />
+                        Idioma de Pronúncia (TTS)
+                      </label>
                       <button
                         type="button"
-                        onClick={() => {
-                          setHasTouchedIcon(true);
-                          setNewItemIcon('');
-                        }}
-                        className="text-[11px] font-bold hover:underline"
-                        style={{ color: 'var(--accent-primary)' }}
+                        onClick={handlePreviewVoice}
+                        className="app-btn-secondary inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-semibold"
                       >
-                        Usar padrão
+                        <Play className="w-3 h-3 fill-current t-accent-strong" /> Testar Voz
+                      </button>
+                    </div>
+                    <GlassSelect
+                      value={newItemVoiceLang}
+                      onChange={(val) => {
+                        setHasTouchedVoiceLang(true);
+                        setNewItemVoiceLang(val);
+                      }}
+                      variant="surface"
+                      size="lg"
+                      className="w-full"
+                      options={VOICE_LANGUAGES.map((lang) => {
+                        const fCode = voiceLangToFlagCode(lang.code);
+                        return {
+                          value: lang.code,
+                          label: lang.label,
+                          icon: fCode ? <FlagSvg code={fCode} size="xs" /> : undefined,
+                        };
+                      })}
+                    />
+
+                    {setNewItemAutoPlay && (
+                      <button
+                        type="button"
+                        onClick={() => setNewItemAutoPlay(!newItemAutoPlay)}
+                        className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl app-btn-secondary text-left"
+                      >
+                        <span className="text-xs sm:text-[13px] font-medium t-main">
+                          Reproduzir áudio automaticamente ao abrir cartão
+                        </span>
+                        <div
+                          className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 transition-colors ${
+                            newItemAutoPlay
+                              ? 'app-btn-primary border-transparent'
+                              : 'app-checkbox-empty'
+                          }`}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </div>
                       </button>
                     )}
                   </div>
-                  <div className="grid grid-cols-7 sm:grid-cols-10 gap-1.5 p-2.5 rounded-2xl app-inset border max-h-28 overflow-y-auto custom-scrollbar">
-                    {PRESET_ITEM_ICONS.map((emoji) => {
-                      const active = newItemIcon === emoji;
-                      return (
-                        <button
-                          key={emoji}
-                          type="button"
-                          onClick={() => {
-                            setHasTouchedIcon(true);
-                            setNewItemIcon(active ? '' : emoji);
-                          }}
-                          className={`h-9 rounded-xl flex items-center justify-center text-lg transition-all ${
-                            active
-                              ? 'app-surface border scale-110 shadow-sm'
-                              : 'hover:scale-105 opacity-85 hover:opacity-100'
-                          }`}
-                          style={
-                            active
-                              ? { borderColor: 'var(--accent-primary)' }
-                              : undefined
-                          }
-                        >
-                          <EmojiIcon icon={emoji} size="md" />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+                )}
 
-              <div>
-                <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5 mb-2">
-                  <Palette
-                    className="w-3.5 h-3.5"
-                    style={{ color: 'var(--accent-primary)' }}
-                  />
-                  Cor ({activeThemeObj?.label})
-                </label>
-                <div className="grid grid-cols-5 sm:grid-cols-7 gap-2 p-3 rounded-2xl app-inset border">
-                  {themesList.map((theme) => {
-                    const selected = newItemColor === theme.color;
-                    return (
-                      <button
-                        key={theme.id}
-                        type="button"
-                        onClick={() => setNewItemColor(theme.color)}
-                        className={`relative h-10 rounded-xl flex items-center justify-center transition-all duration-200 ${
-                          theme.color
-                        } ${
-                          selected
-                            ? 'ring-2 ring-offset-2 ring-sky-400 scale-105 z-10'
-                            : 'opacity-75 hover:opacity-100 hover:scale-105'
-                        }`}
-                        title={theme.label}
-                      >
-                        {newItemIcon ? (
-                          <EmojiIcon icon={newItemIcon} size="sm" />
-                        ) : modalType === 'folder' ? (
-                          <Folder className="w-4 h-4" />
-                        ) : (
-                          <BookOpen className="w-4 h-4" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </>
-          )}
-
-          {modalType === 'deck' && activeSection === 'study' && (
-            <div className="space-y-4 animate-in fade-in duration-150">
-              {setNewItemVoiceLang && (
-                <div className="p-4 rounded-2xl app-inset border space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-extrabold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-                      <Volume2
-                        className="w-4 h-4"
-                        style={{ color: 'var(--accent-primary)' }}
-                      />
-                      Idioma de Pronúncia (TTS)
+                {setNewItemCardOrder && (
+                  <div className="p-4 rounded-2xl app-inset border space-y-2.5">
+                    <label className="text-[12px] font-semibold t-sec flex items-center gap-2">
+                      <ArrowUpDown className="w-3.5 h-3.5 t-accent-strong" />
+                      Ordem dos Cartões
                     </label>
-                    <button
-                      type="button"
-                      onClick={handlePreviewVoice}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl app-surface border text-xs font-bold text-slate-100 hover:opacity-90 transition-colors"
-                    >
-                      <Play className="w-3 h-3 fill-current" /> Testar Voz
-                    </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {orderOptions.map((opt) => {
+                        const active = newItemCardOrder === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setNewItemCardOrder(opt.id)}
+                            className={`p-3 rounded-xl border text-left transition-all ${
+                              active ? 'glass-segment-active' : 'app-btn-secondary'
+                            }`}
+                          >
+                            <div className="text-xs font-semibold t-main">{opt.label}</div>
+                            <div className="text-[11px] t-muted mt-0.5 leading-snug">
+                              {opt.desc}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <GlassSelect
-                    value={newItemVoiceLang}
-                    onChange={(val) => {
-                      setHasTouchedVoiceLang(true);
-                      setNewItemVoiceLang(val);
-                    }}
-                    variant="surface"
-                    size="lg"
-                    className="w-full"
-                    options={VOICE_LANGUAGES.map((lang) => {
-                      const fCode = voiceLangToFlagCode(lang.code);
-                      return {
-                        value: lang.code,
-                        label: lang.label,
-                        icon: fCode ? <FlagSvg code={fCode} size="xs" /> : undefined,
-                      };
-                    })}
-                  />
+                )}
 
-                  {setNewItemAutoPlay && (
-                    <button
-                      type="button"
-                      onClick={() => setNewItemAutoPlay(!newItemAutoPlay)}
-                      className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl app-surface border text-left transition-colors"
-                    >
-                      <span className="text-xs sm:text-sm font-semibold text-slate-200">
-                        Reproduzir áudio automaticamente ao abrir cartão
+                {setNewItemDailyLimitOverride && (
+                  <div className="p-4 rounded-2xl app-inset border space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[12px] font-semibold t-sec">
+                        Meta Própria de Novos / Dia
+                      </label>
+                      <span className="app-chip chip-review">
+                        {newItemDailyLimitOverride === ''
+                          ? 'Padrão Global'
+                          : `${newItemDailyLimitOverride} novos/dia`}
                       </span>
-                      <div
-                        className={`w-5 h-5 rounded flex items-center justify-center border shrink-0 ${
-                          newItemAutoPlay
-                            ? 'app-btn-primary border-transparent'
-                            : 'app-inset text-transparent'
-                        }`}
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                      </div>
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {setNewItemCardOrder && (
-                <div className="p-4 rounded-2xl app-inset border space-y-2.5">
-                  <label className="text-xs font-extrabold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-                    <ArrowUpDown
-                      className="w-4 h-4"
-                      style={{ color: 'var(--accent-primary)' }}
-                    />
-                    Ordem dos Cartões
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {orderOptions.map((opt) => {
-                      const active = newItemCardOrder === opt.id;
-                      return (
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { label: 'Padrão', val: '' as const },
+                        { label: '5', val: 5 },
+                        { label: '10', val: 10 },
+                        { label: '20', val: 20 },
+                        { label: '30', val: 30 },
+                        { label: '50', val: 50 },
+                      ].map((p) => (
                         <button
-                          key={opt.id}
+                          key={String(p.val)}
                           type="button"
-                          onClick={() => setNewItemCardOrder(opt.id)}
-                          className={`p-3 rounded-xl border text-left transition-all ${
-                            active
-                              ? 'app-surface text-slate-100 shadow-sm'
-                              : 'app-surface opacity-75 hover:opacity-100 text-slate-300'
+                          onClick={() => setNewItemDailyLimitOverride(p.val)}
+                          className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-all tabular-nums ${
+                            newItemDailyLimitOverride === p.val
+                              ? 'app-btn-primary border-transparent'
+                              : 'app-btn-secondary'
                           }`}
-                          style={
-                            active
-                              ? { borderColor: 'var(--accent-primary)' }
-                              : undefined
-                          }
                         >
-                          <div className="text-xs font-bold">{opt.label}</div>
-                          <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">
-                            {opt.desc}
-                          </div>
+                          {p.label}
                         </button>
-                      );
-                    })}
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
-
-              {setNewItemDailyLimitOverride && (
-                <div className="p-4 rounded-2xl app-inset border space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
-                      Meta Própria de Novos / Dia
-                    </label>
-                    <span className="text-[11px] font-bold text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded-lg">
-                      {newItemDailyLimitOverride === ''
-                        ? 'Padrão Global'
-                        : `${newItemDailyLimitOverride} novos/dia`}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[
-                      { label: 'Padrão', val: '' as const },
-                      { label: '5', val: 5 },
-                      { label: '10', val: 10 },
-                      { label: '20', val: 20 },
-                      { label: '30', val: 30 },
-                      { label: '50', val: 50 },
-                    ].map((p) => (
-                      <button
-                        key={String(p.val)}
-                        type="button"
-                        onClick={() => setNewItemDailyLimitOverride(p.val)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
-                          newItemDailyLimitOverride === p.val
-                            ? 'app-btn-primary border-transparent shadow-sm'
-                            : 'app-surface text-slate-300 hover:text-slate-100'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
+            )}
             </div>
-          )}
+          </div>
 
-          <div
-            className="flex gap-3 pt-4 border-t"
-            style={{ borderColor: 'var(--border-subtle)' }}
-          >
+          {/* Rodapé fixo */}
+          <div className="shrink-0 px-5 sm:px-6 py-3.5 border-t app-divider flex gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 app-inset border text-slate-300 hover:text-slate-100 font-bold py-3 rounded-xl transition-colors active:scale-95 text-sm"
+              className="flex-1 app-btn-secondary h-10 rounded-xl text-[13px] font-medium"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="flex-1 app-btn-primary font-extrabold py-3 rounded-xl transition-all shadow-md active:scale-95 text-sm"
+              className="flex-1 app-btn-primary h-10 rounded-xl text-[13px] font-semibold"
             >
               {modalMode === 'edit'
                 ? 'Salvar Alterações'

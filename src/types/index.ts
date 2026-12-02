@@ -52,6 +52,8 @@ export interface Card {
 
 export type DeckCardOrder = 'random' | 'sequential' | 'hardest';
 
+export type CardVisualStyle = 'glass' | 'gradient' | 'accent-border' | 'minimal';
+
 export interface Deck {
   id: string;
   name: string;
@@ -59,6 +61,8 @@ export interface Deck {
   parentId: string | null;
   color?: string;
   icon?: string;
+  cardStyle?: CardVisualStyle;
+  badge?: string;
   isPinned?: boolean;
   isIgnored?: boolean;
   voiceLang?: string;
@@ -75,6 +79,8 @@ export interface Folder {
   parentId: string | null;
   color?: string;
   icon?: string;
+  cardStyle?: CardVisualStyle;
+  badge?: string;
   isPinned?: boolean;
 }
 

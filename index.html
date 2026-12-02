@@ -23,28 +23,147 @@
       (function () {
         try {
           var saved = localStorage.getItem('lumina_ambientTheme') || 'ocean';
-          document.documentElement.setAttribute('data-theme', saved);
           var bgMap = {
             paper: '#f4f1ea',
+            'sand-light': '#f4eee6',
+            'rose-light': '#f8f1f3',
+            'matcha-light': '#eef3ee',
+            'mint-light': '#edf5f4',
+            'nord-light': '#eef2f7',
             crystal: '#edf3fa',
-            ocean: '#0a0e14',
-            forest: '#0b0f0d',
-            espresso: '#100e0d',
+            'lavender-light': '#f3f0f9',
+            onyx: '#0b0c0e',
+            'graphite-amber': '#111215',
             midnight: '#0b0c10',
+            'obsidian-carmine': '#09080a',
             crimson: '#100c0e',
-            amethyst: '#0e0c12',
-            aurora: '#0a1011',
             terracotta: '#100d0c',
+            sakura: '#100c10',
+            espresso: '#100e0d',
+            'honey-brass': '#12100c',
+            'olive-night': '#0e110c',
+            forest: '#0b0f0d',
+            sage: '#0d1210',
+            aurora: '#0a1011',
+            petrol: '#091114',
+            ocean: '#0a0e14',
             nord: '#0e1218',
-            sakura: '#100c10'
+            cobalt: '#0b0f1a',
+            twilight: '#0f0d18',
+            amethyst: '#0e0c12'
           };
-          document.documentElement.style.backgroundColor = bgMap[saved] || '#0a0e14';
+          var accentMap = {
+            paper: '#4f46e5',
+            'sand-light': '#9a4e26',
+            'rose-light': '#be3455',
+            'matcha-light': '#2f6f52',
+            'mint-light': '#0f766e',
+            'nord-light': '#3b6ea5',
+            crystal: '#0284c7',
+            'lavender-light': '#6d48c7',
+            onyx: '#64748b',
+            'graphite-amber': '#d97706',
+            midnight: '#6366f1',
+            'obsidian-carmine': '#cf1f42',
+            crimson: '#e11d48',
+            terracotta: '#dc2626',
+            sakura: '#db2777',
+            espresso: '#ea580c',
+            'honey-brass': '#ca8a04',
+            'olive-night': '#6f9439',
+            forest: '#10b981',
+            sage: '#4e9676',
+            aurora: '#0d9488',
+            petrol: '#0891b2',
+            ocean: '#0ea5e9',
+            nord: '#3b82f6',
+            cobalt: '#456ef5',
+            twilight: '#7c6cf0',
+            amethyst: '#9333ea'
+          };
+          var lightSet = {
+            paper: true,
+            'sand-light': true,
+            'rose-light': true,
+            'matcha-light': true,
+            'mint-light': true,
+            'nord-light': true,
+            crystal: true,
+            'lavender-light': true
+          };
+          var bg = bgMap[saved] || '#0a0e14';
+          var accent = accentMap[saved] || '#0ea5e9';
+          var isLight = !!lightSet[saved];
+          var root = document.documentElement;
+          root.setAttribute('data-theme', saved);
+          root.style.backgroundColor = bg;
+          root.style.setProperty('--splash-bg', bg);
+          root.style.setProperty('--splash-accent', accent);
+          root.style.setProperty('--splash-surface', isLight ? 'rgba(255,255,255,0.82)' : 'rgba(255,255,255,0.045)');
+          root.style.setProperty('--splash-border', isLight ? 'rgba(15,23,42,0.10)' : 'rgba(255,255,255,0.09)');
+          root.style.setProperty('--splash-muted', isLight ? '#5b6b80' : '#8a93a5');
         } catch (e) {}
       })();
     </script>
+
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: var(--splash-bg, #0a0e14);
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      }
+      .app-boot-splash {
+        min-height: 100vh;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background-color: var(--splash-bg, #0a0e14);
+        color: var(--splash-muted, #8a93a5);
+      }
+      .app-boot-badge {
+        width: 48px;
+        height: 48px;
+        border-radius: 16px;
+        background: var(--splash-surface, rgba(255, 255, 255, 0.045));
+        border: 1px solid var(--splash-border, rgba(255, 255, 255, 0.09));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .app-boot-spinner {
+        width: 20px;
+        height: 20px;
+        border-radius: 9999px;
+        border: 2px solid var(--splash-border, rgba(255, 255, 255, 0.14));
+        border-top-color: var(--splash-accent, #0ea5e9);
+        animation: appBootSpin 0.75s linear infinite;
+      }
+      .app-boot-label {
+        font-size: 12.5px;
+        font-weight: 500;
+        letter-spacing: 0.01em;
+        color: var(--splash-muted, #8a93a5);
+      }
+      @keyframes appBootSpin {
+        to { transform: rotate(360deg); }
+      }
+    </style>
+
+    <script id="tailwind-cdn" src="https://cdn.tailwindcss.com"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="app-boot-splash" role="status" aria-live="polite">
+        <div class="app-boot-badge">
+          <div class="app-boot-spinner"></div>
+        </div>
+        <span class="app-boot-label">Carregando seus estudos…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

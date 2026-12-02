@@ -54,6 +54,7 @@ import { ReportsView } from './components/views/ReportsView';
 import { DashboardView } from './components/views/DashboardView';
 import { DeckDetailView } from './components/views/DeckDetailView';
 import { ReviewView, FinishedView } from './components/views/ReviewView';
+import { LoginView } from './components/views/LoginView';
 import {
   initialFolders,
   initialDecks,
@@ -107,8 +108,10 @@ const playGentleAlertChime = () => {
 const LOCAL_GUEST_USER = { uid: 'local-guest', isLocal: true };
 
 export default function App() {
-  const [user, setUser] = useState(LOCAL_GUEST_USER);
-  const [isAuthLoading, setIsAuthLoading] = useState(false);
+  const [user, setUser] = useState(null);
+  const [isAuthLoading, setIsAuthLoading] = useState(Boolean(auth));
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [authError, setAuthError] = useState(null);
   const isCloudUser = Boolean(user && !user.isLocal && db);
 
   const firstLoadRefProfile = useRef(true);
@@ -328,6 +331,8 @@ export default function App() {
   const [newItemDesc, setNewItemDesc] = useState('');
   const [newItemColor, setNewItemColor] = useState(FOLDER_THEMES[0].color);
   const [newItemIcon, setNewItemIcon] = useState('');
+  const [newItemCardStyle, setNewItemCardStyle] = useState<'glass' | 'gradient' | 'accent-border' | 'minimal'>('glass');
+  const [newItemBadge, setNewItemBadge] = useState('');
   const [newItemPinned, setNewItemPinned] = useState(false);
   const [newItemVoiceLang, setNewItemVoiceLang] = useState('auto');
   const [newItemAutoPlay, setNewItemAutoPlay] = useState(false);
@@ -628,7 +633,10 @@ export default function App() {
     initAuth();
     const unsubscribe = onAuthStateChanged(auth, (u) => {
       firstLoadRefProfile.current = true;
-      setUser(u || LOCAL_GUEST_USER);
+      firstLoadRefFolders.current = true;
+      firstLoadRefDecks.current = true;
+      setUser(u || null);
+      setAuthError(null);
       setIsAuthLoading(false);
     });
     return () => unsubscribe();
@@ -659,14 +667,34 @@ export default function App() {
   };
 
   const signInWithGoogle = async () => {
-    if (!auth) return showToast("Firebase não inicializado corretamente.", "error");
+    if (!auth) {
+      const msg = "Firebase não inicializado corretamente.";
+      setAuthError(msg);
+      return showToast(msg, "error");
+    }
+    setIsSigningIn(true);
+    setAuthError(null);
     try {
       const provider = new GoogleAuthProvider();
       await signInWithPopup(auth, provider);
       showToast("Conectado com o Google com sucesso!");
     } catch (error) {
-      showToast("Não foi possível abrir o pop-up do Google neste ambiente.", "error");
+      const code = error?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError(null);
+      } else {
+        const msg = "Não foi possível abrir o login do Google neste navegador. Verifique bloqueio de pop-ups ou use o modo local.";
+        setAuthError(msg);
+        showToast(msg, "error");
+      }
+    } finally {
+      setIsSigningIn(false);
     }
+  };
+
+  const handleContinueLocal = () => {
+    setAuthError(null);
+    setUser(LOCAL_GUEST_USER);
   };
 
   const handleLogout = async () => {
@@ -677,10 +705,10 @@ export default function App() {
       firstLoadRefProfile.current = true;
       firstLoadRefFolders.current = true;
       firstLoadRefDecks.current = true;
-      setUser(LOCAL_GUEST_USER);
+      setUser(null);
       setCurrentView('dashboard');
       setMainTab('home');
-      showToast('Modo local ativo (sem conta conectada).', 'info');
+      showToast('Você saiu da sua conta.', 'info');
     } catch (error) {
       console.error('Erro ao sair:', error);
     }
@@ -1871,6 +1899,8 @@ export default function App() {
     setNewItemName('');
     setNewItemDesc('');
     setNewItemIcon('');
+    setNewItemCardStyle('glass');
+    setNewItemBadge('');
     setNewItemPinned(false);
     setNewItemVoiceLang('auto');
     setNewItemAutoPlay(false);
@@ -1899,6 +1929,8 @@ export default function App() {
         (type === 'folder' ? FOLDER_THEMES[0].color : DECK_THEMES[0].color)
     );
     setNewItemIcon(item.icon || '');
+    setNewItemCardStyle(item.cardStyle || 'glass');
+    setNewItemBadge(item.badge || '');
     setNewItemPinned(Boolean(item.isPinned));
     setNewItemVoiceLang(
       item.voiceLang && item.voiceLang !== 'pt-BR'
@@ -1920,6 +1952,8 @@ export default function App() {
     setNewItemName('');
     setNewItemDesc('');
     setNewItemIcon('');
+    setNewItemCardStyle('glass');
+    setNewItemBadge('');
     setNewItemPinned(false);
     setNewItemVoiceLang('auto');
     setNewItemAutoPlay(false);
@@ -2042,6 +2076,11 @@ export default function App() {
     isProcessingRef.current = true;
 
     const cleanIcon = newItemIcon.trim();
+    const cleanBadge = newItemBadge.trim().slice(0, 20);
+    const cleanCardStyle =
+      newItemCardStyle && newItemCardStyle !== 'glass'
+        ? newItemCardStyle
+        : undefined;
     const cleanLimitOverride =
       newItemDailyLimitOverride === ''
         ? null
@@ -2058,6 +2097,8 @@ export default function App() {
             parentId: newItemParentId ?? null,
             color: newItemColor,
             icon: cleanIcon || undefined,
+            cardStyle: cleanCardStyle,
+            badge: cleanBadge || undefined,
             isPinned: newItemPinned,
           };
           setFolders(prev => prev.map(x => x.id === editingItemId ? updated : x));
@@ -2073,6 +2114,8 @@ export default function App() {
             parentId: newItemParentId ?? null,
             color: newItemColor,
             icon: cleanIcon || undefined,
+            cardStyle: cleanCardStyle,
+            badge: cleanBadge || undefined,
             isPinned: newItemPinned,
             voiceLang: newItemVoiceLang,
             autoPlayAudio: newItemAutoPlay,
@@ -2093,6 +2136,8 @@ export default function App() {
           parentId: newItemParentId ?? null,
           color: newItemColor,
           icon: cleanIcon || undefined,
+          cardStyle: cleanCardStyle,
+          badge: cleanBadge || undefined,
           isPinned: newItemPinned,
         };
         setFolders(prev => [...prev, newFolder]); updateFolderInCloud(newFolder);
@@ -2105,6 +2150,8 @@ export default function App() {
           parentId: newItemParentId ?? null,
           color: newItemColor,
           icon: cleanIcon || undefined,
+          cardStyle: cleanCardStyle,
+          badge: cleanBadge || undefined,
           isPinned: newItemPinned,
           voiceLang: newItemVoiceLang,
           autoPlayAudio: newItemAutoPlay,
@@ -2435,21 +2482,32 @@ export default function App() {
   if (isAuthLoading) return (
     <div
       data-theme={ambientTheme}
-      className="min-h-screen w-full app-canvas flex items-center justify-center notranslate"
+      className="app-boot-splash notranslate"
       translate="no"
+      role="status"
+      aria-live="polite"
     >
       <style dangerouslySetInnerHTML={{ __html: globalStyles }} />
-      <div className="app-ambient-backdrop" aria-hidden="true">
-        <div className="app-ambient-orb app-ambient-orb-1" />
-        <div className="app-ambient-orb app-ambient-orb-2" />
+      <div className="app-boot-badge">
+        <div className="app-boot-spinner" />
       </div>
-      <div className="relative z-10 flex flex-col items-center gap-3">
-        <div className="w-12 h-12 rounded-2xl vivid-card border flex items-center justify-center">
-          <Loader2 className="w-5 h-5 animate-spin t-accent-strong" />
-        </div>
-        <span className="text-xs font-medium t-muted">Carregando seus estudos…</span>
-      </div>
+      <span className="app-boot-label">Carregando seus estudos…</span>
     </div>
+  );
+
+  if (!user) return (
+    <>
+      <style dangerouslySetInnerHTML={{ __html: globalStyles }} />
+      <LoginView
+        ambientTheme={ambientTheme}
+        onSelectAmbientTheme={handleSelectAmbientTheme}
+        onSignInGoogle={signInWithGoogle}
+        onContinueLocal={handleContinueLocal}
+        isSigningIn={isSigningIn}
+        authError={authError}
+      />
+      <Toast toast={toast} onClose={() => setToast(null)} />
+    </>
   );
 
   const todayStrForBadge = getTodayStr();
@@ -2461,7 +2519,7 @@ export default function App() {
   return (
     <div
       data-theme={ambientTheme}
-      className="min-h-screen w-full app-canvas flex flex-col md:flex-row relative overflow-x-hidden antialiased notranslate"
+      className="min-h-screen w-full app-canvas flex flex-col md:flex-row relative overflow-x-clip antialiased notranslate"
       translate="no"
       lang="pt-BR"
       onClick={() => setActiveMenuId(null)}
@@ -2798,6 +2856,10 @@ export default function App() {
         setNewItemColor={setNewItemColor}
         newItemIcon={newItemIcon}
         setNewItemIcon={setNewItemIcon}
+        newItemCardStyle={newItemCardStyle}
+        setNewItemCardStyle={setNewItemCardStyle}
+        newItemBadge={newItemBadge}
+        setNewItemBadge={setNewItemBadge}
         newItemPinned={newItemPinned}
         setNewItemPinned={setNewItemPinned}
         newItemVoiceLang={newItemVoiceLang}

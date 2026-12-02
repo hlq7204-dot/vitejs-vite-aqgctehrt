@@ -121,23 +121,21 @@ const AnnualHeatmapCard = React.memo(
     ];
 
     return (
-      <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col gap-5">
+      <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-lg font-black text-slate-100 flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-amber-400" /> Constância Anual
+          <h3 className="text-[16px] font-semibold t-main tracking-[-0.015em] flex items-center gap-2">
+            <Trophy className="w-4 h-4 text-amber-400" /> Constância Anual
           </h3>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {hoveredHeatInfo && (
-              <span className="text-xs font-semibold text-slate-200 app-inset border px-3 py-1 rounded-xl">
-                {hoveredHeatInfo}
-              </span>
+              <span className="app-chip px-2.5 h-6">{hoveredHeatInfo}</span>
             )}
             {maxDailyYear > 0 && (
-              <span className="text-xs font-semibold text-slate-300 app-inset border px-2.5 py-1 rounded-xl tabular-nums">
+              <span className="app-chip px-2.5 h-6">
                 Recorde/dia: {maxDailyYear}
               </span>
             )}
-            <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-xl border border-emerald-500/25">
+            <span className="app-chip chip-review px-2.5 h-6">
               {totalYearRevisions} revisões no ano
             </span>
           </div>
@@ -149,22 +147,22 @@ const AnnualHeatmapCard = React.memo(
               className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                 hasStudiedToday
                   ? 'bg-amber-500/15 text-amber-400'
-                  : 'bg-slate-500/10 text-slate-500 border border-slate-500/20'
+                  : 'app-surface border t-muted'
               }`}
             >
               <Flame
                 className={`w-5 h-5 ${
-                  hasStudiedToday ? 'fill-current' : 'opacity-55'
+                  hasStudiedToday ? 'fill-current' : 'opacity-60'
                 }`}
               />
             </div>
             <div>
-              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+              <span className="app-eyebrow block">
                 Ofensiva Atual / Recorde
               </span>
-              <span className="text-lg font-black text-slate-100">
+              <span className="app-display text-[20px] mt-0.5 block">
                 {currentStreak}d{' '}
-                <span className="text-xs text-slate-400 font-semibold">
+                <span className="text-xs t-muted font-medium">
                   (máx {longestStreak}d)
                 </span>
               </span>
@@ -176,10 +174,8 @@ const AnnualHeatmapCard = React.memo(
               <Award className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                Dia Mais Produtivo
-              </span>
-              <span className="text-base font-black text-slate-100 truncate block">
+              <span className="app-eyebrow block">Dia Mais Produtivo</span>
+              <span className="text-[16px] font-semibold t-main truncate block mt-0.5">
                 {bestDayName}
               </span>
             </div>
@@ -190,11 +186,12 @@ const AnnualHeatmapCard = React.memo(
               <CalendarDays className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                Presença Anual
-              </span>
-              <span className="text-lg font-black text-slate-100">
-                {studiedDaysYear}d ({annualConsistencyPct}%)
+              <span className="app-eyebrow block">Presença Anual</span>
+              <span className="app-display text-[20px] mt-0.5 block">
+                {studiedDaysYear}d{' '}
+                <span className="text-xs t-muted font-medium">
+                  ({annualConsistencyPct}%)
+                </span>
               </span>
             </div>
           </div>
@@ -205,7 +202,7 @@ const AnnualHeatmapCard = React.memo(
           onMouseLeave={() => setHoveredHeatInfo(null)}
         >
           <div className="min-w-[740px] flex flex-col gap-1.5">
-            <div className="flex items-center gap-1 pl-8 mb-1 text-[10px] font-bold text-slate-400 uppercase">
+            <div className="flex items-center gap-1 pl-8 mb-1 text-[10px] font-semibold t-faint uppercase">
               {weeks.map((week: any[], wIdx: number) => {
                 const firstOfMonth = week.find(
                   (c) =>
@@ -229,7 +226,7 @@ const AnnualHeatmapCard = React.memo(
             </div>
 
             <div className="flex items-start gap-1">
-              <div className="flex flex-col gap-1 pr-2 text-[9px] font-bold text-slate-400 uppercase leading-3 select-none">
+              <div className="flex flex-col gap-1 pr-2 text-[9px] font-semibold t-faint uppercase leading-3 select-none">
                 <span className="h-3 flex items-center">Dom</span>
                 <span className="h-3 flex items-center opacity-0">Seg</span>
                 <span className="h-3 flex items-center">Ter</span>
@@ -263,8 +260,8 @@ const AnnualHeatmapCard = React.memo(
 
                       const labelSummary =
                         cCount === 0 && cell.isRecovered
-                          ? `Sequência protegida • ${cell.labelDate}`
-                          : `${cCount} ${cCount === 1 ? 'revisão' : 'revisões'} • ${cell.labelDate}`;
+                          ? `Sequência protegida · ${cell.labelDate}`
+                          : `${cCount} ${cCount === 1 ? 'revisão' : 'revisões'} · ${cell.labelDate}`;
 
                       return (
                         <div
@@ -283,15 +280,12 @@ const AnnualHeatmapCard = React.memo(
         </div>
 
         {/* Legenda progressiva dos 6 níveis de intensidade */}
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t text-[11px] text-slate-400"
-          style={{ borderColor: 'var(--border-subtle)' }}
-        >
-          <span className="text-[11px] text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t app-divider text-[11px] t-muted">
+          <span>
             Escala ajustada ao seu ritmo ({thresholds.t5}+ = pico máximo)
           </span>
           <div className="flex items-center gap-1.5">
-            <span className="text-[10px] font-semibold text-slate-500">Menos</span>
+            <span className="text-[10.5px] font-medium t-faint">Menos</span>
             {legendSteps.map((st, idx) => (
               <span
                 key={idx}
@@ -301,7 +295,7 @@ const AnnualHeatmapCard = React.memo(
                 className={`w-3 h-3 rounded-[3px] inline-block cursor-default ${st.cls}`}
               />
             ))}
-            <span className="text-[10px] font-semibold text-slate-500">Mais</span>
+            <span className="text-[10.5px] font-medium t-faint">Mais</span>
           </div>
         </div>
       </div>
@@ -433,7 +427,8 @@ interface StatsViewProps {
   startReview?: (
     deckId: string | null,
     forceAll?: boolean,
-    folderId?: string | null
+    folderId?: string | null,
+    studyAllGlobal?: boolean
   ) => void;
   calendarMonth: Date;
   setCalendarMonth: (d: Date) => void;
@@ -473,7 +468,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   const [calendarViewMode, setCalendarViewMode] = useState<'month' | 'week'>('month');
   const [agendaSortBy, setAgendaSortBy] = useState<'priority' | 'time'>('priority');
   const [priorityFilter, setPriorityFilter] = useState<'all' | EventPriority>('all');
-  const [isComposerOpen, setIsComposerOpen] = useState(true);
+  const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [newItemTitle, setNewItemTitle] = useState('');
   const [newItemNotes, setNewItemNotes] = useState('');
   const [newItemPriority, setNewItemPriority] = useState<EventPriority>('normal');
@@ -759,6 +754,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
       });
       updateEvents({ ...eventsMap, [targetOriginDate]: updated });
       resetFormInputs(selectedDate);
+      setIsComposerOpen(false);
     } else {
       const startDateStr =
         effectiveRecurrence === 'custom_days' && effectiveDays
@@ -796,6 +792,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
         setSelectedDate(startDateStr);
       }
       resetFormInputs(startDateStr);
+      setIsComposerOpen(false);
     }
   };
 
@@ -1161,7 +1158,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
           } else if (lv === 3) {
             cellClasses = 'bg-emerald-500/30 border-emerald-500/50 text-emerald-300 font-semibold';
           } else if (lv === 4) {
-            cellClasses = 'bg-emerald-500/42 border-emerald-400/65 text-emerald-200 font-bold';
+            cellClasses = 'bg-emerald-500/40 border-emerald-400/65 text-emerald-200 font-bold';
           } else if (lv === 5) {
             cellClasses = 'bg-emerald-500/55 border-emerald-300/80 text-white font-bold';
           } else {
@@ -1183,45 +1180,39 @@ export const StatsView: React.FC<StatsViewProps> = ({
             resetFormInputs(dateStr);
           }}
           className={`relative flex flex-col justify-between p-2 ${
-            tallMode ? 'min-h-[140px]' : 'h-16 sm:h-[74px]'
+            tallMode ? 'min-h-[132px]' : 'h-14 sm:h-[66px]'
           } w-full rounded-xl border transition-all group cursor-pointer focus:outline-none ${cellClasses} ${
-            isSelected ? 'z-10 scale-[1.02]' : ''
+            isSelected ? 'z-10' : ''
           }`}
           style={
             isSelected
               ? {
                   borderColor: 'var(--accent-primary)',
                   boxShadow:
-                    '0 0 0 2px var(--accent-primary), 0 8px 20px -6px var(--accent-glow)',
+                    '0 0 0 2px var(--accent-primary), 0 8px 18px -8px var(--accent-glow)',
                 }
               : undefined
           }
         >
           <div className="flex items-center justify-between gap-1 w-full">
-            <span className="text-xs sm:text-sm font-bold leading-none text-slate-100">
+            <span
+              className={`text-xs sm:text-[13px] font-semibold leading-none tabular-nums ${
+                isToday ? 't-accent-strong font-bold' : 'text-slate-100'
+              }`}
+            >
               {dayNum}
             </span>
 
-            {isToday ? (
+            {isToday && (
               <span
-                className="text-[8px] font-extrabold uppercase px-1.5 py-0.5 rounded-full"
+                className="w-1.5 h-1.5 rounded-full shrink-0"
                 style={{
-                  backgroundColor: 'var(--accent-soft)',
-                  color: 'var(--accent-primary)',
+                  backgroundColor: 'var(--accent-primary)',
+                  boxShadow: '0 0 6px var(--accent-glow)',
                 }}
-              >
-                Hoje
-              </span>
-            ) : hasHighPriorityPending ? (
-              <span
-                className="text-[9px] font-black text-rose-400 leading-none"
-                title="Possui item de Alta Prioridade"
-              >
-                ▲
-              </span>
-            ) : examsCount > 0 ? (
-              <GraduationCap className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-            ) : null}
+                title="Hoje"
+              />
+            )}
           </div>
 
           {tallMode && dayItems.length > 0 && (
@@ -1244,34 +1235,40 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
           <div className="flex items-center justify-between gap-1 w-full mt-auto">
             {count > 0 ? (
-              <span className="text-[9px] sm:text-[10px] font-bold text-emerald-400 leading-none tabular-nums">
+              <span className="text-[10px] font-semibold text-emerald-400 leading-none tabular-nums">
                 {count}r
               </span>
             ) : isFuture && forecastCount > 0 ? (
-              <span className="text-[9px] sm:text-[10px] font-semibold text-slate-400 leading-none tabular-nums">
+              <span className="text-[10px] font-medium text-slate-400 leading-none tabular-nums">
                 +{forecastCount}
               </span>
             ) : (
               <span />
             )}
 
-            {/* Indicadores coloridos por nível de prioridade */}
+            {/* Indicadores discretos de tarefas e provas no rodapé da célula */}
             <div className="flex items-center gap-1">
+              {examsCount > 0 && (
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-purple-400"
+                  title="Prova agendada"
+                />
+              )}
               {hasHighPriorityPending && (
                 <span
-                  className="w-2 h-2 rounded-full bg-rose-500"
+                  className="w-1.5 h-1.5 rounded-full bg-rose-500"
                   title="Prioridade Alta"
                 />
               )}
               {hasNormalPriorityPending && (
                 <span
-                  className="w-2 h-2 rounded-full bg-amber-400"
+                  className="w-1.5 h-1.5 rounded-full bg-amber-400"
                   title="Prioridade Média"
                 />
               )}
               {hasLowPriorityPending && (
                 <span
-                  className="w-2 h-2 rounded-full bg-teal-400"
+                  className="w-1.5 h-1.5 rounded-full bg-teal-400"
                   title="Prioridade Baixa"
                 />
               )}
@@ -1283,7 +1280,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
     const monthCells: React.ReactNode[] = [];
     for (let i = 0; i < firstDay; i++) {
-      monthCells.push(<div key={`empty-${i}`} className="p-2" />);
+      monthCells.push(<div key={`empty-${i}`} className="p-1.5" />);
     }
     for (let d = 1; d <= daysInMonth; d++) {
       monthCells.push(buildDayCell(new Date(year, month, d, 12, 0, 0), false));
@@ -1309,8 +1306,13 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
     const selectedIsPast = selectedDateObj < todayStart;
     const selectedIsFuture = selectedDate > todayStr;
+    const selectedIsToday = selectedDate === todayStr;
     const selectedCount = getDailyCount(selectedDate);
     const selectedForecastCount = forecastByDateStr[selectedDate] || 0;
+    const todayDueCardsCount = activeDecksList.reduce((acc, d) => {
+      const s = getCardStats(d.cards);
+      return acc + s.new + s.learning + s.review;
+    }, 0);
     const selectedIsRecovered = streakRecoveries.includes(selectedDate);
     const selectedCanRecover =
       selectedIsPast && selectedCount === 0 && !selectedIsRecovered;
@@ -1318,212 +1320,314 @@ export const StatsView: React.FC<StatsViewProps> = ({
     const selectedWeekdayName = WEEKDAY_FULL[selectedDateObj.getDay()];
 
     return (
-      <div className="vivid-card rounded-3xl p-5 sm:p-7 border overflow-hidden relative">
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 xl:gap-8">
-          {/* COLUNA ESQUERDA: CALENDÁRIO */}
-          <div className="xl:col-span-7 flex flex-col gap-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h3 className="text-xl font-black text-slate-100">
-                  Calendário & Rotina
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Organize revisões, tarefas e provas por prioridade
-                </p>
-              </div>
+      <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border relative space-y-5">
+        {/* ===================== BARRA SUPERIOR UNIFICADA ===================== */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 pb-4 border-b app-divider">
+          <div className="min-w-0">
+            <h3 className="text-[17px] font-semibold t-main tracking-[-0.015em]">
+              Calendário & Rotina
+            </h3>
+            <p className="text-xs t-muted mt-0.5">
+              Organize revisões previstas, tarefas e provas em um só lugar
+            </p>
+          </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="flex glass-segment p-1 rounded-xl gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setCalendarViewMode('month')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                      calendarViewMode === 'month'
-                        ? 'glass-segment-active'
-                        : 'border-transparent text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    Mês
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCalendarViewMode('week')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                      calendarViewMode === 'week'
-                        ? 'glass-segment-active'
-                        : 'border-transparent text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    Semana
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-1 app-inset p-1 rounded-xl border">
-                  <button
-                    type="button"
-                    onClick={prevPeriod}
-                    className="p-1.5 hover:bg-slate-800/30 rounded-lg text-slate-300"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="text-xs sm:text-sm font-bold text-slate-100 px-2 min-w-[125px] text-center">
-                    {MONTH_NAMES[month]} {year}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={nextPeriod}
-                    className="p-1.5 hover:bg-slate-800/30 rounded-lg text-slate-300"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {(selectedDate !== todayStr || !isCurrentMonthView) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const current = new Date();
-                      setCalendarMonth(
-                        new Date(current.getFullYear(), current.getMonth(), 1)
-                      );
-                      setSelectedDate(todayStr);
-                      resetFormInputs(todayStr);
-                    }}
-                    className="text-xs font-bold px-3 py-2 rounded-xl border app-inset text-slate-200 hover:text-slate-100"
-                  >
-                    Hoje
-                  </button>
-                )}
-              </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex glass-segment p-1 rounded-xl gap-1 h-9 items-center">
+              <button
+                type="button"
+                onClick={() => setCalendarViewMode('month')}
+                className={`h-7 px-2.5 rounded-[7px] text-xs font-semibold border transition-all ${
+                  calendarViewMode === 'month'
+                    ? 'glass-segment-active'
+                    : 'border-transparent t-muted app-row-hover'
+                }`}
+              >
+                Mês
+              </button>
+              <button
+                type="button"
+                onClick={() => setCalendarViewMode('week')}
+                className={`h-7 px-2.5 rounded-[7px] text-xs font-semibold border transition-all ${
+                  calendarViewMode === 'week'
+                    ? 'glass-segment-active'
+                    : 'border-transparent t-muted app-row-hover'
+                }`}
+              >
+                Semana
+              </button>
             </div>
 
-            {/* Resumo do mês */}
-            <div className="grid grid-cols-3 gap-3">
-              <div className="app-inset border rounded-2xl px-3.5 py-2.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Revisões no Mês
-                </span>
-                <span className="text-xl font-black text-emerald-400 tabular-nums">
+            <div className="flex items-center gap-0.5 app-inset p-0.5 rounded-xl border h-9">
+              <button
+                type="button"
+                onClick={prevPeriod}
+                className="app-icon-btn"
+                style={{ width: 30, height: 30, borderRadius: 8 }}
+                title="Período anterior"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="text-xs sm:text-[13px] font-semibold t-main px-2 min-w-[122px] text-center">
+                {MONTH_NAMES[month]} {year}
+              </span>
+              <button
+                type="button"
+                onClick={nextPeriod}
+                className="app-icon-btn"
+                style={{ width: 30, height: 30, borderRadius: 8 }}
+                title="Próximo período"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            {(selectedDate !== todayStr || !isCurrentMonthView) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const current = new Date();
+                  setCalendarMonth(
+                    new Date(current.getFullYear(), current.getMonth(), 1)
+                  );
+                  setSelectedDate(todayStr);
+                  resetFormInputs(todayStr);
+                }}
+                className="app-btn-secondary h-9 px-3 rounded-xl text-xs font-semibold"
+              >
+                Hoje
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setIsComposerOpen((prev) => !prev)}
+              className="app-btn-primary h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Novo compromisso</span>
+            </button>
+          </div>
+        </div>
+
+        {/* ===================== CORPO: GRADE MENSAL + PAINEL DO DIA ===================== */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 xl:gap-6 items-start">
+          {/* COLUNA ESQUERDA: KPIs COMPACTOS + GRADE */}
+          <div className="xl:col-span-7 flex flex-col gap-4">
+            {/* Faixa horizontal enxuta de KPIs do mês */}
+            <div className="app-inset border rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                <span className="text-[15px] font-semibold text-emerald-400 tabular-nums">
                   {monthTotalRevisions}
                 </span>
+                <span className="text-xs t-muted">revisões no mês</span>
               </div>
-              <div className="app-inset border rounded-2xl px-3.5 py-2.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Dias Ativos
-                </span>
-                <span className="text-xl font-black text-slate-100 tabular-nums">
+
+              <div className="hidden sm:block h-4 w-px app-divider-bg" />
+
+              <div className="flex items-center gap-2">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: 'var(--accent-primary)' }}
+                />
+                <span className="text-[15px] font-semibold t-main tabular-nums">
                   {monthActiveDays}
-                  <span className="text-xs font-semibold text-slate-500 ml-1">
+                  <span className="text-xs font-medium t-faint">
                     /{daysInMonth}
                   </span>
                 </span>
+                <span className="text-xs t-muted">dias ativos</span>
               </div>
-              <div className="app-inset border rounded-2xl px-3.5 py-2.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Tarefas Concluídas
-                </span>
-                <span className="text-xl font-black text-amber-400 tabular-nums">
+
+              <div className="hidden sm:block h-4 w-px app-divider-bg" />
+
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                <span className="text-[15px] font-semibold text-amber-400 tabular-nums">
                   {monthCompletedTasks}
                 </span>
+                <span className="text-xs t-muted">tarefas feitas</span>
               </div>
             </div>
 
             <div>
-              <div className="grid grid-cols-7 gap-2 mb-2">
+              <div className="grid grid-cols-7 gap-1.5 sm:gap-2 mb-2">
                 {WEEKDAY_SHORT.map((day) => (
                   <div
                     key={day}
-                    className="text-center text-[10px] font-extrabold text-slate-400 uppercase tracking-widest"
+                    className="text-center text-[10.5px] font-semibold t-faint uppercase tracking-wider"
                   >
                     {day}
                   </div>
                 ))}
               </div>
-              <div className="grid grid-cols-7 gap-2">
+              <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
                 {calendarViewMode === 'week' ? weekCells : monthCells}
               </div>
             </div>
 
-            {/* Legenda das prioridades */}
-            <div
-              className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t text-[11px] text-slate-400"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            >
-              <div className="flex flex-wrap items-center gap-3 font-semibold">
+            {/* Legenda compacta */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t app-divider text-[11px] t-muted">
+              <div className="flex flex-wrap items-center gap-3.5 font-medium">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-rose-500" /> Alta
-                  (Urgente)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-amber-400" /> Média
-                  (Rotina)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-teal-400" /> Baixa
-                  (Opcional)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-purple-400" /> Prova
                 </span>
               </div>
+              <span className="text-[10.5px] t-faint">
+                Nr = feitas · +N = previstas
+              </span>
             </div>
           </div>
 
-          {/* COLUNA DIREITA: AGENDA DO DIA + FORMULÁRIO COM PRIORIDADES REAIS */}
-          <div className="xl:col-span-5 flex flex-col gap-4 app-inset border rounded-2xl p-4 sm:p-5">
-            <div
-              className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            >
+          {/* COLUNA DIREITA: PAINEL DO DIA SELECIONADO (2 SEÇÕES COMPACTAS) */}
+          <div className="xl:col-span-5 flex flex-col gap-3.5 app-inset border rounded-2xl p-4">
+            {/* Cabeçalho do dia */}
+            <div className="flex items-center justify-between gap-2 pb-3 border-b app-divider">
               <div>
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 block">
-                  {selectedDate === todayStr ? 'Hoje • ' : ''}
+                <span className="app-eyebrow block">
+                  {selectedIsToday ? 'Hoje · ' : ''}
                   {selectedWeekdayName}
                 </span>
-                <h4 className="text-lg font-black text-slate-100 mt-0.5">
+                <h4 className="text-[18px] font-semibold t-main tracking-[-0.02em] mt-0.5 tabular-nums">
                   {formattedSelectedDate}
                 </h4>
               </div>
 
-              <div className="flex items-center gap-1.5">
-                {!selectedIsFuture && (
-                  <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 rounded-xl">
-                    {selectedCount} rev.
-                  </span>
-                )}
-                {(selectedIsFuture || selectedDate === todayStr) &&
-                  selectedForecastCount > 0 && (
-                    <span className="text-xs font-bold glass-pill-accent px-2.5 py-1 rounded-xl">
-                      {selectedForecastCount}{' '}
-                      {selectedDate === todayStr ? 'pend.' : 'prev.'}
-                    </span>
-                  )}
-                <button
-                  type="button"
-                  onClick={() => setIsComposerOpen((prev) => !prev)}
-                  className="p-2 rounded-xl app-surface border text-slate-200 hover:text-slate-100"
-                  title={isComposerOpen ? 'Recolher formulário' : 'Novo item'}
-                >
-                  {isComposerOpen ? (
-                    <ChevronUp className="w-4 h-4" />
-                  ) : (
-                    <Plus className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
+              {selectedIsToday && (
+                <span className="app-chip app-chip-accent">Dia atual</span>
+              )}
             </div>
 
-            {selectedCanRecover && (
-              <button
-                type="button"
-                onClick={() => setStreakRecoveryDate(selectedDate)}
-                className="w-full flex items-center justify-center gap-2 text-xs font-bold glass-pill-accent hover:opacity-90 px-3.5 py-2 rounded-xl transition-all"
-              >
-                <History className="w-4 h-4" /> Recuperar Ofensiva deste dia
-              </button>
-            )}
+            {/* SEÇÃO 1: REVISÕES PREVISTAS DO DIA */}
+            <div className="app-surface border rounded-xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="app-eyebrow">
+                  {selectedIsPast
+                    ? 'Revisões do dia'
+                    : 'Revisões previstas do dia'}
+                </span>
+                {selectedIsToday ? (
+                  <span
+                    className={`app-chip ${
+                      todayDueCardsCount > 0 ? 'app-chip-accent' : 'chip-review'
+                    }`}
+                  >
+                    {todayDueCardsCount > 0 ? 'Pendentes' : 'Em dia'}
+                  </span>
+                ) : selectedIsFuture ? (
+                  <span className="app-chip">Previsão FSRS</span>
+                ) : (
+                  <span
+                    className={`app-chip ${
+                      selectedCount > 0 ? 'chip-review' : ''
+                    }`}
+                  >
+                    {selectedCount > 0
+                      ? 'Concluído'
+                      : selectedIsRecovered
+                      ? 'Recuperado'
+                      : 'Sem revisões'}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  {selectedIsToday ? (
+                    <>
+                      <div className="flex items-baseline gap-2">
+                        <span className="app-display text-[22px]">
+                          {todayDueCardsCount}
+                        </span>
+                        <span className="text-xs t-muted">
+                          {todayDueCardsCount === 1
+                            ? 'cartão para revisar'
+                            : 'cartões para revisar'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] t-muted mt-0.5 tabular-nums">
+                        {selectedCount} revisões concluídas hoje
+                      </p>
+                    </>
+                  ) : selectedIsFuture ? (
+                    <>
+                      <div className="flex items-baseline gap-2">
+                        <span className="app-display text-[22px]">
+                          {selectedForecastCount}
+                        </span>
+                        <span className="text-xs t-muted">
+                          {selectedForecastCount === 1
+                            ? 'revisão prevista'
+                            : 'revisões previstas'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] t-muted mt-0.5">
+                        Estimativa baseada nos intervalos FSRS ativos
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-baseline gap-2">
+                        <span className="app-display text-[22px]">
+                          {selectedCount}
+                        </span>
+                        <span className="text-xs t-muted">
+                          {selectedCount === 1
+                            ? 'revisão registrada'
+                            : 'revisões registradas'}
+                        </span>
+                      </div>
+                      {selectedIsRecovered && selectedCount === 0 && (
+                        <p className="text-[11px] t-accent mt-0.5">
+                          Dia protegido por recuperação de ofensiva
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {selectedIsToday && startReview && (
+                  <button
+                    type="button"
+                    disabled={todayDueCardsCount === 0}
+                    onClick={() => startReview(null, false, null, true)}
+                    className={`shrink-0 h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
+                      todayDueCardsCount > 0
+                        ? 'app-btn-primary'
+                        : 'app-btn-disabled'
+                    }`}
+                  >
+                    <Play className="w-3 h-3 fill-current" />
+                    Revisar
+                  </button>
+                )}
+
+                {selectedCanRecover && (
+                  <button
+                    type="button"
+                    onClick={() => setStreakRecoveryDate(selectedDate)}
+                    className="shrink-0 h-8 px-2.5 rounded-lg text-[11px] font-semibold glass-pill-accent inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity"
+                  >
+                    <History className="w-3.5 h-3.5" /> Recuperar
+                  </button>
+                )}
+              </div>
+            </div>
 
             {overdueTasks.length > 0 && (
               <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-3.5 py-2.5 flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-amber-400">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-400">
                     <AlertCircle className="w-4 h-4 shrink-0" />
                     <span>
                       {overdueTasks.length === 1
@@ -1535,14 +1639,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowOverdueDetails((prev) => !prev)}
-                      className="text-[11px] font-bold text-amber-400 px-2 py-0.5 rounded bg-amber-500/15"
+                      className="text-[11px] font-semibold text-amber-400 px-2 py-0.5 rounded-md bg-amber-500/15"
                     >
                       {showOverdueDetails ? 'Ocultar' : 'Ver'}
                     </button>
                     <button
                       type="button"
                       onClick={handleMoveAllOverdueToToday}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold bg-amber-500 text-slate-950 px-2.5 py-0.5 rounded"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold bg-amber-500 text-slate-950 px-2.5 py-0.5 rounded-md"
                     >
                       Trazer p/ Hoje <ArrowRight className="w-3 h-3" />
                     </button>
@@ -1558,8 +1662,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
                           key={`${originDate}-${item.id}`}
                           className={`flex items-center justify-between gap-2 app-surface border ${pMeta.stripeCls} rounded-lg px-2.5 py-1.5 text-xs`}
                         >
-                          <span className="text-slate-100 truncate font-medium">
-                            <strong className="text-amber-400 mr-1.5">
+                          <span className="t-main truncate font-medium">
+                            <strong className="text-amber-400 mr-1.5 tabular-nums">
                               {originDate.split('-').reverse().slice(0, 2).join('/')}
                             </strong>
                             {item.title}
@@ -1570,7 +1674,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                               onClick={() =>
                                 handleCompleteSingleOverdue(originDate, item)
                               }
-                              className="p-1 text-slate-400 hover:text-emerald-400"
+                              className="p-1 t-muted hover:text-emerald-400"
                               title="Concluir"
                             >
                               <Check className="w-3.5 h-3.5" />
@@ -1580,7 +1684,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                               onClick={() =>
                                 handleMoveSingleOverdueToToday(originDate, item)
                               }
-                              className="text-[10px] font-bold glass-pill-accent px-2 py-0.5 rounded"
+                              className="text-[10.5px] font-semibold glass-pill-accent px-2 py-0.5 rounded-md"
                             >
                               Hoje
                             </button>
@@ -1609,7 +1713,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <GraduationCap className="w-4 h-4 text-purple-400 shrink-0" />
-                  <span className="text-xs font-bold text-slate-100 truncate">
+                  <span className="text-xs font-semibold t-main truncate">
                     {nextUpcomingExam.exam.title}
                   </span>
                 </div>
@@ -1620,13 +1724,13 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       nextUpcomingExam.exam
                     );
                   return (
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold">
-                      <span className="bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded">
+                    <div className="flex items-center gap-1.5 text-[10.5px] font-semibold">
+                      <span className="bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded-md tabular-nums">
                         {daysLeft === 0 ? 'Hoje!' : `${daysLeft}d`}
                       </span>
                       {newPerDay > 0 && (
                         <span
-                          className="text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded"
+                          className="app-chip chip-review"
                           title={
                             hasSafetyBuffer
                               ? 'Prioridade Alta: inclui margem de 2 dias antes da prova para revisão final'
@@ -1642,21 +1746,45 @@ export const StatsView: React.FC<StatsViewProps> = ({
               </div>
             )}
 
-            {/* Formulário de agendamento */}
-            {isComposerOpen && (
-              <form
-                onSubmit={handleSaveCalendarItem}
-                className="flex flex-col gap-2.5 app-surface p-3.5 rounded-2xl border"
-              >
+            {/* SEÇÃO 2: COMPROMISSOS & TAREFAS */}
+            <div className="app-surface border rounded-xl p-3.5 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="app-eyebrow">Compromissos & Tarefas</span>
+                  <span className="app-chip">{allSelectedDayItems.length}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsComposerOpen((prev) => !prev)}
+                  className="app-btn-soft h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1"
+                >
+                  {isComposerOpen ? (
+                    <>
+                      <ChevronUp className="w-3.5 h-3.5" /> Recolher
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-3.5 h-3.5" /> Adicionar
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Formulário de agendamento */}
+              {isComposerOpen && (
+                <form
+                  onSubmit={handleSaveCalendarItem}
+                  className="flex flex-col gap-2.5 app-inset p-3 rounded-xl border"
+                >
                 {/* Tipo do evento */}
-                <div className="grid grid-cols-3 gap-1 app-inset p-1 rounded-xl border">
+                <div className="grid grid-cols-3 gap-1 glass-segment p-1 rounded-xl">
                   <button
                     type="button"
                     onClick={() => setNewItemType('task')}
-                    className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                    className={`flex items-center justify-center gap-1.5 h-7 rounded-[7px] text-[11px] font-semibold transition-all ${
                       newItemType === 'task'
                         ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                        : 'text-slate-400 hover:text-slate-200'
+                        : 't-muted app-row-hover border border-transparent'
                     }`}
                   >
                     <CheckSquare className="w-3 h-3" /> Tarefa
@@ -1664,10 +1792,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setNewItemType('reminder')}
-                    className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                    className={`flex items-center justify-center gap-1.5 h-7 rounded-[7px] text-[11px] font-semibold transition-all ${
                       newItemType === 'reminder'
                         ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                        : 'text-slate-400 hover:text-slate-200'
+                        : 't-muted app-row-hover border border-transparent'
                     }`}
                   >
                     <Bell className="w-3 h-3" /> Lembrete
@@ -1678,17 +1806,17 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       setNewItemType('exam');
                       setNewItemRecurrence('none');
                     }}
-                    className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                    className={`flex items-center justify-center gap-1.5 h-7 rounded-[7px] text-[11px] font-semibold transition-all ${
                       newItemType === 'exam'
                         ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30'
-                        : 'text-slate-400 hover:text-slate-200'
+                        : 't-muted app-row-hover border border-transparent'
                     }`}
                   >
                     <GraduationCap className="w-3 h-3" /> Prova
                   </button>
                 </div>
 
-                {/* Seletor claro das 3 Prioridades com explicação funcional */}
+                {/* Seletor das 3 Prioridades */}
                 <div className="space-y-1">
                   <div className="grid grid-cols-3 gap-1.5">
                     {(['low', 'normal', 'high'] as EventPriority[]).map((p) => {
@@ -1699,10 +1827,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
                           key={p}
                           type="button"
                           onClick={() => setNewItemPriority(p)}
-                          className={`py-1.5 px-2 rounded-xl text-[11px] font-extrabold border transition-all ${
-                            active
-                              ? meta.selectorActiveCls
-                              : 'app-inset text-slate-400 hover:text-slate-200'
+                          className={`h-7 px-2 rounded-lg text-[11px] font-semibold border transition-all ${
+                            active ? meta.selectorActiveCls : 'app-btn-soft'
                           }`}
                         >
                           {meta.label}
@@ -1710,7 +1836,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       );
                     })}
                   </div>
-                  <p className="text-[10px] text-slate-400 px-1">
+                  <p className="text-[10.5px] t-muted px-0.5">
                     {PRIORITY_META[newItemPriority].shortDesc}
                   </p>
                 </div>
@@ -1726,17 +1852,17 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       ? 'Título do lembrete...'
                       : 'Nome da prova ou avaliação...'
                   }
-                  className="w-full app-inset border text-slate-100 text-xs sm:text-sm rounded-xl px-3 py-2 focus:outline-none"
+                  className="app-input-inset w-full h-9 text-xs sm:text-[13px] rounded-xl px-3"
                 />
 
                 <div className="relative">
-                  <AlignLeft className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                  <AlignLeft className="w-3.5 h-3.5 t-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
                   <input
                     type="text"
                     value={newItemNotes}
                     onChange={(e) => setNewItemNotes(e.target.value)}
                     placeholder="Observação opcional..."
-                    className="w-full app-inset border text-slate-200 text-xs rounded-xl py-2 pl-8 pr-3 focus:outline-none"
+                    className="app-input-inset w-full h-9 text-xs rounded-xl pl-8 pr-3"
                   />
                 </div>
 
@@ -1749,7 +1875,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                     className="w-full"
                     menuMinWidth={220}
                     options={[
-                      { value: '', label: 'Sem vínculo com baralho' },
+                      { value: '', label: 'Sem vínculo' },
                     ]}
                     groups={[
                       ...(folders.length > 0
@@ -1817,10 +1943,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
                           key={label}
                           type="button"
                           onClick={() => toggleWeekdaySelection(idx)}
-                          className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all ${
-                            active
-                              ? 'glass-segment-active'
-                              : 'app-inset text-slate-400'
+                          className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold border transition-all ${
+                            active ? 'glass-segment-active' : 'app-btn-soft'
                           }`}
                         >
                           {label}
@@ -1835,7 +1959,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                     type="time"
                     value={newItemTime}
                     onChange={(e) => setNewItemTime(e.target.value)}
-                    className="app-inset border text-slate-200 text-xs rounded-xl px-2.5 py-1.5 focus:outline-none"
+                    className="app-input-inset h-8 text-xs rounded-lg px-2.5 tabular-nums"
                     title="Horário opcional"
                   />
 
@@ -1844,7 +1968,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => resetFormInputs(selectedDate)}
-                        className="px-3 py-1.5 text-xs font-bold text-slate-400 hover:text-slate-100 app-inset border rounded-xl"
+                        className="app-btn-secondary h-8 px-3 text-xs font-medium rounded-lg"
                       >
                         Cancelar
                       </button>
@@ -1852,10 +1976,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
                     <button
                       type="submit"
                       disabled={!newItemTitle.trim()}
-                      className={`px-4 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
+                      className={`h-8 px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 ${
                         newItemTitle.trim()
-                          ? 'app-btn-primary active:scale-95'
-                          : 'app-inset border text-slate-500 cursor-not-allowed'
+                          ? 'app-btn-primary'
+                          : 'app-btn-disabled'
                       }`}
                     >
                       {editingItemId ? (
@@ -1873,9 +1997,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
               </form>
             )}
 
-            {/* Barra de Filtro e Ordenação por Prioridade da Lista */}
+            {/* Barra de Filtro e Ordenação por Prioridade */}
             {allSelectedDayItems.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                 <div className="flex items-center gap-1">
                   {(
                     [
@@ -1889,10 +2013,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       key={f.id}
                       type="button"
                       onClick={() => setPriorityFilter(f.id)}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-all ${
+                      className={`h-7 px-2 rounded-lg text-[11px] font-semibold border transition-all ${
                         priorityFilter === f.id
-                          ? 'app-surface text-slate-100 shadow-sm'
-                          : 'text-slate-400 border-transparent hover:text-slate-200'
+                          ? 'glass-segment-active'
+                          : 't-muted border-transparent app-row-hover'
                       }`}
                     >
                       {f.label}
@@ -1907,7 +2031,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       prev === 'priority' ? 'time' : 'priority'
                     )
                   }
-                  className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400 hover:text-slate-100 px-2 py-1 rounded-lg app-surface border"
+                  className="app-btn-secondary inline-flex items-center gap-1 text-[11px] font-medium h-7 px-2 rounded-lg"
                   title="Alternar ordenação da lista"
                 >
                   <ArrowUpDown className="w-3 h-3" />
@@ -1917,14 +2041,30 @@ export const StatsView: React.FC<StatsViewProps> = ({
             )}
 
             {/* Lista de compromissos do dia */}
-            <div className="flex-grow flex flex-col gap-2 max-h-[340px] overflow-y-auto custom-scrollbar pr-1">
+            <div className="flex flex-col gap-2 max-h-[320px] overflow-y-auto custom-scrollbar pr-0.5">
               {filteredDayItems.length === 0 ? (
-                <div className="flex-grow flex flex-col items-center justify-center text-center py-8 px-4 text-xs text-slate-400 rounded-2xl border border-dashed" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <span>
-                    {allSelectedDayItems.length > 0
-                      ? 'Nenhum item nesta prioridade.'
-                      : `Sem compromissos para ${formattedSelectedDate}.`}
-                  </span>
+                <div className="app-inset border rounded-xl px-3.5 py-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium t-sec">
+                      {allSelectedDayItems.length > 0
+                        ? 'Nenhum item nesta prioridade'
+                        : 'Nenhum compromisso agendado'}
+                    </p>
+                    <p className="text-[11px] t-muted mt-0.5">
+                      {allSelectedDayItems.length > 0
+                        ? 'Altere o filtro acima para ver os demais.'
+                        : `Organize tarefas, lembretes ou provas para ${formattedSelectedDate}.`}
+                    </p>
+                  </div>
+                  {!isComposerOpen && allSelectedDayItems.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsComposerOpen(true)}
+                      className="app-btn-secondary shrink-0 h-8 px-2.5 rounded-lg text-[11.5px] font-semibold inline-flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5 t-accent-strong" /> Tarefa
+                    </button>
+                  )}
                 </div>
               ) : (
                 filteredDayItems.map((item) => {
@@ -1975,20 +2115,19 @@ export const StatsView: React.FC<StatsViewProps> = ({
                           <div className="min-w-0 flex-grow">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span
-                                className={`text-xs sm:text-sm font-bold break-words ${
+                                className={`text-xs sm:text-[13px] font-semibold break-words ${
                                   isTask && item.isCompletedOnDate
-                                    ? 'line-through text-slate-500'
-                                    : 'text-slate-100'
+                                    ? 'line-through t-faint'
+                                    : 't-main'
                                 }`}
                               >
                                 {item.title}
                               </span>
 
-                              {/* Badge clicável de prioridade para todos os 3 níveis */}
                               <button
                                 type="button"
                                 onClick={() => handleCycleItemPriority(item)}
-                                className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded border transition-colors ${pMeta.badgeCls}`}
+                                className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md border transition-colors ${pMeta.badgeCls}`}
                                 title="Clique para alternar prioridade (Baixa / Média / Alta)"
                               >
                                 {pMeta.label}
@@ -1996,30 +2135,30 @@ export const StatsView: React.FC<StatsViewProps> = ({
                             </div>
 
                             {item.notes && (
-                              <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                              <p className="text-[11.5px] t-muted mt-0.5 leading-snug">
                                 {item.notes}
                               </p>
                             )}
 
                             <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                               {item.time && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-300 app-inset px-2 py-0.5 rounded border">
+                                <span className="app-chip gap-1">
                                   <Clock className="w-2.5 h-2.5" />
                                   {item.time}
                                 </span>
                               )}
                               {hasRecurrence && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20">
+                                <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded-md border border-cyan-500/20">
                                   <Repeat className="w-2.5 h-2.5" />
                                   {formatRecurrenceBadge(item)}
                                 </span>
                               )}
                               {linkedTarget && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-300 app-inset px-2 py-0.5 rounded border">
+                                <span className="app-chip gap-1">
                                   {linkedTarget.kind === 'deck' ? (
-                                    <BookOpen className="w-2.5 h-2.5 text-indigo-400" />
+                                    <BookOpen className="w-2.5 h-2.5 t-accent-strong" />
                                   ) : (
-                                    <FolderIcon className="w-2.5 h-2.5 text-indigo-400" />
+                                    <FolderIcon className="w-2.5 h-2.5 t-accent-strong" />
                                   )}
                                   {linkedTarget.name}
                                 </span>
@@ -2029,7 +2168,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                                 linkedTarget &&
                                 examMetrics.daysLeft > 0 &&
                                 examMetrics.newPerDay > 0 && (
-                                  <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">
+                                  <span className="app-chip chip-review">
                                     ~{examMetrics.newPerDay} novos/dia
                                     {examMetrics.hasSafetyBuffer
                                       ? ' (c/ margem)'
@@ -2052,10 +2191,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
                                 }
                               }}
                               disabled={linkedTarget.dueCardsCount === 0}
-                              className={`p-1.5 rounded-lg transition-all ${
+                              className={`w-7 h-7 rounded-lg flex items-center justify-center ${
                                 linkedTarget.dueCardsCount > 0
                                   ? 'app-btn-primary'
-                                  : 'app-inset border text-slate-500 cursor-not-allowed'
+                                  : 'app-btn-disabled'
                               }`}
                               title={
                                 linkedTarget.dueCardsCount > 0
@@ -2063,13 +2202,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
                                   : 'Sem pendentes agora'
                               }
                             >
-                              <Play className="w-3.5 h-3.5 fill-current" />
+                              <Play className="w-3 h-3 fill-current" />
                             </button>
                           )}
                           <button
                             type="button"
                             onClick={() => handleStartEditItem(item)}
-                            className="p-1.5 text-slate-400 hover:text-slate-100 rounded-lg transition-colors"
+                            className="app-icon-btn"
+                            style={{ width: 28, height: 28, borderRadius: 8 }}
                             title="Editar"
                           >
                             <Pencil className="w-3.5 h-3.5" />
@@ -2077,7 +2217,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleDeleteButtonClick(item)}
-                            className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg transition-colors"
+                            className="app-icon-btn is-danger"
+                            style={{ width: 28, height: 28, borderRadius: 8 }}
                             title="Excluir"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -2087,21 +2228,21 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
                       {isConfirmingDelete && hasRecurrence && (
                         <div className="flex flex-wrap items-center justify-between gap-2 bg-rose-500/10 border border-rose-500/30 rounded-xl px-2.5 py-2 text-[11px] mt-1">
-                          <span className="text-rose-400 font-bold">
+                          <span className="text-rose-400 font-semibold">
                             Excluir recorrência:
                           </span>
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => handleDeleteOnlyThisDate(item)}
-                              className="px-2 py-1 rounded-lg font-bold app-surface border text-slate-200"
+                              className="app-btn-secondary h-7 px-2.5 rounded-lg font-semibold"
                             >
                               Só hoje
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteEntireSeries(item)}
-                              className="px-2 py-1 rounded-lg font-bold bg-rose-600 text-white"
+                              className="app-btn-danger h-7 px-2.5 rounded-lg font-semibold"
                             >
                               Série toda
                             </button>
@@ -2112,6 +2253,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   );
                 })
               )}
+            </div>
             </div>
           </div>
         </div>
@@ -2132,14 +2274,12 @@ export const StatsView: React.FC<StatsViewProps> = ({
     const { gCardsCount, gStats, totalC, masteryPct } = masteryData;
 
     return (
-      <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col h-full justify-between">
+      <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col h-full justify-between">
         <div className="flex justify-between items-center mb-4">
-          <h3 className="text-lg font-black text-slate-100 flex items-center gap-2">
-            <PieChart className="w-5 h-5 text-cyan-400" /> Domínio Global
+          <h3 className="text-[16px] font-semibold t-main tracking-[-0.015em] flex items-center gap-2">
+            <PieChart className="w-4 h-4 text-cyan-400" /> Domínio Global
           </h3>
-          <span className="text-xs font-bold text-slate-300 app-inset border px-2.5 py-1 rounded-xl">
-            {gCardsCount} cartões
-          </span>
+          <span className="app-chip px-2.5 h-6">{gCardsCount} cartões</span>
         </div>
 
         <div className="flex items-center gap-5 my-2">
@@ -2150,45 +2290,46 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 cy="18"
                 r="15.5"
                 fill="none"
-                stroke="rgba(148,163,184,0.18)"
-                strokeWidth="3.5"
+                className="app-ring-track"
+                strokeWidth="3.2"
               />
-              <circle
-                cx="18"
-                cy="18"
-                r="15.5"
-                fill="none"
-                stroke="var(--accent-primary)"
-                strokeWidth="3.5"
-                strokeLinecap="round"
-                strokeDasharray={`${masteryPct}, 100`}
-              />
+              {masteryPct > 0 && (
+                <circle
+                  cx="18"
+                  cy="18"
+                  r="15.5"
+                  fill="none"
+                  className="app-ring-value"
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                  strokeDasharray={`${masteryPct}, 100`}
+                />
+              )}
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-lg font-black text-slate-100 leading-none">
-                {masteryPct}%
-              </span>
-              <span className="text-[9px] font-bold uppercase text-slate-400 mt-0.5">
+              <span className="app-display text-[18px]">{masteryPct}%</span>
+              <span className="text-[9.5px] font-medium t-muted mt-0.5">
                 Prontos
               </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 flex-grow">
+          <div className="grid grid-cols-2 gap-2 flex-grow">
             {[
-              { label: 'Novos', val: gStats.new, color: 'text-blue-400' },
-              { label: 'Aprender', val: gStats.learning, color: 'text-rose-400' },
-              { label: 'Revisar', val: gStats.review, color: 'text-emerald-400' },
-              { label: 'Prontos', val: gStats.learned, color: 'text-cyan-400' },
+              { label: 'Novos', val: gStats.new, color: 'text-blue-400', dot: 'dot-new' },
+              { label: 'Aprender', val: gStats.learning, color: 'text-rose-400', dot: 'dot-learn' },
+              { label: 'Revisar', val: gStats.review, color: 'text-emerald-400', dot: 'dot-review' },
+              { label: 'Prontos', val: gStats.learned, color: 'text-cyan-400', dot: 'bg-cyan-400' },
             ].map((st) => (
               <div
                 key={st.label}
-                className="app-inset border rounded-xl p-2.5"
+                className="app-inset border rounded-xl px-3 py-2"
               >
-                <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium t-muted">
+                  <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
                   {st.label}
                 </span>
-                <span className={`text-base font-black ${st.color} tabular-nums`}>
+                <span className={`app-display text-[17px] block mt-1 ${st.color}`}>
                   {st.val}
                 </span>
               </div>
@@ -2196,7 +2337,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
           </div>
         </div>
 
-        <div className="w-full flex h-2 rounded-full overflow-hidden app-inset border mt-4">
+        <div className="w-full flex h-2 rounded-full overflow-hidden app-inset border app-divider mt-4">
           <div
             className="bg-blue-500"
             style={{ width: `${(gStats.new / totalC) * 100}%` }}
@@ -2308,17 +2449,13 @@ export const StatsView: React.FC<StatsViewProps> = ({
     const { buckets, max } = forecastData;
 
     return (
-      <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col h-full">
+      <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col h-full">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
-          <h3 className="text-lg font-black text-slate-100 flex items-center gap-2">
-            <BarChart2
-              className="w-5 h-5"
-              style={{ color: 'var(--accent-primary)' }}
-            />{' '}
-            Previsão de Carga
+          <h3 className="text-[16px] font-semibold t-main tracking-[-0.015em] flex items-center gap-2">
+            <BarChart2 className="w-4 h-4 t-accent-strong" /> Previsão de Carga
           </h3>
 
-          <div className="flex items-center gap-1 glass-segment rounded-xl text-xs p-1">
+          <div className="flex items-center gap-1 glass-segment rounded-xl text-xs p-1 h-9">
             {[
               { id: 'week', label: '7 Dias' },
               { id: 'month', label: '30 Dias' },
@@ -2328,10 +2465,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 key={p.id}
                 type="button"
                 onClick={() => setForecastPeriod(p.id)}
-                className={`px-3 py-1.5 rounded-lg font-semibold border transition-all ${
+                className={`h-7 px-3 rounded-[7px] font-semibold border transition-all ${
                   forecastPeriod === p.id
                     ? 'glass-segment-active'
-                    : 'border-transparent text-slate-400 hover:text-slate-100'
+                    : 'border-transparent t-muted app-row-hover'
                 }`}
               >
                 {p.label}
@@ -2354,7 +2491,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   key={i}
                   className="relative flex flex-col items-center flex-1 min-w-0 h-full justify-end group/bar"
                 >
-                  <div className="absolute bottom-full mb-2 opacity-0 group-hover/bar:opacity-100 transition-opacity app-tooltip border text-slate-100 text-xs font-bold px-2.5 py-1 rounded-xl pointer-events-none whitespace-nowrap z-50">
+                  <div className="absolute bottom-full mb-2 opacity-0 group-hover/bar:opacity-100 transition-opacity app-menu t-main text-xs font-semibold px-2.5 py-1 rounded-xl pointer-events-none whitespace-nowrap z-50 tabular-nums">
                     {b.count} cartões ({b.label})
                   </div>
 
@@ -2364,14 +2501,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       style={{
                         height: `${height}%`,
                         background:
-                          'linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 45%), var(--accent-primary)',
-                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35)',
+                          'linear-gradient(180deg, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0) 45%), var(--accent-primary)',
+                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.32)',
                       }}
                     />
                   </div>
                   <div className="relative w-full h-4 mt-2 flex items-center justify-center">
                     {showLabel && (
-                      <span className="absolute text-[10px] font-bold text-slate-400 uppercase whitespace-nowrap">
+                      <span className="absolute text-[10px] font-medium t-faint uppercase whitespace-nowrap">
                         {b.label}
                       </span>
                     )}
@@ -2462,23 +2599,34 @@ export const StatsView: React.FC<StatsViewProps> = ({
   }, [activityMap, streakRecoveries, dailyGoal]);
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 sm:gap-6 mb-8 pb-10">
-      <div className="xl:col-span-3">{renderCalendar()}</div>
-      <div className="xl:col-span-1">{renderMastery()}</div>
-      <div className="xl:col-span-2">{renderForecast()}</div>
-      <div className="xl:col-span-3">
-        <AnnualHeatmapCard
-          weeks={annualHeatmapData.weeks}
-          studiedDaysYear={annualHeatmapData.studiedDaysYear}
-          totalYearRevisions={annualHeatmapData.totalYearRevisions}
-          bestDayName={annualHeatmapData.bestDayName}
-          annualConsistencyPct={annualHeatmapData.annualConsistencyPct}
-          currentStreak={calculateStreak()}
-          longestStreak={calculateLongestStreak()}
-          hasStudiedToday={getDailyCount(getTodayStr()) > 0}
-          thresholds={annualHeatmapData.thresholds}
-          maxDailyYear={annualHeatmapData.maxDailyYear}
-        />
+    <div className="space-y-6 sm:space-y-8 pb-6 animate-in fade-in duration-300">
+      <div>
+        <p className="text-[13px] font-medium t-muted">
+          Rotina, metas e constância anual
+        </p>
+        <h1 className="mt-1 text-[30px] sm:text-[34px] font-semibold t-main tracking-[-0.03em] leading-[1.1]">
+          Calendário
+        </h1>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-5">
+        <div className="xl:col-span-3">{renderCalendar()}</div>
+        <div className="xl:col-span-1">{renderMastery()}</div>
+        <div className="xl:col-span-2">{renderForecast()}</div>
+        <div className="xl:col-span-3">
+          <AnnualHeatmapCard
+            weeks={annualHeatmapData.weeks}
+            studiedDaysYear={annualHeatmapData.studiedDaysYear}
+            totalYearRevisions={annualHeatmapData.totalYearRevisions}
+            bestDayName={annualHeatmapData.bestDayName}
+            annualConsistencyPct={annualHeatmapData.annualConsistencyPct}
+            currentStreak={calculateStreak()}
+            longestStreak={calculateLongestStreak()}
+            hasStudiedToday={getDailyCount(getTodayStr()) > 0}
+            thresholds={annualHeatmapData.thresholds}
+            maxDailyYear={annualHeatmapData.maxDailyYear}
+          />
+        </div>
       </div>
     </div>
   );

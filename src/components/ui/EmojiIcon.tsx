@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CUSTOM_ICON_RENDERERS } from '../../constants/icons';
 
 const REGIONAL_START = 0x1f1e6;
 const REGIONAL_END = 0x1f1ff;
@@ -62,11 +63,11 @@ export function voiceLangToFlagCode(langCode?: string | null): string | null {
 }
 
 const SIZE_MAP = {
-  xs: { w: 15, h: 11, textCls: 'text-xs' },
-  sm: { w: 18, h: 13, textCls: 'text-sm' },
-  md: { w: 22, h: 16, textCls: 'text-base' },
-  lg: { w: 26, h: 19, textCls: 'text-xl' },
-  xl: { w: 30, h: 22, textCls: 'text-2xl' },
+  xs: { w: 15, h: 11, iconPx: 14, textCls: 'text-xs' },
+  sm: { w: 18, h: 13, iconPx: 16, textCls: 'text-sm' },
+  md: { w: 22, h: 16, iconPx: 19, textCls: 'text-base' },
+  lg: { w: 26, h: 19, iconPx: 22, textCls: 'text-xl' },
+  xl: { w: 30, h: 22, iconPx: 26, textCls: 'text-2xl' },
 } as const;
 
 export type EmojiIconSize = keyof typeof SIZE_MAP;
@@ -452,8 +453,10 @@ interface EmojiIconProps {
 }
 
 /**
- * Renderiza ícones de coleções/baralhos: se for emoji de bandeira (ex.: 🇧🇷, 🇨🇳, 🇺🇸),
- * exibe um SVG vetorial colorido compatível com Windows; caso contrário, renderiza o emoji normal.
+ * Renderiza ícones de coleções/baralhos:
+ * - chaves curadas "icon:*" -> ícone Lucide ou SVG inline padronizado
+ * - emojis de bandeira (ex.: 🇧🇷, 🇨🇳, 🇺🇸) -> SVG vetorial colorido compatível com Windows
+ * - emojis legados (ex.: 📚, 🧠, ⚖️) -> mantidos intactos para retrocompatibilidade
  */
 export const EmojiIcon: React.FC<EmojiIconProps> = ({
   icon,
@@ -461,11 +464,26 @@ export const EmojiIcon: React.FC<EmojiIconProps> = ({
   className = '',
 }) => {
   if (!icon) return null;
+  const dims = SIZE_MAP[size];
+
+  if (icon.startsWith('icon:')) {
+    const IconComp = CUSTOM_ICON_RENDERERS[icon];
+    if (IconComp) {
+      return (
+        <span
+          className={`inline-flex items-center justify-center shrink-0 leading-none select-none ${className}`}
+        >
+          <IconComp size={dims.iconPx} />
+        </span>
+      );
+    }
+  }
+
   const flagCode = extractFlagIsoCode(icon);
   if (flagCode) {
     return <FlagSvg code={flagCode} size={size} className={className} />;
   }
-  const dims = SIZE_MAP[size];
+
   return (
     <span
       className={`inline-flex items-center justify-center leading-none select-none ${dims.textCls} ${className}`}

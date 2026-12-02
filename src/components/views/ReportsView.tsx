@@ -462,19 +462,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       : 0;
 
   let calibrationLabel: string | null = null;
-  let calibrationColor = 'text-slate-400 bg-slate-800/80 border-slate-700';
+  let calibrationColor = 'app-chip';
   if (trueRetention !== 'N/A' && avgRetention !== 'N/A') {
     const diff = parseFloat(trueRetention) - parseFloat(avgRetention);
     if (Math.abs(diff) <= 4.0) {
       calibrationLabel = 'Calibrado';
-      calibrationColor =
-        'text-emerald-300 bg-emerald-500/15 border-emerald-500/30';
+      calibrationColor = 'app-chip chip-review';
     } else if (diff > 4.0) {
       calibrationLabel = `+${diff.toFixed(0)}% acima`;
-      calibrationColor = 'text-cyan-300 bg-cyan-500/15 border-cyan-500/30';
+      calibrationColor = 'app-chip chip-new';
     } else {
       calibrationLabel = `${diff.toFixed(0)}% abaixo`;
-      calibrationColor = 'text-amber-300 bg-amber-500/15 border-amber-500/30';
+      calibrationColor = 'text-amber-400 bg-amber-500/15 border-amber-500/30';
     }
   }
 
@@ -512,20 +511,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       : null;
 
   return (
-    <div className="animate-in fade-in duration-300 pb-10 space-y-6">
-      {/* BARRA SUPERIOR DE FILTROS (z-30 garante que o menu flutue sobre os KPIs animados) */}
-      <div className="relative z-30 flex flex-col gap-3.5 vivid-card p-4 sm:p-5 rounded-2xl border">
-        <div className="flex flex-col lg:flex-row justify-between items-stretch lg:items-center gap-4">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-slate-400" /> Desempenho FSRS
-            </h2>
-            <span className="text-xs font-semibold text-slate-400 app-inset border px-2.5 py-1 rounded-lg sm:hidden">
-              {targetCards.length} cartões
-            </span>
+    <div className="animate-in fade-in duration-300 pb-6 space-y-6 sm:space-y-8">
+      {/* CABEÇALHO + BARRA DE FILTROS (z-30 garante que o menu flutue sobre os KPIs) */}
+      <div className="relative z-30 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[13px] font-medium t-muted">
+              Análise FSRS · {targetCards.length}{' '}
+              {targetCards.length === 1 ? 'cartão' : 'cartões'} no escopo
+            </p>
+            <h1 className="mt-1 text-[30px] sm:text-[34px] font-semibold t-main tracking-[-0.03em] leading-[1.1] flex items-center gap-2.5">
+              Desempenho
+            </h1>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
             {/* SELETOR AVANÇADO MULTISSELEÇÃO DE BARALHOS E COLEÇÕES */}
             <div
               ref={filterPopoverRef}
@@ -534,34 +534,31 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIsFilterOpen((prev) => !prev)}
-                className={`w-full sm:min-w-[275px] sm:max-w-[360px] flex items-center justify-between gap-2.5 py-2.5 pl-3.5 pr-3 rounded-xl border text-sm font-semibold transition-all ${
+                className={`w-full sm:min-w-[270px] sm:max-w-[350px] h-10 flex items-center justify-between gap-2.5 pl-3.5 pr-3 rounded-xl border text-[13px] font-medium transition-all ${
                   isFilterOpen
-                    ? 'app-surface text-slate-100 shadow-lg'
+                    ? 'app-surface t-main'
                     : !isAllActiveMode
-                    ? 'glass-pill-accent text-slate-100'
-                    : 'glass-segment text-slate-200 hover:text-slate-100'
+                    ? 'glass-pill-accent font-semibold'
+                    : 'app-btn-secondary t-main'
                 }`}
                 style={
                   isFilterOpen
                     ? {
-                        borderColor: 'var(--accent-primary)',
-                        boxShadow: '0 0 0 2px var(--accent-soft)',
+                        borderColor: 'var(--accent-border)',
+                        boxShadow: '0 0 0 3px var(--accent-soft)',
                       }
                     : undefined
                 }
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   {isAllActiveMode ? (
-                    <Layers className="w-4 h-4 text-slate-400 shrink-0" />
+                    <Layers className="w-4 h-4 t-muted shrink-0" />
                   ) : (
-                    <Filter
-                      className="w-4 h-4 shrink-0"
-                      style={{ color: 'var(--accent-primary)' }}
-                    />
+                    <Filter className="w-4 h-4 shrink-0 t-accent-strong" />
                   )}
 
                   {isAllActiveMode ? (
-                    <span className="truncate">Todos os Baralhos Ativos</span>
+                    <span className="truncate t-main">Todos os Baralhos Ativos</span>
                   ) : singleSelectedDeck ? (
                     <span className="truncate flex items-center gap-2">
                       <span
@@ -578,7 +575,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       {effectiveSelectedDecks.length} baralhos selecionados
                     </span>
                   ) : (
-                    <span className="truncate text-amber-300">
+                    <span className="truncate text-amber-400">
                       Selecionar baralhos...
                     </span>
                   )}
@@ -586,13 +583,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
                 <div className="flex items-center gap-1.5 shrink-0">
                   {isAllActiveMode ? (
-                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-slate-800/90 text-slate-400 border border-slate-700/60">
-                      {activeDecks.length}
-                    </span>
+                    <span className="app-chip">{activeDecks.length}</span>
                   ) : (
                     <>
                       {effectiveSelectedDecks.length > 0 && (
-                        <span className="text-[11px] font-black px-1.5 py-0.5 rounded-md glass-pill-accent">
+                        <span className="app-chip app-chip-accent">
                           {effectiveSelectedDecks.length}
                         </span>
                       )}
@@ -609,7 +604,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                             handleSelectAllActiveDefault();
                           }
                         }}
-                        className="p-1 rounded-md text-slate-400 hover:text-slate-100 app-ghost transition-colors"
+                        className="p-1 rounded-md t-muted app-ghost"
                         title="Limpar filtro e voltar para Todos os Baralhos Ativos"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -617,41 +612,33 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </>
                   )}
                   <ChevronDown
-                    className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
-                      isFilterOpen ? 'rotate-180' : ''
+                    className={`w-3.5 h-3.5 t-muted transition-transform duration-200 ${
+                      isFilterOpen ? 'rotate-180 t-accent-strong' : ''
                     }`}
-                    style={
-                      isFilterOpen
-                        ? { color: 'var(--accent-primary)' }
-                        : undefined
-                    }
                   />
                 </div>
               </button>
 
               {/* POPOVER DO FILTRO */}
               {isFilterOpen && (
-                <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-full sm:w-[410px] app-popover border rounded-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 z-50">
+                <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-full sm:w-[410px] app-menu rounded-2xl overflow-hidden z-50">
                   {/* Busca */}
-                  <div
-                    className="p-3 border-b space-y-2.5 app-inset"
-                    style={{ borderColor: 'var(--border-subtle)' }}
-                  >
+                  <div className="p-3 border-b app-divider space-y-2.5 app-inset">
                     <div className="relative">
-                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Search className="w-4 h-4 t-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
                       <input
                         ref={searchInputRef}
                         type="text"
                         value={filterQuery}
                         onChange={(e) => setFilterQuery(e.target.value)}
                         placeholder="Buscar baralho, coleção ou #tag..."
-                        className="w-full app-inset border text-slate-100 text-xs sm:text-sm rounded-xl py-2 pl-9 pr-8 focus:outline-none transition-colors"
+                        className="app-input w-full h-9 text-xs sm:text-[13px] rounded-xl pl-9 pr-8"
                       />
                       {filterQuery && (
                         <button
                           type="button"
                           onClick={() => setFilterQuery('')}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100 p-0.5"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-6 h-6 rounded-md flex items-center justify-center t-muted app-row-hover"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -663,10 +650,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <button
                         type="button"
                         onClick={handleSelectAllActiveDefault}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1 ${
+                        className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold border transition-all flex items-center gap-1 ${
                           isAllActiveMode
                             ? 'glass-segment-active'
-                            : 'app-surface text-slate-400 hover:text-slate-100'
+                            : 'app-btn-secondary'
                         }`}
                         title="Modo padrão: inclui automaticamente todos os baralhos ativos"
                       >
@@ -676,7 +663,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         type="button"
                         onClick={handleCheckAllVisible}
                         disabled={selectableDecks.length === 0}
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:text-slate-100 hover:border-slate-700 disabled:opacity-40 transition-colors"
+                        className="app-btn-soft h-7 px-2.5 rounded-lg text-[11px] font-semibold disabled:opacity-40"
                         title="Marcar todos os baralhos listados abaixo"
                       >
                         {filterQuery.trim() ? 'Marcar visíveis' : 'Marcar todos'}
@@ -685,7 +672,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         type="button"
                         onClick={handleInvertVisible}
                         disabled={selectableDecks.length === 0}
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:text-slate-100 hover:border-slate-700 disabled:opacity-40 transition-colors"
+                        className="app-btn-soft h-7 px-2.5 rounded-lg text-[11px] font-semibold disabled:opacity-40"
                         title="Inverter seleção atual"
                       >
                         Inverter
@@ -693,7 +680,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <button
                         type="button"
                         onClick={handleClearSelection}
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-400 border border-slate-800 hover:text-rose-300 hover:border-rose-500/30 transition-colors ml-auto"
+                        className="app-btn-danger-soft h-7 px-2.5 rounded-lg text-[11px] font-semibold ml-auto"
                         title="Desmarcar tudo para escolher do zero"
                       >
                         Limpar
@@ -704,7 +691,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   {/* Lista agrupada por Coleção / Pasta */}
                   <div className="max-h-[320px] overflow-y-auto custom-scrollbar p-2 space-y-2">
                     {groupedDecks.length === 0 ? (
-                      <div className="py-8 px-4 text-center text-xs text-slate-500">
+                      <div className="py-8 px-4 text-center text-xs t-muted">
                         Nenhum baralho encontrado para &ldquo;{filterQuery}&rdquo;.
                       </div>
                     ) : (
@@ -724,32 +711,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         return (
                           <div
                             key={group.key}
-                            className="rounded-xl border border-slate-800/70 bg-slate-950/35 overflow-hidden"
+                            className="rounded-xl border app-divider app-inset overflow-hidden"
                           >
                             {/* Cabeçalho clicável da Coleção / Pasta */}
                             <button
                               type="button"
                               onClick={() => handleToggleGroup(group.decks)}
-                              className="w-full px-3 py-2 bg-slate-950/75 hover:bg-slate-800/60 border-b border-slate-800/60 flex items-center justify-between gap-2 text-left transition-colors group/hdr"
+                              className="w-full px-3 py-2 app-surface border-b app-divider flex items-center justify-between gap-2 text-left transition-colors group/hdr"
                               title="Clique para marcar ou desmarcar toda esta coleção"
                             >
                               <div className="flex items-center gap-2 min-w-0">
                                 <div
                                   className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
                                     allGroupSelected
-                                      ? 'text-white border-transparent'
+                                      ? 'app-btn-primary border-transparent'
                                       : partialGroupSelected
                                       ? 'glass-pill-accent'
-                                      : 'app-inset text-transparent'
+                                      : 'app-checkbox-empty'
                                   }`}
-                                  style={
-                                    allGroupSelected
-                                      ? {
-                                          backgroundColor:
-                                            'var(--accent-primary)',
-                                        }
-                                      : undefined
-                                  }
                                 >
                                   {allGroupSelected ? (
                                     <Check className="w-3 h-3 stroke-[3]" />
@@ -757,15 +736,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                                     <Minus className="w-3 h-3 stroke-[3]" />
                                   ) : null}
                                 </div>
-                                <FolderIcon
-                                  className="w-3.5 h-3.5 shrink-0"
-                                  style={{ color: 'var(--accent-primary)' }}
-                                />
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 group-hover/hdr:text-slate-200 truncate">
+                                <FolderIcon className="w-3.5 h-3.5 shrink-0 t-accent-strong" />
+                                <span className="app-eyebrow truncate">
                                   {group.label}
                                 </span>
                               </div>
-                              <span className="text-[10px] font-bold text-slate-500 shrink-0">
+                              <span className="text-[11px] font-semibold t-faint shrink-0 tabular-nums">
                                 {!isAllActiveMode && selectedInGroup > 0
                                   ? `${selectedInGroup}/${group.decks.length}`
                                   : group.decks.length}
@@ -773,7 +749,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                             </button>
 
                             {/* Baralhos dentro da Coleção */}
-                            <div className="divide-y divide-slate-800/40">
+                            <div className="app-divide-y">
                               {group.decks.map((deck) => {
                                 const isChecked =
                                   !isAllActiveMode &&
@@ -798,19 +774,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                                       <div
                                         className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-all ${
                                           isChecked
-                                            ? 'text-white border-transparent'
-                                            : 'app-inset text-transparent'
+                                            ? 'app-btn-primary border-transparent'
+                                            : 'app-checkbox-empty'
                                         }`}
-                                        style={
-                                          isChecked
-                                            ? {
-                                                backgroundColor:
-                                                  'var(--accent-primary)',
-                                                boxShadow:
-                                                  '0 0 10px -2px var(--accent-glow)',
-                                              }
-                                            : undefined
-                                        }
                                       >
                                         <Check className="w-3 h-3 stroke-[3]" />
                                       </div>
@@ -829,18 +795,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
                                       <div className="min-w-0 flex flex-col">
                                         <span
-                                          className={`text-xs sm:text-sm font-medium truncate ${
+                                          className={`text-xs sm:text-[13px] truncate ${
                                             isChecked
-                                              ? 'text-slate-100 font-semibold'
+                                              ? 't-main font-semibold'
                                               : deck.isIgnored
-                                              ? 'text-slate-400'
-                                              : 'text-slate-200'
+                                              ? 't-muted'
+                                              : 't-sec font-medium'
                                           }`}
                                         >
                                           <TextWithFlags text={deck.name} flagSize="xs" />
                                         </span>
                                         {deck.isIgnored && (
-                                          <span className="text-[10px] font-bold text-slate-500 flex items-center gap-1">
+                                          <span className="text-[10px] font-medium t-faint flex items-center gap-1">
                                             <EyeOff className="w-2.5 h-2.5" />{' '}
                                             Ignorado
                                           </span>
@@ -854,12 +820,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                                         onClick={(e) =>
                                           handleSelectOnlyDeck(deck.id, e)
                                         }
-                                        className="opacity-0 group-hover/row:opacity-100 focus:opacity-100 px-2 py-0.5 rounded-md glass-pill-accent text-[10px] font-bold transition-all"
+                                        className="opacity-0 group-hover/row:opacity-100 focus:opacity-100 px-2 py-0.5 rounded-md glass-pill-accent text-[10px] font-semibold transition-all"
                                         title="Filtrar apenas por este baralho"
                                       >
                                         Só este
                                       </button>
-                                      <span className="text-[11px] font-semibold text-slate-500 tabular-nums min-w-[24px] text-right">
+                                      <span className="text-[11px] font-medium t-faint tabular-nums min-w-[24px] text-right">
                                         {cardsCount}
                                       </span>
                                     </div>
@@ -873,20 +839,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     )}
                   </div>
 
-                  {/* Rodapé com resumo em tempo real e opção de baralhos ignorados */}
-                  <div className="px-3.5 py-2.5 border-t border-slate-800/90 bg-slate-950/80 flex items-center justify-between gap-2">
+                  {/* Rodapé */}
+                  <div className="px-3.5 py-2.5 border-t app-divider app-inset flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[11px] font-semibold text-slate-400 truncate">
-                        <strong style={{ color: 'var(--accent-text)' }}>
+                      <span className="text-[11px] font-medium t-muted truncate">
+                        <strong className="t-accent">
                           {effectiveSelectedDecks.length}
                         </strong>{' '}
                         {effectiveSelectedDecks.length === 1
                           ? 'baralho'
                           : 'baralhos'}{' '}
-                        •{' '}
-                        <strong className="text-slate-200">
-                          {targetCards.length}
-                        </strong>{' '}
+                        ·{' '}
+                        <strong className="t-main">{targetCards.length}</strong>{' '}
                         cartões
                       </span>
 
@@ -894,10 +858,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowIgnoredDecks((prev) => !prev)}
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors shrink-0 ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-colors shrink-0 ${
                             effectiveShowIgnored
-                              ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                              : 'app-surface text-slate-400 hover:text-slate-200'
+                              ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
+                              : 'app-btn-secondary'
                           }`}
                           title="Mostrar ou ocultar baralhos marcados como ignorados"
                         >
@@ -914,7 +878,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsFilterOpen(false)}
-                      className="px-3.5 py-1.5 rounded-lg app-btn-primary text-xs font-bold transition-all shrink-0"
+                      className="h-7 px-3 rounded-lg app-btn-primary text-xs font-semibold shrink-0"
                     >
                       Concluir
                     </button>
@@ -923,8 +887,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               )}
             </div>
 
-            {/* SELETOR DE PERÍODO LIQUID GLASS ADAPTADO AO TEMA */}
-            <div className="flex items-center gap-1 glass-segment p-1 rounded-xl flex-wrap">
+            {/* SELETOR DE PERÍODO */}
+            <div className="flex items-center gap-1 glass-segment p-1 rounded-xl h-10">
               {[
                 { id: 'week', label: '7 Dias' },
                 { id: 'month', label: '30 Dias' },
@@ -936,10 +900,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     key={period.id}
                     type="button"
                     onClick={() => setReportPeriod(period.id)}
-                    className={`flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold border transition-all ${
+                    className={`flex-1 sm:flex-none h-8 px-3.5 rounded-[8px] text-xs font-semibold border transition-all ${
                       isActive
                         ? 'glass-segment-active'
-                        : 'border-transparent text-slate-400 hover:text-slate-100'
+                        : 'border-transparent t-muted app-row-hover'
                     }`}
                   >
                     {period.label}
@@ -950,48 +914,45 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </div>
 
-        {/* PÍLULAS DOS BARALHOS SELECIONADOS (aparece quando há filtro personalizado ativo) */}
+        {/* PÍLULAS DOS BARALHOS SELECIONADOS */}
         {!isAllActiveMode && (
-          <div
-            className="pt-3 border-t flex flex-wrap items-center gap-2"
-            style={{ borderColor: 'var(--border-subtle)' }}
-          >
+          <div className="vivid-card app-card-sheen border rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2">
             {effectiveSelectedDecks.length === 0 ? (
-              <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3.5 py-2 text-xs text-amber-200">
+              <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-400">
                 <span>
                   Nenhum baralho marcado no filtro personalizado. Selecione os
-                  baralhos desejados acima ou volte para todos os ativos.
+                  baralhos acima ou volte para todos os ativos.
                 </span>
                 <button
                   type="button"
                   onClick={handleSelectAllActiveDefault}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 font-bold transition-colors self-start sm:self-auto shrink-0"
+                  className="app-btn-soft inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-semibold self-start sm:self-auto shrink-0"
                 >
                   <RotateCcw className="w-3 h-3" /> Mostrar Todos os Ativos
                 </button>
               </div>
             ) : (
               <>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mr-1">
-                  Filtrando ({effectiveSelectedDecks.length}):
+                <span className="app-eyebrow mr-1">
+                  Filtrando ({effectiveSelectedDecks.length})
                 </span>
                 {effectiveSelectedDecks.map((deck) => (
                   <span
                     key={deck.id}
-                    className="inline-flex items-center gap-1.5 pl-1.5 pr-1.5 py-1 rounded-xl glass-pill-accent text-xs font-semibold text-slate-100"
+                    className="inline-flex items-center gap-1.5 pl-1.5 pr-1.5 py-1 rounded-lg glass-pill-accent text-xs font-semibold"
                   >
                     <span
-                      className={`w-4 h-4 rounded-md flex items-center justify-center shrink-0 ${
+                      className={`w-4 h-4 rounded flex items-center justify-center shrink-0 ${
                         deck.color || DECK_THEMES[0].color
                       }`}
                     >
                       <BookOpen className="w-2.5 h-2.5" />
                     </span>
-                    <span className="max-w-[190px] truncate">{deck.name}</span>
+                    <span className="max-w-[180px] truncate">{deck.name}</span>
                     <button
                       type="button"
                       onClick={() => handleRemoveChip(deck.id)}
-                      className="p-0.5 rounded-md text-slate-400 hover:text-rose-400 transition-colors"
+                      className="p-0.5 rounded hover:text-rose-400 transition-colors"
                       title={`Remover ${deck.name} do filtro`}
                     >
                       <X className="w-3 h-3" />
@@ -1001,8 +962,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <button
                   type="button"
                   onClick={handleSelectAllActiveDefault}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold app-ghost transition-colors ml-auto"
-                  style={{ color: 'var(--accent-text)' }}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-xs font-semibold t-accent app-ghost ml-auto"
                 >
                   <RotateCcw className="w-3 h-3" /> Todos os ativos
                 </button>
@@ -1012,97 +972,90 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         )}
       </div>
 
-      {/* TOPO: 4 KPIs LIMPOS E DIRETOS */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-6">
-        <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col justify-between relative overflow-hidden group animate-pop delay-100">
-          <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">
-            Revisões
-          </span>
-          <div className="text-3xl sm:text-5xl font-black text-slate-100 my-2 tabular-nums">
+      {/* TOPO: 4 KPIs REFINADOS */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="vivid-card app-hero-card app-card-sheen rounded-[20px] p-5 border flex flex-col justify-between gap-3 animate-pop delay-100">
+          <div className="flex items-center justify-between gap-2">
+            <span className="app-eyebrow">Revisões</span>
+            <TrendingUp className="w-4 h-4 t-faint" />
+          </div>
+          <div className="app-display text-[36px] sm:text-[42px]">
             {totalReviewsPeriod}
           </div>
-          <span className="text-xs text-slate-400 font-semibold">
+          <span className="text-xs t-muted font-medium">
             {reportPeriod === 'all' ? 'Total acumulado' : `Últimos ${daysCount} dias`}
           </span>
         </div>
 
-        <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col justify-between relative overflow-hidden group animate-pop delay-200">
+        <div className="vivid-card app-card-sheen rounded-[20px] p-5 border flex flex-col justify-between gap-3 animate-pop delay-200">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">
-              Retenção
-            </span>
+            <span className="app-eyebrow">Retenção</span>
             {calibrationLabel && (
               <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${calibrationColor}`}
+                className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-md border ${calibrationColor}`}
               >
                 {calibrationLabel}
               </span>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-3 my-2">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <div className="text-2xl sm:text-3xl font-black text-emerald-400">
+              <div className="app-display text-[26px] sm:text-[30px] text-emerald-400">
                 {trueRetention === 'N/A' ? '--' : `${trueRetention}%`}
               </div>
-              <span className="text-[10px] font-bold uppercase text-slate-500">
-                Real
-              </span>
+              <span className="text-[11px] font-medium t-muted">Real</span>
             </div>
-            <div className="border-l border-slate-800 pl-3">
-              <div className="text-2xl sm:text-3xl font-black text-cyan-400">
+            <div className="border-l app-divider pl-3">
+              <div className="app-display text-[26px] sm:text-[30px] text-cyan-400">
                 {avgRetention === 'N/A' ? '--' : `${avgRetention}%`}
               </div>
-              <span className="text-[10px] font-bold uppercase text-slate-500">
+              <span className="text-[11px] font-medium t-muted">
                 Curva FSRS
               </span>
             </div>
           </div>
-          <span className="text-xs text-slate-500 font-semibold">
+          <span className="text-xs t-muted font-medium">
             Meta configurada: {Math.round(desiredRetention * 100)}%
           </span>
         </div>
 
-        <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col justify-between relative overflow-hidden group animate-pop delay-200">
+        <div className="vivid-card app-card-sheen rounded-[20px] p-5 border flex flex-col justify-between gap-3 animate-pop delay-200">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">
-              Estabilidade Média
-            </span>
+            <span className="app-eyebrow">Estabilidade Média</span>
             {maxStabilityDays > 0 && (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30">
-                Máx: {Math.round(maxStabilityDays)}d
+              <span className="app-chip">
+                Máx {Math.round(maxStabilityDays)}d
               </span>
             )}
           </div>
-          <div className="flex items-baseline gap-2 my-2">
-            <span className="text-3xl sm:text-5xl font-black text-purple-400">
+          <div className="flex items-baseline gap-1.5">
+            <span className="app-display text-[36px] sm:text-[42px] text-purple-400">
               {avgStabilityDays}
             </span>
-            <span className="text-base font-bold text-slate-400">dias</span>
+            <span className="text-sm font-medium t-muted">dias</span>
           </div>
-          <span className="text-xs text-slate-500 font-semibold">
+          <span className="text-xs t-muted font-medium">
             Duração da memória ({avgStabilityExact}d)
           </span>
         </div>
 
-        <div className="vivid-card rounded-3xl p-5 sm:p-6 border flex flex-col justify-between relative overflow-hidden group animate-pop delay-300">
-          <span className="text-slate-400 text-xs font-bold uppercase tracking-wider">
-            Cartões Maduros
-          </span>
-          <div className="flex items-baseline gap-2 my-2">
-            <span className="text-3xl sm:text-5xl font-black text-amber-400">
+        <div className="vivid-card app-card-sheen rounded-[20px] p-5 border flex flex-col justify-between gap-3 animate-pop delay-300">
+          <span className="app-eyebrow">Cartões Maduros</span>
+          <div className="flex items-baseline gap-1.5">
+            <span className="app-display text-[36px] sm:text-[42px] text-amber-400">
               {maturePercent}%
             </span>
-            <span className="text-slate-500 font-bold text-sm">
+            <span className="t-muted font-medium text-sm tabular-nums">
               / {matureCount}
             </span>
           </div>
-          <span className="text-xs text-slate-500 font-semibold">
+          <span className="text-xs t-muted font-medium">
             Intervalo acima de 21 dias
           </span>
         </div>
       </div>
 
-      {/* RAIO-X POR DISCIPLINA / EDITAL (RADAR DE MATÉRIAS & GARGALOS) */}
+      {/* RAIO-X POR DISCIPLINA / EDITAL */}
       <SubjectRadarPanel
         folders={folders}
         validDecks={validDecks}
@@ -1115,18 +1068,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         openCustomStudyModal={openCustomStudyModal}
       />
 
-      {/* MEIO: DIFICULDADE E RESPOSTAS (VISUAL LIMPO) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="vivid-card rounded-3xl p-6 border flex flex-col justify-between gap-5 animate-pop delay-300">
+      {/* MEIO: DIFICULDADE E RESPOSTAS */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+        <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col justify-between gap-5 animate-pop delay-300">
           <div className="flex justify-between items-center gap-2">
-            <h3 className="text-slate-100 font-bold flex items-center gap-2 text-lg">
-              <BarChart2 className="w-5 h-5 text-purple-400" /> Dificuldade
+            <h3 className="t-main font-semibold flex items-center gap-2 text-[16px] tracking-[-0.015em]">
+              <BarChart2 className="w-4 h-4 text-purple-400" /> Dificuldade
             </h3>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-300 border border-purple-500/30">
-                Média: {avgDifficulty}
+              <span className="app-chip app-chip-accent">
+                Média {avgDifficulty}
               </span>
-              <span className="text-xs font-bold text-slate-500">
+              <span className="text-xs font-medium t-muted tabular-nums">
                 {difficultyCardsCount} cartões
               </span>
             </div>
@@ -1165,18 +1118,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   : 0;
               return (
                 <div key={idx} className="flex flex-col gap-1.5">
-                  <div className="flex justify-between items-center text-xs sm:text-sm">
-                    <span className="text-slate-300 font-semibold">{b.label}</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-slate-500 font-medium">
-                        {b.count}
-                      </span>
-                      <span className={`font-black w-10 text-right ${b.text}`}>
+                  <div className="flex justify-between items-center text-[13px]">
+                    <span className="t-sec font-medium">{b.label}</span>
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <span className="text-xs t-muted">{b.count}</span>
+                      <span className={`font-semibold w-10 text-right ${b.text}`}>
                         {pct}%
                       </span>
                     </div>
                   </div>
-                  <div className="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-slate-800/80">
+                  <div className="w-full h-2 app-inset rounded-full overflow-hidden border app-divider">
                     <div
                       className={`h-full ${b.color} rounded-full transition-all duration-700`}
                       style={{
@@ -1190,18 +1141,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </div>
 
-        <div className="vivid-card rounded-3xl p-6 border flex flex-col justify-between gap-5 animate-pop delay-300">
-          <div className="flex justify-between items-center">
-            <h3 className="text-slate-100 font-bold flex items-center gap-2 text-lg">
-              <Target className="w-5 h-5 text-rose-400" /> Respostas
+        <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col justify-between gap-5 animate-pop delay-300">
+          <div className="flex justify-between items-center gap-2">
+            <h3 className="t-main font-semibold flex items-center gap-2 text-[16px] tracking-[-0.015em]">
+              <Target className="w-4 h-4 text-rose-400" /> Respostas
             </h3>
-            <span className="text-xs font-bold text-slate-500">
+            <span className="text-xs font-medium t-muted tabular-nums">
               {totalButtonPresses} avaliações
             </span>
           </div>
 
           <div className="flex flex-col gap-5 my-auto">
-            <div className="w-full flex h-3.5 rounded-full overflow-hidden bg-slate-950 p-0.5 gap-1 border border-slate-800">
+            <div className="w-full flex h-2.5 rounded-full overflow-hidden app-inset p-0.5 gap-1 border app-divider">
               {[
                 {
                   count: buttonTotals.again,
@@ -1240,31 +1191,31 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               })}
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {[
                 {
                   label: 'Errei',
                   count: buttonTotals.again,
                   text: 'text-rose-400',
-                  border: 'border-rose-500/20',
+                  dot: 'bg-rose-400',
                 },
                 {
                   label: 'Difícil',
                   count: buttonTotals.hard,
-                  text: 'text-orange-400',
-                  border: 'border-orange-500/20',
+                  text: 'text-amber-400',
+                  dot: 'bg-amber-400',
                 },
                 {
                   label: 'Bom',
                   count: buttonTotals.good,
                   text: 'text-emerald-400',
-                  border: 'border-emerald-500/20',
+                  dot: 'bg-emerald-400',
                 },
                 {
                   label: 'Fácil',
                   count: buttonTotals.easy,
-                  text: 'text-blue-400',
-                  border: 'border-blue-500/20',
+                  text: 'text-sky-400',
+                  dot: 'bg-sky-400',
                 },
               ].map((item, idx) => {
                 const pct =
@@ -1274,15 +1225,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 return (
                   <div
                     key={idx}
-                    className={`bg-slate-950/70 border ${item.border} rounded-2xl p-3.5 flex flex-col items-center text-center`}
+                    className="app-inset border rounded-2xl p-3 flex flex-col items-center text-center"
                   >
-                    <span className="text-[11px] font-bold uppercase text-slate-400">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium t-muted">
+                      <span className={`w-1.5 h-1.5 rounded-full ${item.dot}`} />
                       {item.label}
                     </span>
-                    <span className={`text-2xl font-black mt-1 ${item.text}`}>
+                    <span className={`app-display text-[22px] mt-1.5 ${item.text}`}>
                       {pct}%
                     </span>
-                    <span className="text-[11px] text-slate-500 mt-0.5">
+                    <span className="text-[11px] t-faint mt-1 tabular-nums">
                       {item.count}
                     </span>
                   </div>
@@ -1291,14 +1243,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             </div>
 
             {interactiveAccuracyPct !== null && (
-              <div className="app-inset border rounded-2xl px-4 py-2.5 flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-400">
+              <div className="app-inset border rounded-xl px-4 py-2.5 flex items-center justify-between">
+                <span className="text-xs font-medium t-muted">
                   Acerto em Questões Interativas
                 </span>
-                <span
-                  className="text-xs font-black"
-                  style={{ color: 'var(--accent-text)' }}
-                >
+                <span className="app-chip app-chip-accent">
                   {interactiveAccuracyPct}% ({interactiveCorrectTotal}/
                   {interactiveAttemptsTotal})
                 </span>
@@ -1309,11 +1258,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       </div>
 
       {/* BASE: HISTÓRICO DE VOLUME & SAÚDE DA MEMÓRIA */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="vivid-card rounded-3xl p-6 border flex flex-col min-h-[320px] animate-pop delay-400">
-          <h3 className="text-slate-100 font-semibold flex items-center gap-2 text-lg mb-4">
-            <CalendarDays className="w-5 h-5 text-slate-400" /> Histórico de
-            Volume
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+        <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col min-h-[320px] animate-pop delay-400">
+          <h3 className="t-main font-semibold flex items-center gap-2 text-[16px] tracking-[-0.015em] mb-4">
+            <CalendarDays className="w-4 h-4 t-muted" /> Histórico de Volume
           </h3>
 
           <div className="flex-grow w-full chart-scroll-container overflow-x-auto relative pb-2 px-4 sm:px-6">
@@ -1344,7 +1292,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         offset="0%"
                         style={{
                           stopColor: 'var(--accent-primary)',
-                          stopOpacity: 0.45,
+                          stopOpacity: 0.4,
                         }}
                       />
                       <stop
@@ -1366,7 +1314,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         d={smoothLinePath}
                         fill="none"
                         stroke="var(--accent-primary)"
-                        strokeWidth="3"
+                        strokeWidth="2.5"
                         vectorEffect="non-scaling-stroke"
                         strokeLinecap="round"
                       />
@@ -1392,26 +1340,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       zIndex: 10,
                     }}
                   >
-                    <div className="absolute bottom-full mb-3 opacity-0 group-hover:opacity-100 transition-opacity duration-200 app-popover text-slate-100 text-xs font-bold px-3 py-2 rounded-xl pointer-events-none whitespace-nowrap z-20 border flex flex-col items-center gap-0.5">
-                      <span
-                        className="text-sm font-black"
-                        style={{ color: 'var(--accent-text)' }}
-                      >
+                    <div className="absolute bottom-full mb-3 opacity-0 group-hover:opacity-100 transition-opacity duration-200 app-menu t-main text-xs font-semibold px-3 py-1.5 rounded-xl pointer-events-none whitespace-nowrap z-20 flex flex-col items-center gap-0.5">
+                      <span className="text-sm font-semibold tabular-nums t-accent">
                         {p.count}
                       </span>
-                      <span className="text-[9px] text-slate-400 font-medium uppercase tracking-wider">
+                      <span className="text-[10px] t-muted font-medium">
                         {p.label}
                       </span>
                     </div>
                     <div
-                      className="w-3 h-3 rounded-full border-2 transition-all duration-300 group-hover:scale-150"
+                      className="w-2.5 h-2.5 rounded-full border-2 transition-all duration-300 group-hover:scale-150"
                       style={{
                         backgroundColor: 'var(--bg-canvas)',
                         borderColor: 'var(--accent-primary)',
                         boxShadow: '0 0 10px var(--accent-glow)',
                       }}
-                    ></div>
-                    <div className="absolute -inset-4 z-0"></div>
+                    />
+                    <div className="absolute -inset-4 z-0" />
                   </div>
                 ))}
               </div>
@@ -1422,7 +1367,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     p.showLabel && (
                       <span
                         key={`label-${i}`}
-                        className="absolute bottom-0 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap"
+                        className="absolute bottom-0 text-[10px] font-medium t-faint uppercase whitespace-nowrap"
                         style={{
                           left: `${p.x}%`,
                           transform: 'translateX(-50%)',
@@ -1437,12 +1382,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </div>
 
-        <div className="vivid-card rounded-3xl p-6 border flex flex-col justify-between min-h-[320px] animate-pop delay-400">
+        <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col justify-between min-h-[320px] animate-pop delay-400">
           <div className="flex justify-between items-center mb-4">
-            <h3 className="text-slate-100 font-bold flex items-center gap-2 text-lg">
-              <PieChart className="w-5 h-5 text-emerald-400" /> Saúde da Memória
+            <h3 className="t-main font-semibold flex items-center gap-2 text-[16px] tracking-[-0.015em]">
+              <PieChart className="w-4 h-4 text-emerald-400" /> Saúde da Memória
             </h3>
-            <span className="text-xs font-bold text-slate-500">
+            <span className="text-xs font-medium t-muted tabular-nums">
               {revCardsCount} em revisão
             </span>
           </div>
@@ -1479,26 +1424,22 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   : Math.round((tier.count / revCardsCount) * 100);
               return (
                 <div key={i} className="flex flex-col gap-1.5">
-                  <div className="flex justify-between items-center text-xs sm:text-sm">
-                    <span className="text-slate-300 font-semibold">
-                      {tier.label}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-slate-500 font-medium">
-                        {tier.count}
-                      </span>
-                      <span className={`font-black w-10 text-right ${tier.text}`}>
+                  <div className="flex justify-between items-center text-[13px]">
+                    <span className="t-sec font-medium">{tier.label}</span>
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <span className="text-xs t-muted">{tier.count}</span>
+                      <span className={`font-semibold w-10 text-right ${tier.text}`}>
                         {pct}%
                       </span>
                     </div>
                   </div>
-                  <div className="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-slate-800/80">
+                  <div className="w-full h-2 app-inset rounded-full overflow-hidden border app-divider">
                     <div
                       className={`h-full ${tier.color} rounded-full transition-all duration-1000`}
                       style={{
                         width: `${Math.max(pct, tier.count > 0 ? 4 : 0)}%`,
                       }}
-                    ></div>
+                    />
                   </div>
                 </div>
               );

@@ -218,9 +218,9 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
 
   return (
     <div>
-      {label && <label className="block text-sm font-medium text-slate-400 mb-1.5">{label}</label>}
-      <div className="border border-slate-800 rounded-xl bg-slate-950 focus-within:ring-2 focus-within:ring-indigo-500 transition-all overflow-hidden">
-        <div className="flex items-center justify-between gap-1 px-2 py-1.5 bg-slate-900/90 border-b border-slate-800/80 flex-wrap">
+      {label && <label className="app-field-label">{label}</label>}
+      <div className="app-input-inset rounded-xl overflow-hidden">
+        <div className="flex items-center justify-between gap-1 px-2 py-1.5 app-surface border-b app-divider flex-wrap">
           <div className="flex items-center gap-0.5">
             <button
               type="button"
@@ -228,7 +228,8 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 e.preventDefault();
                 applyFormat('bold');
               }}
-              className="p-1.5 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-lg transition-colors"
+              className="app-icon-btn"
+              style={{ width: 28, height: 28, borderRadius: 8 }}
               title="Negrito (Ctrl+B)"
             >
               <Bold className="w-3.5 h-3.5" />
@@ -239,7 +240,8 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 e.preventDefault();
                 applyFormat('italic');
               }}
-              className="p-1.5 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-lg transition-colors"
+              className="app-icon-btn"
+              style={{ width: 28, height: 28, borderRadius: 8 }}
               title="Itálico (Ctrl+I)"
             >
               <Italic className="w-3.5 h-3.5" />
@@ -250,13 +252,14 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                 e.preventDefault();
                 applyFormat('underline');
               }}
-              className="p-1.5 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-lg transition-colors"
+              className="app-icon-btn"
+              style={{ width: 28, height: 28, borderRadius: 8 }}
               title="Sublinhado (Ctrl+U)"
             >
               <Underline className="w-3.5 h-3.5" />
             </button>
 
-            <div className="w-px h-4 bg-slate-800 mx-1"></div>
+            <div className="w-px h-4 app-divider-bg mx-1" />
 
             <div className="relative flex items-center">
               <button
@@ -265,17 +268,14 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                   e.preventDefault();
                   setShowHighlightPalette((prev) => !prev);
                 }}
-                className={`p-1.5 rounded-lg transition-colors flex items-center gap-1 ${
-                  showHighlightPalette
-                    ? 'bg-indigo-500/20 text-indigo-300'
-                    : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800'
-                }`}
+                className={`app-icon-btn ${showHighlightPalette ? 'is-active' : ''}`}
+                style={{ width: 28, height: 28, borderRadius: 8 }}
                 title="Marca-texto colorido"
               >
                 <Highlighter className="w-3.5 h-3.5" />
               </button>
               {showHighlightPalette && (
-                <div className="flex items-center gap-1 ml-1 bg-slate-950 px-2 py-1 rounded-lg border border-slate-800 animate-in fade-in duration-150">
+                <div className="flex items-center gap-1.5 ml-1.5 app-inset px-2 py-1 rounded-lg border app-divider animate-in fade-in duration-150">
                   {HIGHLIGHT_COLORS.map((h) => (
                     <button
                       key={h.id}
@@ -285,7 +285,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                         applyFormat('hiliteColor', h.color);
                         setShowHighlightPalette(false);
                       }}
-                      className={`w-4 h-4 rounded-full ${h.dot} hover:scale-125 transition-transform border border-white/20`}
+                      className={`w-4 h-4 rounded-full ${h.dot} hover:scale-125 transition-transform border border-white/25`}
                       title={`Destacar em ${h.label}`}
                     />
                   ))}
@@ -297,7 +297,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                       applyFormat('removeFormat');
                       setShowHighlightPalette(false);
                     }}
-                    className="text-[10px] text-slate-400 hover:text-rose-400 px-1 font-bold"
+                    className="t-muted hover:text-rose-400 px-0.5 transition-colors"
                     title="Limpar marcação"
                   >
                     <X className="w-3 h-3" />
@@ -322,11 +322,11 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             <button
               type="button"
               onClick={() => galleryInputRef.current?.click()}
-              className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/10 rounded-lg transition-colors"
+              className="inline-flex items-center gap-1.5 h-7 px-2.5 text-[11px] font-semibold t-accent app-ghost rounded-lg"
               title="Anexar imagem da galeria ou computador"
             >
               <ImagePlus className="w-3.5 h-3.5" />
-              <span className="text-[11px]">Imagem</span>
+              <span>Imagem</span>
             </button>
           </div>
         </div>
@@ -338,7 +338,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
           onPaste={handlePaste}
           onDrop={handleDrop}
           onDragOver={handleDragOver}
-          className="w-full text-slate-100 p-3 focus:outline-none overflow-y-auto min-h-[5rem] max-h-[15rem] cursor-text relative empty:before:content-[attr(data-placeholder)] empty:before:text-slate-700 custom-scrollbar anki-content transition-colors"
+          className="app-editor-surface w-full t-main text-[13.5px] leading-relaxed p-3 focus:outline-none overflow-y-auto min-h-[5rem] max-h-[15rem] cursor-text relative custom-scrollbar anki-content"
           data-placeholder={placeholder}
         />
       </div>

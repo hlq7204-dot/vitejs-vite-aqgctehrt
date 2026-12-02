@@ -37,23 +37,28 @@ export const FinishedView: React.FC<FinishedViewProps> = ({
   reviewedCount,
   onFinish,
 }) => (
-  <div className="max-w-md mx-auto p-6 min-h-[80vh] flex flex-col items-center justify-center text-center animate-in zoom-in-95 duration-500">
-    <div className="w-24 h-24 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full flex items-center justify-center mb-6 animate-pop">
-      <Sparkles className="w-12 h-12" />
+  <div className="max-w-md mx-auto px-6 py-12 min-h-[82vh] flex flex-col items-center justify-center text-center animate-in zoom-in-95 duration-300">
+    <div className="vivid-card app-hero-card app-card-sheen border rounded-[24px] p-8 sm:p-10 w-full flex flex-col items-center">
+      <div className="w-16 h-16 bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 rounded-2xl flex items-center justify-center mb-5 animate-pop">
+        <Sparkles className="w-8 h-8" />
+      </div>
+      <span className="app-eyebrow mb-2">Sessão finalizada</span>
+      <h1 className="text-[26px] font-semibold t-main tracking-[-0.025em] mb-2">
+        Sessão Concluída!
+      </h1>
+      <p className="text-sm t-muted mb-8">
+        Você revisou{' '}
+        <span className="font-semibold t-main tabular-nums">{reviewedCount}</span>{' '}
+        {reviewedCount === 1 ? 'cartão' : 'cartões'} nesta sessão.
+      </p>
+      <button
+        type="button"
+        onClick={onFinish}
+        className="w-full app-btn-primary h-11 rounded-xl text-sm font-semibold flex items-center justify-center gap-2"
+      >
+        <CheckCircle2 className="w-4 h-4" /> Voltar para Biblioteca
+      </button>
     </div>
-    <h1 className="text-3xl font-bold text-slate-100 mb-2">
-      Sessão Concluída!
-    </h1>
-    <p className="text-slate-400 mb-8">
-      Reviu <span className="font-bold text-slate-200">{reviewedCount}</span>{' '}
-      cartões.
-    </p>
-    <button
-      onClick={onFinish}
-      className="w-full mt-8 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-4 rounded-xl shadow-lg flex items-center justify-center gap-2 transition-transform active:scale-95"
-    >
-      <CheckCircle2 className="w-5 h-5" /> Concluir
-    </button>
   </div>
 );
 
@@ -197,56 +202,41 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
 
   const renderAudioControls = (
     textToRead: string | undefined,
-    variant: 'front' | 'back' | 'interactive'
-  ) => {
-    const isBack = variant === 'back';
-    const isInteractive = variant === 'interactive';
-    return (
-      <div
-        className="flex items-center gap-1.5"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {onToggleSpeechRate && (
-          <button
-            type="button"
-            onClick={onToggleSpeechRate}
-            className={`px-2 py-1 rounded-lg border text-[11px] font-mono font-bold transition-colors ${
-              speechRate < 1.0
-                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                : isBack
-                ? 'bg-indigo-900/40 text-indigo-300/70 hover:text-indigo-200 border-indigo-500/30'
-                : isInteractive
-                ? 'bg-slate-950 text-slate-400 hover:text-indigo-300 border-slate-700'
-                : 'bg-slate-800/60 text-slate-400 hover:text-indigo-300 border-slate-700/50'
-            }`}
-            title="Alternar velocidade da voz (1.0x Normal / 0.7x Lento)"
-          >
-            {speechRate < 1.0 ? '0.7x' : '1.0x'}
-          </button>
-        )}
+    _variant: 'front' | 'back' | 'interactive'
+  ) => (
+    <div
+      className="flex items-center gap-1.5"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {onToggleSpeechRate && (
         <button
           type="button"
-          onClick={(e) => speakCardText(textToRead, e)}
-          className={`p-1.5 rounded-lg border transition-colors ${
-            isSpeaking
-              ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
-              : isBack
-              ? 'bg-indigo-900/40 text-indigo-300/70 hover:text-indigo-200 border-indigo-500/30'
-              : isInteractive
-              ? 'bg-slate-950 text-slate-400 hover:text-indigo-300 border-slate-700'
-              : 'bg-slate-800/60 text-slate-400 hover:text-indigo-300 border-slate-700/50'
+          onClick={onToggleSpeechRate}
+          className={`h-8 px-2.5 rounded-lg border text-[11px] font-mono font-semibold transition-all ${
+            speechRate < 1.0
+              ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
+              : 'app-btn-soft'
           }`}
-          title="Ouvir pronúncia / Ler em voz alta"
+          title="Alternar velocidade da voz (1.0x Normal / 0.7x Lento)"
         >
-          {isSpeaking ? (
-            <VolumeX className="w-3.5 h-3.5" />
-          ) : (
-            <Volume2 className="w-3.5 h-3.5" />
-          )}
+          {speechRate < 1.0 ? '0.7x' : '1.0x'}
         </button>
-      </div>
-    );
-  };
+      )}
+      <button
+        type="button"
+        onClick={(e) => speakCardText(textToRead, e)}
+        className={`app-icon-btn ${isSpeaking ? 'is-active' : ''}`}
+        style={{ width: 32, height: 32, borderRadius: 9 }}
+        title="Ouvir pronúncia / Ler em voz alta"
+      >
+        {isSpeaking ? (
+          <VolumeX className="w-4 h-4 t-accent-strong" />
+        ) : (
+          <Volume2 className="w-4 h-4" />
+        )}
+      </button>
+    </div>
+  );
 
   const renderAudioOnlyFrontBlock = () => (
     <div
@@ -257,16 +247,20 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
         type="button"
         onClick={(e) => speakCardText(currentCard.front, e, true)}
         className={`w-24 h-24 rounded-full flex items-center justify-center border-2 transition-all active:scale-95 shadow-xl ${
-          isSpeaking
-            ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200 animate-pulse'
-            : 'bg-indigo-600/20 hover:bg-indigo-600/35 border-indigo-500/50 text-indigo-300'
+          isSpeaking ? 'animate-pulse' : ''
         }`}
+        style={{
+          backgroundColor: 'var(--accent-soft)',
+          borderColor: 'var(--accent-border)',
+          color: 'var(--accent-primary)',
+          boxShadow: '0 12px 32px -12px var(--accent-glow)',
+        }}
         title="Ouvir pronúncia"
       >
-        <Volume2 className="w-11 h-11" />
+        <Volume2 className="w-10 h-10" />
       </button>
-      <span className="text-xs font-bold uppercase tracking-wider text-cyan-300/90 bg-cyan-500/10 border border-cyan-500/25 px-3 py-1 rounded-full">
-        Modo Escuta • Ouça e tente identificar
+      <span className="app-chip app-chip-accent px-3 h-7 rounded-full">
+        Modo Escuta · Ouça e tente identificar
       </span>
     </div>
   );
@@ -278,7 +272,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
 
     return (
       <div
-        className="flex flex-col items-center gap-2.5 mt-5"
+        className="flex flex-col items-center gap-2.5 mt-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex flex-wrap items-center justify-center gap-2">
@@ -286,10 +280,8 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             <button
               type="button"
               onClick={() => setShowPhonetic((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                showPhonetic
-                  ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/40'
-                  : 'bg-slate-950/90 hover:bg-slate-800 text-cyan-300 border-slate-800'
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold border transition-all ${
+                showPhonetic ? 'glass-segment-active' : 'app-btn-soft'
               }`}
             >
               {showPhonetic ? (
@@ -308,10 +300,10 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             <button
               type="button"
               onClick={() => setShowHint((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold border transition-all ${
                 showHint
-                  ? 'bg-amber-500/20 text-amber-200 border-amber-500/40'
-                  : 'bg-slate-950/90 hover:bg-slate-800 text-amber-300 border-slate-800'
+                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
+                  : 'app-btn-soft'
               }`}
             >
               <HelpCircle className="w-3.5 h-3.5" />
@@ -321,13 +313,13 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
         </div>
 
         {hasPhonetic && showPhonetic && (
-          <div className="px-4 py-2 rounded-xl bg-cyan-950/35 border border-cyan-500/30 text-cyan-200 font-mono text-base sm:text-lg text-center animate-in fade-in duration-150">
+          <div className="px-4 py-2 rounded-xl glass-pill-accent font-mono text-base sm:text-lg text-center animate-in fade-in duration-150">
             {currentCard.phonetic}
           </div>
         )}
 
         {hasHint && showHint && (
-          <div className="max-w-xl px-4 py-2.5 rounded-xl bg-amber-950/35 border border-amber-500/30 text-amber-200 text-xs sm:text-sm text-center animate-in fade-in duration-150">
+          <div className="max-w-xl px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs sm:text-[13px] t-main text-center animate-in fade-in duration-150">
             <strong className="uppercase text-[10px] tracking-wider text-amber-400 block mb-0.5">
               Dica
             </strong>
@@ -340,187 +332,234 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
 
   const renderReviewDropdownMenu = (menuKey: string) =>
     activeMenuId === menuKey && (
-      <div className="absolute right-0 top-full mt-2 w-48 bg-slate-800 border border-slate-700 rounded-xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-100 z-50">
+      <div className="absolute right-0 top-full mt-2 w-52 app-menu rounded-xl overflow-hidden z-50 p-1">
         <button
+          type="button"
           onClick={() => {
             onEditCurrentCard(currentCard);
             setActiveMenuId(null);
           }}
-          className="w-full text-left px-4 py-3 text-sm text-slate-200 hover:bg-slate-700 flex items-center gap-2"
+          className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium t-sec flex items-center gap-2.5"
         >
-          <Pencil className="w-4 h-4" /> Editar Cartão
+          <Pencil className="w-3.5 h-3.5 t-accent-strong" /> Editar Cartão
         </button>
         <button
+          type="button"
           onClick={() => {
             handleBuryReviewCard();
             setActiveMenuId(null);
           }}
-          className="w-full text-left px-4 py-3 text-sm text-indigo-300 hover:bg-slate-700 flex items-center gap-2"
+          className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium t-sec flex items-center gap-2.5"
         >
-          <SkipForward className="w-4 h-4" /> Enterrar até amanhã
+          <SkipForward className="w-3.5 h-3.5 text-indigo-400" /> Enterrar até amanhã
         </button>
         <button
+          type="button"
           onClick={() => {
             handleSuspendReviewCard();
             setActiveMenuId(null);
           }}
-          className="w-full text-left px-4 py-3 text-sm text-amber-300 hover:bg-slate-700 flex items-center gap-2"
+          className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium t-sec flex items-center gap-2.5"
         >
-          <PauseCircle className="w-4 h-4" /> Suspender Cartão
+          <PauseCircle className="w-3.5 h-3.5 text-amber-400" /> Suspender Cartão
         </button>
-        <div className="h-px bg-slate-700 w-full"></div>
+        <div className="h-px my-1 app-divider-bg" />
         <button
+          type="button"
           onClick={() => {
             handleDeleteReviewCard();
             setActiveMenuId(null);
           }}
-          className="w-full text-left px-4 py-3 text-sm text-rose-400 hover:bg-rose-500/10 flex items-center gap-2"
+          className="w-full text-left px-3 py-2 rounded-lg text-[13px] font-medium text-rose-400 hover:bg-rose-500/10 flex items-center gap-2.5"
         >
-          <Trash2 className="w-4 h-4" /> Excluir Cartão
+          <Trash2 className="w-3.5 h-3.5" /> Excluir Cartão
         </button>
       </div>
     );
 
   return (
     <div
-      className="w-full px-4 sm:px-6 lg:px-8 min-h-screen flex flex-col pb-24"
+      className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 min-h-screen flex flex-col pt-3 sm:pt-5 pb-4 sm:pb-5"
       onClick={() => setActiveMenuId(null)}
     >
-      <div className="flex items-center justify-between mb-8 pt-4 gap-4">
-        <div className="flex items-center gap-2">
+      {/* ===================== BARRA SUPERIOR DE PROGRESSO ===================== */}
+      <div className="flex items-center justify-between mb-3 sm:mb-4 gap-3 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-1.5">
           <button
+            type="button"
             onClick={onExit}
-            className="text-slate-500 p-2 rounded-lg hover:bg-slate-800 transition-colors"
+            className="app-icon-btn"
+            title="Sair da revisão"
           >
-            <ArrowLeft className="w-6 h-6" />
+            <ArrowLeft className="w-[18px] h-[18px]" />
           </button>
           <button
+            type="button"
             onClick={handleUndo}
             disabled={!canUndo}
-            className={`p-2 rounded-lg transition-colors flex items-center gap-2 ${
+            className={`h-9 px-2.5 rounded-[10px] transition-all flex items-center gap-1.5 text-xs font-semibold ${
               canUndo
-                ? 'text-indigo-400 hover:bg-indigo-900/30 cursor-pointer'
-                : 'text-slate-700 cursor-not-allowed'
+                ? 'app-btn-soft t-accent'
+                : 'opacity-40 cursor-not-allowed t-faint'
             }`}
             title="Desfazer último cartão (Ctrl+Z)"
           >
-            <RotateCcw className="w-5 h-5" />{' '}
-            <span className="hidden sm:inline text-sm font-bold">Desfazer</span>
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Desfazer</span>
           </button>
         </div>
-        <div className="flex-grow">
-          <div className="h-2 bg-slate-800 rounded-full overflow-hidden">
+
+        <div className="flex-grow max-w-2xl">
+          <div className="app-progress" style={{ height: 6 }}>
             <div
-              className="h-full bg-indigo-500 transition-all duration-500"
+              className="app-progress-bar"
               style={{ width: `${progress}%` }}
             />
           </div>
         </div>
-        <span className="text-xs font-bold text-slate-500 shrink-0">
+
+        <span className="app-chip shrink-0">
           {currentCardIndex + 1} / {reviewQueue.length}
         </span>
       </div>
 
+      {/* ===================== PALCO DO FLASHCARD ===================== */}
       <div
-        className="flex-grow flex flex-col justify-center items-center w-full max-w-5xl mx-auto"
-        style={{ perspective: '1000px' }}
+        className="flex-grow flex flex-col justify-center items-center w-full"
+        style={{ perspective: '1400px' }}
       >
         {type === 'standard' && (
           <div key={currentCard.id} className="w-full animate-slide-right">
             <div
-              className="relative w-full h-[65vh] min-h-[400px] max-h-[800px] cursor-pointer transition-transform duration-500"
+              className="relative w-full h-[64vh] sm:h-[68vh] min-h-[380px] max-h-[700px] cursor-pointer transition-transform duration-500"
               style={{
                 transformStyle: 'preserve-3d',
                 transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
               }}
               onClick={() => setIsFlipped((prev) => !prev)}
             >
-              {/* FRENTE */}
+              {/* FRENTE (PERGUNTA) */}
               <div
-                className="absolute inset-0 w-full h-full bg-slate-900 rounded-3xl border border-slate-800 flex flex-col shadow-2xl"
+                className="absolute inset-0 w-full h-full vivid-card app-card-sheen rounded-[24px] border flex flex-col"
                 style={{
                   backfaceVisibility: 'hidden',
                   WebkitBackfaceVisibility: 'hidden',
                 }}
               >
-                <div className="p-6 text-left border-b border-slate-800/50 flex justify-between items-center group">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-bold text-slate-600 uppercase">
+                <div className="px-5 sm:px-6 py-3.5 border-b app-divider flex justify-between items-center gap-3">
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
+                    <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full app-inset border text-[10.5px] font-semibold uppercase tracking-[0.08em] t-muted">
+                      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60" />
                       Pergunta
                     </span>
                     {leech && (
-                      <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                      <span className="inline-flex items-center gap-1 h-5 px-2 rounded-md text-[10.5px] font-semibold bg-amber-500/15 text-amber-400">
                         <AlertTriangle className="w-3 h-3" /> Sanguessuga
                       </span>
                     )}
                     {(currentCard.tags || []).map((t) => (
-                      <span
-                        key={t}
-                        className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20"
-                      >
+                      <span key={t} className="app-chip app-chip-accent">
                         #{t}
                       </span>
                     ))}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     {renderAudioControls(currentCard.front, 'front')}
                     <div
                       className="relative"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
+                        type="button"
                         onClick={() =>
                           setActiveMenuId(
                             activeMenuId === 'review_menu' ? null : 'review_menu'
                           )
                         }
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-400 bg-slate-800/60 hover:bg-slate-700 hover:text-indigo-300 rounded-lg transition-colors border border-slate-700/50"
+                        className={`app-icon-btn ${
+                          activeMenuId === 'review_menu' ? 'is-active' : ''
+                        }`}
+                        style={{ width: 32, height: 32, borderRadius: 9 }}
                         title="Opções do Cartão"
                       >
-                        <MoreVertical className="w-3.5 h-3.5" />
+                        <MoreVertical className="w-4 h-4" />
                       </button>
                       {renderReviewDropdownMenu('review_menu')}
                     </div>
-                    <span className="text-xs text-slate-600 bg-slate-950 px-2 py-1 rounded hidden sm:block">
-                      Clique (ou Espaço) para virar
-                    </span>
                   </div>
                 </div>
+
                 <div className="flex-grow overflow-y-auto custom-scrollbar relative">
-                  <div className="min-h-full flex flex-col justify-center items-center p-6 sm:p-8">
+                  <div className="min-h-full flex flex-col justify-center items-center p-7 sm:p-12">
                     {isAudioOnly ? (
                       renderAudioOnlyFrontBlock()
                     ) : (
                       <div
-                        className="w-full text-2xl sm:text-3xl text-slate-100 text-center anki-content break-words"
+                        className="w-full max-w-3xl text-[24px] sm:text-[32px] lg:text-[36px] font-medium t-main leading-[1.35] tracking-[-0.015em] text-center anki-content break-words"
                         dangerouslySetInnerHTML={{ __html: currentCard.front }}
                       />
                     )}
                     {renderFrontAuxiliaries()}
                   </div>
                 </div>
+
+                <div className="px-5 py-2.5 border-t app-divider flex items-center justify-center gap-2 text-[11.5px] t-faint">
+                  <span className="sm:hidden">Toque no cartão para ver a resposta</span>
+                  <span className="hidden sm:inline-flex items-center gap-2">
+                    <span>Clique no cartão ou pressione</span>
+                    <kbd className="app-kbd">Espaço</kbd>
+                    <span>para virar</span>
+                  </span>
+                </div>
               </div>
 
-              {/* VERSO */}
+              {/* VERSO (RESPOSTA — com diferenciação visual sutil por acento) */}
               <div
-                className="absolute inset-0 w-full h-full bg-indigo-950/40 rounded-3xl border border-indigo-500/20 flex flex-col shadow-2xl"
+                className="absolute inset-0 w-full h-full vivid-card rounded-[24px] border flex flex-col"
                 style={{
                   backfaceVisibility: 'hidden',
                   WebkitBackfaceVisibility: 'hidden',
                   transform: 'rotateY(180deg)',
+                  borderColor: 'var(--accent-border)',
+                  boxShadow:
+                    'inset 0 2px 0 var(--accent-primary), var(--card-shadow)',
                 }}
               >
-                <div className="p-6 text-left border-b border-indigo-500/20 flex justify-between items-center group">
-                  <span className="text-sm font-bold text-indigo-400/50 uppercase">
+                <div
+                  className="pointer-events-none absolute inset-0 rounded-[24px] overflow-hidden"
+                  aria-hidden="true"
+                >
+                  <div
+                    className="w-full h-full"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, var(--accent-soft) 0%, transparent 32%), radial-gradient(520px circle at 100% 0%, var(--accent-soft) 0%, transparent 62%)',
+                    }}
+                  />
+                </div>
+
+                <div
+                  className="relative z-10 px-5 sm:px-6 py-3.5 border-b flex justify-between items-center gap-3"
+                  style={{ borderColor: 'var(--accent-border)' }}
+                >
+                  <span className="glass-pill-accent inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[10.5px] font-semibold uppercase tracking-[0.08em]">
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{
+                        backgroundColor: 'var(--accent-primary)',
+                        boxShadow: '0 0 8px var(--accent-glow)',
+                      }}
+                    />
                     Resposta
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     {renderAudioControls(currentCard.back, 'back')}
                     <div
                       className="relative"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <button
+                        type="button"
                         onClick={() =>
                           setActiveMenuId(
                             activeMenuId === 'review_menu_verso'
@@ -528,34 +567,40 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                               : 'review_menu_verso'
                           )
                         }
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-indigo-400/70 bg-indigo-900/40 hover:bg-indigo-800 hover:text-indigo-200 rounded-lg transition-colors border border-indigo-500/30"
+                        className={`app-icon-btn ${
+                          activeMenuId === 'review_menu_verso' ? 'is-active' : ''
+                        }`}
+                        style={{ width: 32, height: 32, borderRadius: 9 }}
                         title="Opções do Cartão"
                       >
-                        <MoreVertical className="w-3.5 h-3.5" />
+                        <MoreVertical className="w-4 h-4" />
                       </button>
                       {renderReviewDropdownMenu('review_menu_verso')}
                     </div>
                     <button
-                      className="p-2 bg-indigo-900/50 hover:bg-indigo-800 text-indigo-400 rounded-full transition-colors border border-indigo-500/30"
+                      type="button"
+                      className="app-icon-btn"
+                      style={{ width: 32, height: 32, borderRadius: 9 }}
                       onClick={(e) => {
                         e.stopPropagation();
                         setIsFlipped(false);
                       }}
-                      title="Virar Novamente"
+                      title="Ver pergunta novamente"
                     >
-                      <RefreshCcw className="w-4 h-4" />
+                      <RefreshCcw className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
-                <div className="flex-grow overflow-y-auto custom-scrollbar relative">
-                  <div className="min-h-full flex flex-col justify-center items-center p-6 sm:p-8 gap-4">
+
+                <div className="relative z-0 flex-grow overflow-y-auto custom-scrollbar">
+                  <div className="min-h-full flex flex-col justify-center items-center p-7 sm:p-12 gap-5">
                     {isAudioOnly && (
-                      <div className="w-full max-w-2xl bg-slate-950/60 border border-slate-800/90 rounded-2xl px-4 py-3 text-center">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                      <div className="w-full max-w-2xl app-inset border rounded-2xl px-4 py-3 text-center">
+                        <span className="app-eyebrow block mb-1">
                           Texto do Áudio
                         </span>
                         <div
-                          className="text-lg sm:text-xl text-slate-200 font-semibold anki-content break-words"
+                          className="text-lg sm:text-xl t-main font-semibold anki-content break-words"
                           dangerouslySetInnerHTML={{
                             __html: currentCard.front,
                           }}
@@ -564,13 +609,13 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                     )}
 
                     {currentCard.phonetic && (
-                      <div className="px-4 py-1.5 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 font-mono text-base sm:text-lg text-center">
+                      <div className="px-4 py-1.5 rounded-xl glass-pill-accent font-mono text-base sm:text-lg text-center">
                         {currentCard.phonetic}
                       </div>
                     )}
 
                     <div
-                      className="w-full text-2xl sm:text-3xl text-indigo-100 text-center anki-content break-words"
+                      className="w-full max-w-3xl text-[24px] sm:text-[32px] lg:text-[36px] font-medium t-main leading-[1.35] tracking-[-0.015em] text-center anki-content break-words"
                       dangerouslySetInnerHTML={{
                         __html: currentCard.back || '',
                       }}
@@ -578,36 +623,50 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
 
                     {currentCard.mnemonic && (
                       <div
-                        className="w-full max-w-2xl mt-2 px-4 py-3 rounded-2xl bg-amber-950/30 border border-amber-500/25 text-amber-100/95 text-xs sm:text-sm text-left"
+                        className="w-full max-w-2xl mt-2 px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 t-main text-xs sm:text-[13px] text-left"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-400 mb-1">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-400 mb-1">
                           <Lightbulb className="w-3.5 h-3.5" /> Mnemônico /
                           Observação
                         </div>
-                        <p className="whitespace-pre-line leading-relaxed">
+                        <p className="whitespace-pre-line leading-relaxed t-sec">
                           {currentCard.mnemonic}
                         </p>
                       </div>
                     )}
                   </div>
                 </div>
+
+                <div
+                  className="relative z-10 px-5 py-2.5 border-t flex items-center justify-center gap-2 text-[11.5px] t-muted"
+                  style={{ borderColor: 'var(--accent-border)' }}
+                >
+                  <span className="sm:hidden">Avalie sua resposta abaixo</span>
+                  <span className="hidden sm:inline-flex items-center gap-1.5">
+                    <span>Avalie abaixo ou pressione</span>
+                    <kbd className="app-kbd">1</kbd>
+                    <span>–</span>
+                    <kbd className="app-kbd">4</kbd>
+                  </span>
+                </div>
               </div>
             </div>
           </div>
         )}
 
+        {/* CARTÕES INTERATIVOS (ESCOLHA / V-F / DIGITAÇÃO) */}
         {type !== 'standard' && (
           <div
             key={currentCard.id}
-            className="w-full bg-slate-900 rounded-3xl border border-slate-800 flex flex-col shadow-2xl min-h-[400px] max-h-[80vh] animate-slide-right relative group overflow-hidden"
+            className="w-full vivid-card app-card-sheen rounded-[24px] border flex flex-col min-h-[440px] sm:min-h-[520px] max-h-[76vh] animate-slide-right relative"
           >
             <div
-              className="flex items-center justify-between px-6 pt-4 pb-2 border-b border-slate-800/40"
+              className="flex items-center justify-between px-5 sm:px-6 py-4 border-b app-divider gap-3"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                <span className="app-eyebrow">
                   {type === 'choice'
                     ? 'Múltipla Escolha'
                     : type === 'tf'
@@ -615,32 +674,33 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                     : 'Digitação'}
                 </span>
                 {leech && (
-                  <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                  <span className="inline-flex items-center gap-1 h-5 px-2 rounded-md text-[10.5px] font-semibold bg-amber-500/15 text-amber-400">
                     <AlertTriangle className="w-3 h-3" /> Sanguessuga
                   </span>
                 )}
                 {(currentCard.tags || []).map((t) => (
-                  <span
-                    key={t}
-                    className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20"
-                  >
+                  <span key={t} className="app-chip app-chip-accent">
                     #{t}
                   </span>
                 ))}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 shrink-0">
                 {renderAudioControls(
                   getInteractiveFrontSpeech(),
                   'interactive'
                 )}
                 <div className="relative">
                   <button
+                    type="button"
                     onClick={() =>
                       setActiveMenuId(
                         activeMenuId === 'review_menu' ? null : 'review_menu'
                       )
                     }
-                    className="p-2 text-slate-400 hover:bg-slate-800 hover:text-slate-200 bg-slate-950 border border-slate-700 rounded-lg transition-colors shadow-md"
+                    className={`app-icon-btn ${
+                      activeMenuId === 'review_menu' ? 'is-active' : ''
+                    }`}
+                    style={{ width: 32, height: 32, borderRadius: 9 }}
                     title="Opções do Cartão"
                   >
                     <MoreVertical className="w-4 h-4" />
@@ -651,12 +711,12 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             </div>
 
             <div className="overflow-y-auto custom-scrollbar flex-grow flex flex-col">
-              <div className="p-6 sm:p-8 border-b border-slate-800/50 shrink-0 flex flex-col items-center">
+              <div className="p-6 sm:p-8 border-b app-divider shrink-0 flex flex-col items-center">
                 {isAudioOnly && !isFlipped ? (
                   renderAudioOnlyFrontBlock()
                 ) : (
                   <div
-                    className="text-xl sm:text-3xl font-medium text-slate-100 text-center anki-content break-words"
+                    className="text-xl sm:text-[26px] font-medium t-main leading-snug text-center anki-content break-words"
                     dangerouslySetInnerHTML={{ __html: currentCard.front }}
                   />
                 )}
@@ -664,31 +724,31 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                   renderFrontAuxiliaries()
                 ) : (
                   currentCard.phonetic && (
-                    <div className="mt-3 px-3.5 py-1 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 font-mono text-sm sm:text-base">
+                    <div className="mt-3 px-3.5 py-1 rounded-xl glass-pill-accent font-mono text-sm sm:text-base">
                       {currentCard.phonetic}
                     </div>
                   )
                 )}
               </div>
-              <div className="flex-grow p-6 sm:px-10 bg-slate-950/50 flex flex-col justify-center gap-4">
+
+              <div className="flex-grow p-5 sm:p-8 app-inset flex flex-col justify-center gap-4 rounded-b-[24px]">
                 {type === 'choice' && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full">
                     {currentCard.options?.map((opt, idx) => {
                       const isEliminated = eliminatedOptions.has(idx);
-                      let btnClass =
-                        'bg-slate-900 border-slate-700 text-slate-300 hover:border-indigo-500';
+                      let btnClass = 'app-btn-secondary t-main';
 
                       if (isFlipped) {
                         if (idx === currentCard.correctOption)
                           btnClass =
-                            'bg-emerald-500/20 border-emerald-500 text-emerald-300';
+                            'bg-emerald-500/15 border-emerald-500/60 text-emerald-400';
                         else if (reviewInteraction === idx)
                           btnClass =
-                            'bg-rose-500/20 border-rose-500 text-rose-300';
-                        else btnClass = 'opacity-30';
+                            'bg-rose-500/15 border-rose-500/60 text-rose-400';
+                        else btnClass = 'app-inset opacity-40 t-muted';
                       } else if (isEliminated) {
                         btnClass =
-                          'bg-slate-950 border-slate-800 text-slate-600 line-through opacity-40 grayscale';
+                          'app-inset t-faint line-through opacity-45';
                       }
 
                       const optsLen = currentCard.options?.length || 0;
@@ -699,26 +759,27 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                       return (
                         <div key={idx} className={`relative flex ${spanClass}`}>
                           <button
+                            type="button"
                             disabled={isFlipped || isEliminated}
                             onClick={() => handleInteractiveSubmit(idx)}
-                            className={`w-full p-4 pr-12 rounded-xl border-2 text-left font-medium transition-all flex justify-between items-center text-lg ${btnClass}`}
+                            className={`w-full p-4 pr-12 rounded-2xl border text-left font-medium transition-all flex justify-between items-center text-[15px] sm:text-base ${btnClass}`}
                           >
                             <span>{opt}</span>
-                            <span className="text-xs opacity-30 font-mono hidden sm:block">
+                            <kbd className="app-kbd hidden sm:inline-flex">
                               {idx + 1}
-                            </span>
+                            </kbd>
                           </button>
                           {!isFlipped && (
                             <button
+                              type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 toggleEliminateOption(idx);
                               }}
-                              className={`absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg transition-colors ${
-                                isEliminated
-                                  ? 'text-indigo-400 hover:text-indigo-300'
-                                  : 'text-slate-500 hover:text-rose-400 hover:bg-slate-800'
+                              className={`app-icon-btn absolute right-2 top-1/2 -translate-y-1/2 ${
+                                isEliminated ? 't-accent' : 'is-danger'
                               }`}
+                              style={{ width: 30, height: 30, borderRadius: 8 }}
                               title={
                                 isEliminated
                                   ? 'Restaurar alternativa'
@@ -726,9 +787,9 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                               }
                             >
                               {isEliminated ? (
-                                <RotateCcw className="w-4 h-4" />
+                                <RotateCcw className="w-3.5 h-3.5" />
                               ) : (
-                                <X className="w-4 h-4" />
+                                <X className="w-3.5 h-3.5" />
                               )}
                             </button>
                           )}
@@ -739,45 +800,43 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                 )}
 
                 {type === 'tf' && (
-                  <div className="flex gap-4 h-32">
+                  <div className="flex gap-3 sm:gap-4 h-28 sm:h-32">
                     <button
+                      type="button"
                       disabled={isFlipped}
                       onClick={() => handleInteractiveSubmit(true)}
-                      className={`flex-1 rounded-2xl border-2 font-bold text-2xl transition-all ${
+                      className={`flex-1 rounded-2xl border font-semibold text-lg sm:text-xl transition-all relative ${
                         isFlipped
                           ? currentCard.isTrue
-                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
-                            : 'opacity-30'
-                          : 'bg-slate-900 border-emerald-500/30 text-emerald-500 hover:bg-emerald-500/10'
-                      } relative`}
+                            ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
+                            : 'app-inset opacity-35 t-muted'
+                          : 'app-btn-secondary hover:border-emerald-500/45 text-emerald-400'
+                      }`}
                     >
-                      VERDADEIRO{' '}
-                      <span className="absolute top-2 left-2 text-xs opacity-50 font-mono">
-                        1
-                      </span>
+                      Verdadeiro
+                      <kbd className="app-kbd absolute top-3 left-3">1</kbd>
                     </button>
                     <button
+                      type="button"
                       disabled={isFlipped}
                       onClick={() => handleInteractiveSubmit(false)}
-                      className={`flex-1 rounded-2xl border-2 font-bold text-2xl transition-all ${
+                      className={`flex-1 rounded-2xl border font-semibold text-lg sm:text-xl transition-all relative ${
                         isFlipped
                           ? !currentCard.isTrue
-                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
-                            : 'opacity-30'
-                          : 'bg-slate-900 border-rose-500/30 text-rose-500 hover:bg-rose-500/10'
-                      } relative`}
+                            ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
+                            : 'app-inset opacity-35 t-muted'
+                          : 'app-btn-secondary hover:border-rose-500/45 text-rose-400'
+                      }`}
                     >
-                      FALSO{' '}
-                      <span className="absolute top-2 left-2 text-xs opacity-50 font-mono">
-                        2
-                      </span>
+                      Falso
+                      <kbd className="app-kbd absolute top-3 left-3">2</kbd>
                     </button>
                   </div>
                 )}
 
                 {type === 'typing' && (
                   <div className="w-full flex flex-col items-center gap-4">
-                    <div className="w-full max-w-lg flex items-center gap-2">
+                    <div className="w-full max-w-lg flex items-center gap-2.5">
                       <input
                         type="text"
                         autoFocus
@@ -789,12 +848,12 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                           typedInput.trim() &&
                           handleInteractiveSubmit(typedInput)
                         }
-                        className={`flex-grow bg-transparent border-b-2 text-center text-2xl sm:text-3xl font-mono p-4 outline-none transition-colors ${
+                        className={`app-input flex-grow text-center text-xl sm:text-2xl font-mono h-14 px-4 rounded-2xl ${
                           !isFlipped
-                            ? 'border-indigo-500 text-indigo-300'
+                            ? ''
                             : isTypedCorrect
-                            ? 'border-emerald-500 text-emerald-400'
-                            : 'border-rose-500 text-rose-400 line-through'
+                            ? 'border-emerald-500/60 text-emerald-400'
+                            : 'border-rose-500/60 text-rose-400 line-through'
                         }`}
                         placeholder="Digite sua resposta..."
                       />
@@ -806,10 +865,10 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                             handleInteractiveSubmit(typedInput)
                           }
                           disabled={!typedInput.trim()}
-                          className={`p-4 rounded-xl font-bold transition-all flex items-center justify-center shrink-0 ${
+                          className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 ${
                             typedInput.trim()
-                              ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg active:scale-95'
-                              : 'bg-slate-800 text-slate-600 cursor-not-allowed'
+                              ? 'app-btn-primary'
+                              : 'app-btn-disabled'
                           }`}
                           title="Confirmar resposta"
                         >
@@ -818,9 +877,9 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                       )}
                     </div>
                     {isFlipped && !isTypedCorrect && (
-                      <div className="text-emerald-400 font-mono text-2xl animate-pop text-center">
-                        <span className="text-slate-500 text-sm block">
-                          Correta:
+                      <div className="px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 font-mono text-lg sm:text-xl animate-pop text-center">
+                        <span className="app-eyebrow block mb-0.5">
+                          Resposta correta
                         </span>
                         {currentCard.typeAnswer}
                       </div>
@@ -831,20 +890,20 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             </div>
 
             {isFlipped && (currentCard.back || currentCard.mnemonic) && (
-              <div className="p-6 bg-indigo-950/30 border-t border-indigo-500/20 text-indigo-100 shrink-0 animate-in fade-in duration-300 space-y-3">
+              <div className="p-5 sm:p-6 border-t app-divider t-main shrink-0 animate-in fade-in duration-200 space-y-3">
                 {currentCard.back && (
                   <div
-                    className="anki-content break-words"
+                    className="anki-content text-[15px] leading-relaxed break-words"
                     dangerouslySetInnerHTML={{ __html: currentCard.back }}
                   />
                 )}
                 {currentCard.mnemonic && (
-                  <div className="px-4 py-2.5 rounded-xl bg-amber-950/30 border border-amber-500/25 text-amber-100/95 text-xs sm:text-sm">
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-400 mb-0.5">
+                  <div className="px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs sm:text-[13px]">
+                    <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-amber-400 mb-0.5">
                       <Lightbulb className="w-3.5 h-3.5" /> Mnemônico /
                       Observação
                     </div>
-                    <p className="whitespace-pre-line">
+                    <p className="whitespace-pre-line t-sec">
                       {currentCard.mnemonic}
                     </p>
                   </div>
@@ -855,75 +914,85 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
         )}
       </div>
 
-      <div className="h-32 mt-8 flex flex-col justify-center max-w-4xl mx-auto w-full">
-        {!isFlipped && type === 'standard' ? (
-          <button
-            onClick={() => setIsFlipped(true)}
-            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xl py-6 rounded-2xl shadow-lg transition-all active:scale-95"
-          >
-            Mostrar Resposta
-          </button>
-        ) : isFlipped ? (
-          <div className="grid grid-cols-4 gap-2 sm:gap-4 animate-in slide-in-from-bottom-2 fade-in duration-200">
+      {/* ===================== RODAPÉ RESERVADO INTEGRADO (ALTURA FIXA: ZERO DESLOCAMENTO) ===================== */}
+      <div className="mt-3 sm:mt-4 w-full max-w-[720px] mx-auto h-[60px] sm:h-[64px] shrink-0 flex items-center justify-center">
+        {isFlipped ? (
+          <div className="w-full grid grid-cols-4 gap-2 sm:gap-2.5 animate-in fade-in duration-200">
             <button
+              type="button"
               onClick={() => handleAnswer(0)}
-              className={`p-4 sm:py-6 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border rounded-2xl font-bold relative transition-all active:scale-95 text-lg sm:text-xl ${
+              className={`group/rate h-[56px] sm:h-[60px] px-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border rounded-[14px] font-semibold relative transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] flex flex-col items-center justify-center ${
                 interactiveSuggestedGrade === 0
-                  ? 'border-rose-400 ring-2 ring-rose-500/40 shadow-[0_0_20px_rgba(244,63,94,0.25)]'
-                  : 'border-rose-500/20'
+                  ? 'border-rose-400 ring-2 ring-rose-500/35'
+                  : 'border-rose-500/25 hover:border-rose-400/45'
               }`}
             >
-              Errei{' '}
-              <span className="text-sm opacity-50 block">
+              <span className="text-[13.5px] sm:text-[14.5px] leading-tight">
+                Errei
+              </span>
+              <span className="text-[11px] opacity-75 font-medium tabular-nums mt-0.5">
                 {intervalLabels[0]}
               </span>
-              <span className="absolute top-2 right-2 text-[10px] opacity-30 font-mono hidden sm:block">
+              <kbd className="app-kbd absolute top-1.5 right-1.5 hidden sm:inline-flex opacity-75 group-hover/rate:opacity-100">
                 1
-              </span>
+              </kbd>
             </button>
             <button
+              type="button"
               onClick={() => handleAnswer(1)}
-              className="p-4 sm:py-6 bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 border border-orange-500/20 rounded-2xl font-bold relative transition-colors active:scale-95 text-lg sm:text-xl"
+              className="group/rate h-[56px] sm:h-[60px] px-2.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/25 hover:border-amber-400/45 rounded-[14px] font-semibold relative transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] flex flex-col items-center justify-center"
             >
-              Difícil{' '}
-              <span className="text-sm opacity-50 block">
+              <span className="text-[13.5px] sm:text-[14.5px] leading-tight">
+                Difícil
+              </span>
+              <span className="text-[11px] opacity-75 font-medium tabular-nums mt-0.5">
                 {intervalLabels[1]}
               </span>
-              <span className="absolute top-2 right-2 text-[10px] opacity-30 font-mono hidden sm:block">
+              <kbd className="app-kbd absolute top-1.5 right-1.5 hidden sm:inline-flex opacity-75 group-hover/rate:opacity-100">
                 2
-              </span>
+              </kbd>
             </button>
             <button
+              type="button"
               onClick={() => handleAnswer(2)}
-              className={`p-4 sm:py-6 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border rounded-2xl font-bold relative transition-all active:scale-95 text-lg sm:text-xl ${
+              className={`group/rate h-[56px] sm:h-[60px] px-2.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border rounded-[14px] font-semibold relative transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] flex flex-col items-center justify-center ${
                 interactiveSuggestedGrade === 2
-                  ? 'border-emerald-400 ring-2 ring-emerald-500/40 shadow-[0_0_20px_rgba(16,185,129,0.25)]'
-                  : 'border-emerald-500/20'
+                  ? 'border-emerald-400 ring-2 ring-emerald-500/35'
+                  : 'border-emerald-500/25 hover:border-emerald-400/45'
               }`}
             >
-              Bom{' '}
-              <span className="text-sm opacity-50 block">
+              <span className="text-[13.5px] sm:text-[14.5px] leading-tight">
+                Bom
+              </span>
+              <span className="text-[11px] opacity-75 font-medium tabular-nums mt-0.5">
                 {intervalLabels[2]}
               </span>
-              <span className="absolute top-2 right-2 text-[10px] opacity-30 font-mono hidden sm:block">
+              <kbd className="app-kbd absolute top-1.5 right-1.5 hidden sm:inline-flex opacity-75 group-hover/rate:opacity-100">
                 3
-              </span>
+              </kbd>
             </button>
             <button
+              type="button"
               onClick={() => handleAnswer(3)}
-              className="p-4 sm:py-6 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/20 rounded-2xl font-bold relative transition-colors active:scale-95 text-lg sm:text-xl"
+              className="group/rate h-[56px] sm:h-[60px] px-2.5 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/25 hover:border-sky-400/45 rounded-[14px] font-semibold relative transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] flex flex-col items-center justify-center"
             >
-              Fácil{' '}
-              <span className="text-sm opacity-50 block">
+              <span className="text-[13.5px] sm:text-[14.5px] leading-tight">
+                Fácil
+              </span>
+              <span className="text-[11px] opacity-75 font-medium tabular-nums mt-0.5">
                 {intervalLabels[3]}
               </span>
-              <span className="absolute top-2 right-2 text-[10px] opacity-30 font-mono hidden sm:block">
+              <kbd className="app-kbd absolute top-1.5 right-1.5 hidden sm:inline-flex opacity-75 group-hover/rate:opacity-100">
                 4
-              </span>
+              </kbd>
             </button>
           </div>
+        ) : type !== 'standard' ? (
+          <div className="text-center text-xs font-medium t-faint">
+            Responda para avaliar e avançar
+          </div>
         ) : (
-          <div className="text-center text-slate-500">Responda para avançar</div>
+          <div className="w-full h-full pointer-events-none" aria-hidden="true" />
         )}
       </div>
     </div>

@@ -11,6 +11,7 @@ import {
   ArrowLeft,
   ChevronRight,
   Sparkles,
+  Target,
 } from 'lucide-react';
 import type {
   ActivityMap,
@@ -48,8 +49,13 @@ interface SubjectRadarPanelProps {
   ) => void;
 }
 
-type RadarSortMode = 'bottleneck' | 'retention_asc' | 'coverage_asc' | 'due_desc' | 'strongest';
-type RadarMetricAxis = 'retention' | 'coverage';
+type RadarSortMode =
+  | 'bottleneck'
+  | 'retention_asc'
+  | 'coverage_asc'
+  | 'due_desc'
+  | 'strongest';
+type ComparisonFilterMode = 'both' | 'retention' | 'coverage';
 
 const STATUS_META: Record<
   SubjectStatusTier,
@@ -62,31 +68,31 @@ const STATUS_META: Record<
 > = {
   critical: {
     label: 'Gargalo',
-    badgeCls: 'bg-rose-500/15 text-rose-400 border-rose-500/35',
+    badgeCls: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
     barColor: 'bg-rose-500',
     dotHex: '#fb7185',
   },
   attention: {
     label: 'Atenção',
-    badgeCls: 'bg-amber-500/15 text-amber-400 border-amber-500/35',
+    badgeCls: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
     barColor: 'bg-amber-400',
     dotHex: '#fbbf24',
   },
   evolving: {
     label: 'Em evolução',
-    badgeCls: 'bg-sky-500/15 text-sky-400 border-sky-500/35',
+    badgeCls: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
     barColor: 'bg-sky-400',
     dotHex: '#38bdf8',
   },
   strong: {
-    label: 'Forte',
-    badgeCls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
+    label: 'Dominado',
+    badgeCls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
     barColor: 'bg-emerald-400',
     dotHex: '#34d399',
   },
   empty: {
     label: 'Vazio',
-    badgeCls: 'app-inset text-slate-500',
+    badgeCls: 'app-inset t-faint border-transparent',
     barColor: 'bg-slate-600',
     dotHex: '#64748b',
   },
@@ -107,7 +113,8 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
     pickDefaultRadarScopeId(folders, validDecks)
   );
   const [sortBy, setSortBy] = useState<RadarSortMode>('bottleneck');
-  const [radarMetric, setRadarMetric] = useState<RadarMetricAxis>('retention');
+  const [comparisonMode, setComparisonMode] =
+    useState<ComparisonFilterMode>('both');
   const [hoveredSubjectId, setHoveredSubjectId] = useState<string | null>(null);
 
   // Caso a pasta selecionada seja excluída, volta para o escopo padrão válido
@@ -130,49 +137,32 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
     [folders, validDecks, activityMap, reportPeriod, desiredRetention, scopeId]
   );
 
-  const currentFolderObj = useMemo(
-    () =>
-      report.activeScopeId !== 'overview'
-        ? folders.find((f) => f.id === report.activeScopeId) || null
-        : null,
-    [folders, report.activeScopeId]
-  );
-
-  const parentFolderObj = useMemo(
-    () =>
-      currentFolderObj?.parentId
-        ? folders.find((f) => f.id === currentFolderObj.parentId) || null
-        : null,
-    [folders, currentFolderObj]
-  );
-
   const sortedSubjects = useMemo(() => {
     const list = [...report.subjects];
     list.sort((a, b) => {
-      // Mantém disciplinas vazias (0 cartões) sempre no final
-      if ((a.totalCards === 0) !== (b.totalCards === 0)) {
-        return a.totalCards === 0 ? 1 : -1;
-      }
+      if (a.totalCards === 0 && b.totalCards > 0) return 1;
+      if (b.totalCards === 0 && a.totalCards > 0) return -1;
+
       if (sortBy === 'retention_asc') {
-        const ra = a.effectiveRetentionPct ?? -1;
-        const rb = b.effectiveRetentionPct ?? -1;
+        const ra = a.effectiveRetentionPct ?? 999;
+        const rb = b.effectiveRetentionPct ?? 999;
         if (ra !== rb) return ra - rb;
-        return b.bottleneckScore - a.bottleneckScore;
+        return b.dueCount - a.dueCount;
       }
       if (sortBy === 'coverage_asc') {
         if (a.coveragePct !== b.coveragePct) return a.coveragePct - b.coveragePct;
-        return b.bottleneckScore - a.bottleneckScore;
+        return b.totalCards - a.totalCards;
       }
       if (sortBy === 'due_desc') {
         if (b.dueCount !== a.dueCount) return b.dueCount - a.dueCount;
         return b.bottleneckScore - a.bottleneckScore;
       }
       if (sortBy === 'strongest') {
-        const scoreA = (a.effectiveRetentionPct ?? 0) * 0.65 + a.coveragePct * 0.35;
-        const scoreB = (b.effectiveRetentionPct ?? 0) * 0.65 + b.coveragePct * 0.35;
-        return scoreB - scoreA;
+        const ra = a.effectiveRetentionPct ?? -1;
+        const rb = b.effectiveRetentionPct ?? -1;
+        if (rb !== ra) return rb - ra;
+        return b.coveragePct - a.coveragePct;
       }
-      // Padrão: Maior Gargalo primeiro
       if (b.bottleneckScore !== a.bottleneckScore) {
         return b.bottleneckScore - a.bottleneckScore;
       }
@@ -181,279 +171,69 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
     return list;
   }, [report.subjects, sortBy]);
 
-  // Até 8 disciplinas com cartões para os eixos do polígono Radar
-  const radarSpokes = useMemo(
-    () => report.subjects.filter((s) => s.totalCards > 0).slice(0, 8),
-    [report.subjects]
+  const currentFolderObj = useMemo(
+    () => folders.find((f) => f.id === report.activeScopeId) || null,
+    [folders, report.activeScopeId]
   );
 
-  if (validDecks.length === 0 && folders.length === 0) return null;
+  const parentFolderObj = useMemo(() => {
+    if (!currentFolderObj || !currentFolderObj.parentId) return null;
+    return folders.find((f) => f.id === currentFolderObj.parentId) || null;
+  }, [folders, currentFolderObj]);
 
-  const handleStudyItem = (item: SubjectRadarItem) => {
-    if (!startReview || item.totalCards === 0) return;
-    const forceAll = item.dueCount === 0;
-    if (item.kind === 'deck' && item.targetId) {
-      startReview(item.targetId, forceAll, null, false);
-    } else if (item.targetId) {
-      startReview(null, forceAll, item.targetId, false);
-    } else if (item.deckIds.length > 0) {
-      startReview(item.deckIds[0], forceAll, null, false);
+  if (report.subjects.length === 0 && report.scopes.length <= 1) {
+    return null;
+  }
+
+  const isSubjectFilteredInReport = (subj: SubjectRadarItem): boolean => {
+    if (selectedDeckIds === null || subj.deckIds.length === 0) return false;
+    if (selectedDeckIds.length !== subj.deckIds.length) return false;
+    const set = new Set(selectedDeckIds);
+    return subj.deckIds.every((id) => set.has(id));
+  };
+
+  const toggleFilterSubjectInReport = (subj: SubjectRadarItem) => {
+    if (subj.deckIds.length === 0) return;
+    if (isSubjectFilteredInReport(subj)) {
+      setSelectedDeckIds(null);
+    } else {
+      setSelectedDeckIds([...subj.deckIds]);
     }
   };
 
-  const handleFocusedDrill = (item: SubjectRadarItem) => {
-    if (!openCustomStudyModal || item.totalCards === 0) return;
+  const handleStudyItem = (subj: SubjectRadarItem) => {
+    if (!startReview) return;
+    if (subj.kind === 'folder' && subj.targetId) {
+      startReview(null, subj.dueCount === 0, subj.targetId);
+    } else if (subj.kind === 'deck' && subj.targetId) {
+      startReview(subj.targetId, subj.dueCount === 0, null);
+    } else {
+      startReview(null, subj.dueCount === 0, null, true);
+    }
+  };
+
+  const handleFocusedDrill = (subj: SubjectRadarItem) => {
+    if (!openCustomStudyModal) return;
     const preset: CustomStudyConfig['preset'] =
-      item.leechCount > 0
+      subj.leechCount > 0
         ? 'leeches'
-        : item.studiedCards < item.totalCards
+        : subj.effectiveRetentionPct !== null &&
+          subj.effectiveRetentionPct < report.targetRetentionPct
         ? 'unlearned'
+        : subj.newCards > 0
+        ? 'new_only'
         : 'cram';
-    if (item.kind === 'deck' && item.targetId) {
-      openCustomStudyModal('deck', item.targetId, preset);
-    } else if (item.targetId) {
-      openCustomStudyModal('folder', item.targetId, preset);
+    if (subj.kind === 'folder' && subj.targetId) {
+      openCustomStudyModal('folder', subj.targetId, preset);
+    } else if (subj.kind === 'deck' && subj.targetId) {
+      openCustomStudyModal('deck', subj.targetId, preset);
     } else {
       openCustomStudyModal('all', null, preset);
     }
   };
 
-  const isSubjectFilteredInReport = (item: SubjectRadarItem): boolean => {
-    if (!selectedDeckIds || item.deckIds.length === 0) return false;
-    if (selectedDeckIds.length !== item.deckIds.length) return false;
-    const set = new Set(selectedDeckIds);
-    return item.deckIds.every((id) => set.has(id));
-  };
-
-  const toggleFilterSubjectInReport = (item: SubjectRadarItem) => {
-    if (item.deckIds.length === 0) return;
-    if (isSubjectFilteredInReport(item)) {
-      setSelectedDeckIds(null);
-    } else {
-      setSelectedDeckIds(item.deckIds);
-    }
-  };
-
-  const renderRadarGraphic = () => {
-    if (radarSpokes.length === 0) {
-      return (
-        <div className="flex-1 flex flex-col items-center justify-center text-center p-6 text-xs text-slate-500">
-          Nenhum cartão ativo encontrado neste escopo para traçar o radar.
-        </div>
-      );
-    }
-
-    // Quando há 1 ou 2 disciplinas apenas, um gráfico comparativo de colunas fica muito mais legível que uma linha de 2 pontos
-    if (radarSpokes.length < 3) {
-      return (
-        <div className="flex-1 flex flex-col justify-between gap-4 pt-2">
-          <div className="flex-1 flex items-end justify-around gap-6 px-6 pt-8 pb-2 relative min-h-[210px]">
-            {radarMetric === 'retention' && (
-              <div
-                className="absolute inset-x-4 border-t border-dashed border-emerald-400/45 pointer-events-none flex justify-end"
-                style={{ bottom: `${report.targetRetentionPct * 0.78 + 12}%` }}
-              >
-                <span className="text-[9px] font-bold text-emerald-400/90 -mt-4 px-1.5 rounded app-surface">
-                  Meta {report.targetRetentionPct}%
-                </span>
-              </div>
-            )}
-            {radarSpokes.map((sp) => {
-              const val =
-                radarMetric === 'retention'
-                  ? sp.effectiveRetentionPct ?? 0
-                  : sp.coveragePct;
-              const sMeta = STATUS_META[sp.status];
-              return (
-                <div
-                  key={sp.id}
-                  className="flex flex-col items-center gap-2 flex-1 max-w-[96px] h-full justify-end"
-                >
-                  <span className="text-xs font-bold text-slate-100 tabular-nums">
-                    {radarMetric === 'retention' && sp.effectiveRetentionPct === null
-                      ? 'Novo'
-                      : `${val}%`}
-                  </span>
-                  <div className="w-12 h-[150px] app-inset border rounded-2xl overflow-hidden flex items-end p-1">
-                    <div
-                      className={`w-full rounded-xl transition-all duration-500 ${sMeta.barColor}`}
-                      style={{ height: `${Math.max(val, 6)}%` }}
-                    />
-                  </div>
-                  <span className="text-[11px] font-semibold text-slate-300 truncate max-w-full text-center">
-                    {sp.name}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      );
-    }
-
-    const cx = 160;
-    const cy = 148;
-    const maxR = 92;
-    const count = radarSpokes.length;
-    const angleFor = (idx: number) =>
-      -Math.PI / 2 + (idx * 2 * Math.PI) / count;
-
-    const pointAt = (idx: number, pct: number) => {
-      const r = (clampPct(pct) / 100) * maxR;
-      const a = angleFor(idx);
-      return {
-        x: cx + r * Math.cos(a),
-        y: cy + r * Math.sin(a),
-      };
-    };
-
-    const buildPolygonPoints = (pctFn: (sp: SubjectRadarItem, idx: number) => number) =>
-      radarSpokes
-        .map((sp, i) => {
-          const pt = pointAt(i, pctFn(sp, i));
-          return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
-        })
-        .join(' ');
-
-    const metricValue = (sp: SubjectRadarItem) =>
-      radarMetric === 'retention'
-        ? sp.effectiveRetentionPct ?? 0
-        : sp.coveragePct;
-
-    const dataPolygon = buildPolygonPoints((sp) => metricValue(sp));
-    const targetPolygon = buildPolygonPoints(() => report.targetRetentionPct);
-    const hoveredSpoke = radarSpokes.find((s) => s.id === hoveredSubjectId);
-
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center relative">
-        <svg
-          viewBox="0 0 320 296"
-          className="w-full max-w-[330px] h-auto select-none overflow-visible"
-        >
-          {/* Malha concêntrica 25% / 50% / 75% / 100% */}
-          {[25, 50, 75, 100].map((ring) => (
-            <polygon
-              key={ring}
-              points={buildPolygonPoints(() => ring)}
-              fill="none"
-              stroke="rgba(148, 163, 184, 0.14)"
-              strokeWidth="1"
-            />
-          ))}
-
-          {/* Eixos radiais */}
-          {radarSpokes.map((sp, idx) => {
-            const outer = pointAt(idx, 100);
-            return (
-              <line
-                key={`axis-${sp.id}`}
-                x1={cx}
-                y1={cy}
-                x2={outer.x}
-                y2={outer.y}
-                stroke="rgba(148, 163, 184, 0.14)"
-                strokeWidth="1"
-              />
-            );
-          })}
-
-          {/* Anel de Meta FSRS (exibido na visão de Retenção) */}
-          {radarMetric === 'retention' && (
-            <polygon
-              points={targetPolygon}
-              fill="none"
-              stroke="rgba(52, 211, 153, 0.45)"
-              strokeWidth="1.25"
-              strokeDasharray="3 3"
-            />
-          )}
-
-          {/* Polígono real do estudante */}
-          <polygon
-            points={dataPolygon}
-            fill="var(--accent-soft)"
-            stroke="var(--accent-primary)"
-            strokeWidth="2.2"
-            strokeLinejoin="round"
-          />
-
-          {/* Vértices coloridos por status + Rótulos periféricos */}
-          {radarSpokes.map((sp, idx) => {
-            const val = metricValue(sp);
-            const pt = pointAt(idx, val);
-            const labelPt = pointAt(idx, 123);
-            const a = angleFor(idx);
-            const cos = Math.cos(a);
-            const textAnchor =
-              cos > 0.28 ? 'start' : cos < -0.28 ? 'end' : 'middle';
-            const shortName =
-              sp.name.length > 14 ? `${sp.name.slice(0, 13)}…` : sp.name;
-            const isHovered = hoveredSubjectId === sp.id;
-            const dotColor = STATUS_META[sp.status].dotHex;
-
-            return (
-              <g
-                key={`node-${sp.id}`}
-                className="cursor-pointer"
-                onMouseEnter={() => setHoveredSubjectId(sp.id)}
-                onMouseLeave={() => setHoveredSubjectId(null)}
-                onClick={() => toggleFilterSubjectInReport(sp)}
-              >
-                <circle
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={isHovered ? 5.5 : 4}
-                  fill={dotColor}
-                  stroke="var(--bg-canvas)"
-                  strokeWidth="1.75"
-                />
-                <text
-                  x={labelPt.x}
-                  y={labelPt.y}
-                  textAnchor={textAnchor}
-                  dominantBaseline="middle"
-                  fill="var(--text-sec)"
-                  fontSize="10"
-                  fontWeight={isHovered ? 700 : 600}
-                >
-                  {shortName}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-
-        <div className="w-full flex items-center justify-between gap-2 text-[11px] text-slate-400 px-2 pt-1">
-          {hoveredSpoke ? (
-            <span className="font-semibold text-slate-200 truncate">
-              {hoveredSpoke.name}:{' '}
-              <strong style={{ color: 'var(--accent-text)' }}>
-                {radarMetric === 'retention'
-                  ? hoveredSpoke.effectiveRetentionPct !== null
-                    ? `${hoveredSpoke.effectiveRetentionPct}% retenção`
-                    : 'Ainda não revisada'
-                  : `${hoveredSpoke.coveragePct}% cobertura`}
-              </strong>
-            </span>
-          ) : (
-            <span className="truncate">
-              {radarMetric === 'retention'
-                ? `Linha tracejada = meta FSRS (${report.targetRetentionPct}%)`
-                : 'Percentual de cartões já iniciados na matéria'}
-            </span>
-          )}
-          <span className="flex items-center gap-2 shrink-0 text-[10px]">
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-rose-400" /> Gargalo
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" /> Forte
-            </span>
-          </span>
-        </div>
-      </div>
-    );
-  };
+  const comparisonItems = sortedSubjects.filter((s) => s.totalCards > 0);
+  const targetPct = clampPct(report.targetRetentionPct);
 
   const bottleneck = report.topBottleneck;
   const showUrgentBottleneckBanner =
@@ -464,8 +244,8 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
       bottleneck.dueCount > 0);
 
   return (
-    <div className="vivid-card rounded-3xl p-5 sm:p-6 border space-y-5 animate-pop delay-200">
-      {/* Cabeçalho e Escopos (Coleções / Edital) */}
+    <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border space-y-5 animate-pop delay-200">
+      {/* ===================== CABEÇALHO E ESCOPOS ===================== */}
       <div className="flex flex-col gap-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -473,23 +253,21 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setScopeId(parentFolderObj.id)}
-                className="p-2 rounded-xl app-inset border text-slate-300 hover:text-slate-100 shrink-0"
+                className="app-icon-btn shrink-0"
                 title={`Voltar para ${parentFolderObj.name}`}
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
             )}
             <div className="min-w-0">
-              <h3 className="text-slate-100 font-bold text-lg flex items-center gap-2">
-                <Compass
-                  className="w-5 h-5 shrink-0"
-                  style={{ color: 'var(--accent-primary)' }}
-                />
+              <h3 className="t-main font-semibold text-[16px] tracking-[-0.015em] flex items-center gap-2">
+                <Compass className="w-4 h-4 shrink-0 t-accent-strong" />
                 <span className="truncate">Raio-X por Disciplina</span>
               </h3>
-              <p className="text-xs text-slate-400 truncate mt-0.5">
-                Comparando {report.subjects.length} {report.comparisonUnitLabel} em{' '}
-                <span className="font-semibold text-slate-200">
+              <p className="text-xs t-muted truncate mt-0.5">
+                Comparando {report.subjects.length} {report.comparisonUnitLabel}{' '}
+                em{' '}
+                <span className="font-semibold t-sec">
                   {report.activeScopeLabel}
                 </span>
               </p>
@@ -515,7 +293,7 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
 
         {/* Pílulas rápidas para trocar entre Visão Geral e cada Coleção/Edital */}
         {report.scopes.length > 1 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             {report.scopes.map((sc) => {
               const active =
                 report.activeScopeId === sc.id ||
@@ -525,10 +303,8 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
                   key={sc.id}
                   type="button"
                   onClick={() => setScopeId(sc.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition-all inline-flex items-center gap-1.5 ${
-                    active
-                      ? 'glass-segment-active'
-                      : 'app-inset text-slate-400 hover:text-slate-100'
+                  className={`h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap border transition-all inline-flex items-center gap-1.5 ${
+                    active ? 'glass-segment-active' : 'app-btn-soft'
                   }`}
                 >
                   {sc.icon ? (
@@ -537,7 +313,7 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
                     <FolderIcon className="w-3 h-3 opacity-75" />
                   ) : null}
                   <TextWithFlags text={sc.label} flagSize="xs" />
-                  <span className="text-[10px] opacity-70 tabular-nums">
+                  <span className="text-[10.5px] opacity-70 tabular-nums">
                     ({sc.subjectCount})
                   </span>
                 </button>
@@ -547,58 +323,79 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
         )}
       </div>
 
-      {/* Destaque do Gargalo Prioritário da Semana */}
+      {/* ===================== CARD DE FOCO PRIORITÁRIO (TEMATIZADO) ===================== */}
       {showUrgentBottleneckBanner && bottleneck && (
         <div
-          className={`rounded-2xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-            bottleneck.status === 'critical'
-              ? 'bg-rose-500/[0.08] border-rose-500/30'
-              : 'bg-amber-500/[0.08] border-amber-500/25'
-          }`}
+          className="vivid-card app-hero-card rounded-2xl border px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          style={{
+            borderColor:
+              bottleneck.status === 'critical'
+                ? 'rgba(244, 63, 94, 0.36)'
+                : 'var(--accent-border)',
+          }}
         >
-          <div className="flex items-start sm:items-center gap-3 min-w-0">
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
             <div
-              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
+              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
+              style={
                 bottleneck.status === 'critical'
-                  ? 'bg-rose-500/15 text-rose-400 border-rose-500/35'
-                  : 'bg-amber-500/15 text-amber-400 border-amber-500/35'
-              }`}
+                  ? {
+                      backgroundColor: 'rgba(244, 63, 94, 0.14)',
+                      color: '#fb7185',
+                      borderColor: 'rgba(244, 63, 94, 0.30)',
+                    }
+                  : {
+                      backgroundColor: 'var(--accent-soft)',
+                      color: 'var(--accent-primary)',
+                      borderColor: 'var(--accent-border)',
+                    }
+              }
             >
-              <AlertTriangle className="w-4 h-4" />
+              {bottleneck.status === 'critical' ? (
+                <AlertTriangle className="w-[18px] h-[18px]" />
+              ) : (
+                <Target className="w-[18px] h-[18px]" />
+              )}
             </div>
+
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Onde focar agora:
-                </span>
-                <span className="text-sm font-bold text-slate-100 truncate">
-                  {bottleneck.name}
-                </span>
+                <span className="app-eyebrow t-accent">Onde focar agora</span>
+                {bottleneck.dueCount > 0 && (
+                  <span className="app-chip app-chip-accent">
+                    {bottleneck.dueCount} pendentes
+                  </span>
+                )}
               </div>
-              <p className="text-xs text-slate-300 mt-0.5">
+              <div className="text-[15px] font-semibold t-main mt-0.5 leading-snug">
+                {bottleneck.name}
+              </div>
+              <p className="text-xs t-muted mt-0.5 leading-relaxed">
                 {bottleneck.diagnosticText}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
             {openCustomStudyModal && (
               <button
                 type="button"
                 onClick={() => handleFocusedDrill(bottleneck)}
-                className="px-3 py-2 rounded-xl text-xs font-semibold app-surface border text-slate-200 hover:text-slate-100 inline-flex items-center gap-1.5 transition-all"
+                className="app-btn-secondary flex-1 sm:flex-none justify-center whitespace-nowrap h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                 title="Abrir treino personalizado focado nas dificuldades desta matéria"
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" /> Treino Focado
+                <SlidersHorizontal className="w-3.5 h-3.5 t-muted shrink-0" />
+                Treino Focado
               </button>
             )}
             {startReview && (
               <button
                 type="button"
                 onClick={() => handleStudyItem(bottleneck)}
-                className="px-3.5 py-2 rounded-xl text-xs font-semibold app-btn-primary inline-flex items-center gap-1.5 transition-all active:scale-95"
+                className="app-btn-primary flex-1 sm:flex-none justify-center whitespace-nowrap h-9 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
               >
-                <Play className="w-3.5 h-3.5 fill-current" /> Atacar Gargalo
+                <Play className="w-3 h-3 fill-current shrink-0" />
+                Atacar Gargalo
               </button>
             )}
           </div>
@@ -610,87 +407,227 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
           <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
             <Sparkles className="w-4 h-4" />
           </div>
-          <p className="text-xs text-slate-200">
-            <strong className="text-emerald-400">Excelente equilíbrio!</strong>{' '}
-            Todas as disciplinas deste escopo estão em dia e dentro da faixa saudável de retenção.
+          <p className="text-xs t-sec">
+            <strong className="text-emerald-400 font-semibold">
+              Excelente equilíbrio!
+            </strong>{' '}
+            Todas as disciplinas deste escopo estão em dia e dentro da faixa
+            saudável de retenção.
           </p>
         </div>
       )}
 
-      {/* Corpo: Radar SVG (5 col) + Ranking Comparativo Lado a Lado (7 col) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        <div className="xl:col-span-5 app-inset border rounded-2xl p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Radar de Equilíbrio
-            </span>
-            <div className="flex items-center gap-1 glass-segment p-0.5 rounded-lg text-[11px]">
-              <button
-                type="button"
-                onClick={() => setRadarMetric('retention')}
-                className={`px-2.5 py-1 rounded-md font-semibold border transition-all ${
-                  radarMetric === 'retention'
-                    ? 'glass-segment-active'
-                    : 'border-transparent text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                Retenção
-              </button>
-              <button
-                type="button"
-                onClick={() => setRadarMetric('coverage')}
-                className={`px-2.5 py-1 rounded-md font-semibold border transition-all ${
-                  radarMetric === 'coverage'
-                    ? 'glass-segment-active'
-                    : 'border-transparent text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                Cobertura
-              </button>
+      {/* ===================== CORPO: COMPARATIVO HORIZONTAL (5 col) + CARDS DAS DISCIPLINAS (7 col) ===================== */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5">
+        {/* PAINEL ESQUERDO: COMPARATIVO HORIZONTAL RETENÇÃO VS. COBERTURA */}
+        <div className="xl:col-span-5 app-inset border rounded-2xl p-4 flex flex-col gap-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="app-eyebrow block">Retenção vs. Cobertura</span>
+              <span className="text-[11px] t-muted">
+                Meta FSRS: <strong className="t-sec tabular-nums">{targetPct}%</strong>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-0.5 glass-segment p-0.5 rounded-lg text-[11px]">
+              {(
+                [
+                  { id: 'both', label: 'Ambas' },
+                  { id: 'retention', label: 'Retenção' },
+                  { id: 'coverage', label: 'Cobertura' },
+                ] as { id: ComparisonFilterMode; label: string }[]
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setComparisonMode(tab.id)}
+                  className={`px-2 py-1 rounded-md font-semibold border transition-all ${
+                    comparisonMode === tab.id
+                      ? 'glass-segment-active'
+                      : 'border-transparent t-muted app-row-hover'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {renderRadarGraphic()}
+          {comparisonItems.length === 0 ? (
+            <div className="flex-1 min-h-[200px] flex items-center justify-center text-center px-4 text-xs t-muted">
+              Adicione cartões e realize revisões para comparar o desempenho das
+              disciplinas.
+            </div>
+          ) : (
+            <div className="flex-1 flex flex-col gap-3 max-h-[340px] overflow-y-auto custom-scrollbar pr-1">
+              {comparisonItems.map((subj) => {
+                const sMeta = STATUS_META[subj.status];
+                const isHovered = hoveredSubjectId === subj.id;
+                const retPct = clampPct(subj.effectiveRetentionPct ?? 0);
+                const hasRet = subj.effectiveRetentionPct !== null;
+                const covPct = clampPct(subj.coveragePct);
+
+                return (
+                  <div
+                    key={subj.id}
+                    onMouseEnter={() => setHoveredSubjectId(subj.id)}
+                    onMouseLeave={() => setHoveredSubjectId(null)}
+                    className={`rounded-xl p-2.5 border transition-colors space-y-2 ${
+                      isHovered
+                        ? 'app-surface'
+                        : 'border-transparent bg-transparent'
+                    }`}
+                    style={
+                      isHovered
+                        ? { borderColor: 'var(--accent-border)' }
+                        : undefined
+                    }
+                  >
+                    {/* Nome completo legível sem truncamento */}
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-xs font-semibold t-main leading-snug break-words">
+                        {subj.name}
+                      </span>
+                      {comparisonMode !== 'both' && (
+                        <span className="text-[10.5px] font-semibold t-sec tabular-nums shrink-0">
+                          {comparisonMode === 'coverage'
+                            ? `${covPct}%`
+                            : hasRet
+                            ? `${retPct}%`
+                            : 'Novo'}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Barras horizontais finas e precisas com linha de meta */}
+                    <div className="space-y-1.5">
+                      {(comparisonMode === 'both' ||
+                        comparisonMode === 'retention') && (
+                        <div className="flex items-center gap-2">
+                          {comparisonMode === 'both' && (
+                            <span className="text-[10px] font-medium t-faint w-[54px] shrink-0">
+                              Retenção
+                            </span>
+                          )}
+                          <div className="relative flex-1 h-2 rounded-full app-surface border app-divider overflow-visible">
+                            <div className="absolute inset-0 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${
+                                  hasRet ? sMeta.barColor : 'bg-slate-600/40'
+                                }`}
+                                style={{
+                                  width: `${hasRet ? Math.max(retPct, 3) : 0}%`,
+                                }}
+                              />
+                            </div>
+                            {/* Linha de meta FSRS */}
+                            <div
+                              className="absolute -top-1 -bottom-1 w-px bg-emerald-400/80 pointer-events-none"
+                              style={{ left: `${targetPct}%` }}
+                              title={`Meta FSRS: ${targetPct}%`}
+                            />
+                          </div>
+                          {comparisonMode === 'both' && (
+                            <span className="text-[10.5px] font-semibold t-sec tabular-nums w-9 text-right shrink-0">
+                              {hasRet ? `${retPct}%` : '—'}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {(comparisonMode === 'both' ||
+                        comparisonMode === 'coverage') && (
+                        <div className="flex items-center gap-2">
+                          {comparisonMode === 'both' && (
+                            <span className="text-[10px] font-medium t-faint w-[54px] shrink-0">
+                              Cobertura
+                            </span>
+                          )}
+                          <div className="relative flex-1 h-1.5 rounded-full app-surface border app-divider overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all duration-500"
+                              style={{
+                                width: `${
+                                  subj.studiedCards > 0 ? Math.max(covPct, 3) : 0
+                                }%`,
+                                backgroundColor: 'var(--accent-primary)',
+                                opacity: 0.85,
+                              }}
+                            />
+                          </div>
+                          {comparisonMode === 'both' && (
+                            <span className="text-[10.5px] font-medium t-muted tabular-nums w-9 text-right shrink-0">
+                              {covPct}%
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Legenda limpa no rodapé */}
+          <div className="pt-2.5 border-t app-divider flex flex-wrap items-center justify-between gap-2 text-[10.5px] t-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-px h-3 bg-emerald-400 inline-block" />
+              Meta ({targetPct}%)
+            </span>
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-sky-400" /> Retenção
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ backgroundColor: 'var(--accent-primary)' }}
+                />
+                Cobertura
+              </span>
+            </div>
+          </div>
         </div>
 
-        {/* Lista / Cards Comparativos por Matéria */}
-        <div className="xl:col-span-7 flex flex-col gap-2.5 max-h-[395px] overflow-y-auto custom-scrollbar pr-1">
+        {/* PAINEL DIREITO: CARDS DAS DISCIPLINAS */}
+        <div className="xl:col-span-7 flex flex-col gap-2.5 max-h-[430px] overflow-y-auto custom-scrollbar pr-1">
           {sortedSubjects.length === 0 ? (
-            <div className="flex-1 app-inset border rounded-2xl p-8 text-center text-xs text-slate-500 flex items-center justify-center">
+            <div className="flex-1 app-inset border rounded-2xl p-8 text-center text-xs t-muted flex items-center justify-center">
               Nenhuma subcoleção ou baralho encontrado neste escopo.
             </div>
           ) : (
             sortedSubjects.map((subj) => {
               const sMeta = STATUS_META[subj.status];
               const isFiltered = isSubjectFilteredInReport(subj);
+              const isHovered = hoveredSubjectId === subj.id;
               const isEmpty = subj.totalCards === 0;
-              const retDisplay =
-                subj.effectiveRetentionPct !== null
-                  ? `${subj.effectiveRetentionPct}%`
-                  : isEmpty
-                  ? '--'
-                  : 'Novo';
+              const hasRet = subj.effectiveRetentionPct !== null;
+              const retPct = clampPct(subj.effectiveRetentionPct ?? 0);
+              const retDisplay = hasRet
+                ? `${retPct}%`
+                : isEmpty
+                ? '—'
+                : 'Novo';
 
               return (
                 <div
                   key={subj.id}
                   onMouseEnter={() => setHoveredSubjectId(subj.id)}
                   onMouseLeave={() => setHoveredSubjectId(null)}
-                  className={`rounded-2xl border p-3.5 transition-all space-y-2 ${
-                    isFiltered
-                      ? 'app-surface'
-                      : 'app-inset hover:border-white/15'
+                  className={`rounded-2xl border p-4 transition-all space-y-3 ${
+                    isFiltered || isHovered ? 'app-surface' : 'app-inset'
                   }`}
                   style={
                     isFiltered
-                      ? { borderColor: 'var(--accent-primary)' }
+                      ? { borderColor: 'var(--accent-border)' }
                       : undefined
                   }
                 >
-                  {/* Linha 1: Nome completo da matéria + Status + Ações rápidas */}
-                  <div className="flex items-center justify-between gap-2.5">
+                  {/* Linha 1: Ícone + Título + Status + Ações alinhadas */}
+                  <div className="flex items-start sm:items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <div className="w-8 h-8 rounded-xl app-surface border flex items-center justify-center shrink-0 text-slate-300">
+                      <div className="w-8 h-8 rounded-lg app-surface border flex items-center justify-center shrink-0 t-muted">
                         {subj.icon ? (
                           <EmojiIcon icon={subj.icon} size="sm" />
                         ) : subj.kind === 'deck' ? (
@@ -700,30 +637,35 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        {subj.kind === 'folder' &&
-                        subj.hasNestedSubfolders &&
-                        subj.targetId ? (
-                          <button
-                            type="button"
-                            onClick={() => setScopeId(subj.targetId!)}
-                            className="text-sm font-bold text-slate-100 hover:underline truncate inline-flex items-center gap-1 text-left"
-                            title="Abrir subcoleções/baralhos desta matéria"
-                          >
-                            <span className="truncate">{subj.name}</span>
-                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          </button>
-                        ) : (
-                          <span className="text-sm font-bold text-slate-100 truncate">
-                            {subj.name}
-                          </span>
-                        )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {subj.kind === 'folder' &&
+                          subj.hasNestedSubfolders &&
+                          subj.targetId ? (
+                            <button
+                              type="button"
+                              onClick={() => setScopeId(subj.targetId!)}
+                              className="text-[13.5px] font-semibold t-main hover:underline inline-flex items-center gap-1 text-left leading-snug"
+                              title="Abrir subcoleções/baralhos desta matéria"
+                            >
+                              <span>{subj.name}</span>
+                              <ChevronRight className="w-3.5 h-3.5 t-muted shrink-0" />
+                            </button>
+                          ) : (
+                            <span className="text-[13.5px] font-semibold t-main leading-snug">
+                              {subj.name}
+                            </span>
+                          )}
 
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${sMeta.badgeCls}`}
-                        >
-                          {sMeta.label}
-                        </span>
+                          <span
+                            className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-md border shrink-0 ${sMeta.badgeCls}`}
+                          >
+                            {sMeta.label}
+                          </span>
+                        </div>
+                        <p className="text-[11.5px] t-muted mt-0.5">
+                          {subj.diagnosticText}
+                        </p>
                       </div>
                     </div>
 
@@ -732,11 +674,10 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
                         <button
                           type="button"
                           onClick={() => toggleFilterSubjectInReport(subj)}
-                          className={`p-1.5 rounded-xl border text-xs transition-all ${
-                            isFiltered
-                              ? 'glass-segment-active'
-                              : 'app-surface text-slate-400 hover:text-slate-100'
+                          className={`app-icon-btn ${
+                            isFiltered ? 'is-active' : ''
                           }`}
+                          style={{ width: 30, height: 30, borderRadius: 8 }}
                           title={
                             isFiltered
                               ? 'Limpar filtro desta matéria nos gráficos abaixo'
@@ -750,13 +691,10 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => handleStudyItem(subj)}
-                            className="px-2.5 py-1.5 rounded-xl text-xs font-semibold app-surface border text-slate-200 hover:text-slate-100 inline-flex items-center gap-1 transition-all"
+                            className="app-btn-secondary h-[30px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
                             title={`Estudar ${subj.name}`}
                           >
-                            <Play
-                              className="w-3 h-3 fill-current"
-                              style={{ color: 'var(--accent-primary)' }}
-                            />
+                            <Play className="w-2.5 h-2.5 fill-current t-accent-strong" />
                             <span>
                               {subj.dueCount > 0
                                 ? `Estudar (${subj.dueCount})`
@@ -768,57 +706,60 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
                     )}
                   </div>
 
-                  {/* Linha 2: Diagnóstico legível à esquerda + Retenção & Cobertura à direita */}
-                  <div className="flex items-center justify-between gap-3 text-xs pl-10">
-                    <span className="text-[11px] text-slate-400 truncate">
-                      {subj.diagnosticText}
-                    </span>
-
-                    {!isEmpty && (
-                      <div className="flex items-center gap-3 shrink-0 tabular-nums text-[11px]">
-                        <span className="text-slate-300">
-                          Retenção:{' '}
-                          <strong className="text-slate-100">{retDisplay}</strong>
-                        </span>
-                        <span className="text-slate-400">
-                          Cobertura:{' '}
-                          <strong className="text-slate-200">
-                            {subj.coveragePct}%
-                          </strong>{' '}
-                          <span className="text-slate-500">
-                            ({subj.studiedCards}/{subj.totalCards})
-                          </span>
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Barra dupla enxuta: Retenção + Cobertura */}
+                  {/* Linha 2: Métricas explícitas com barras identificadas */}
                   {!isEmpty && (
-                    <div className="grid grid-cols-2 gap-2.5 pl-10 pt-0.5">
-                      <div className="h-1.5 rounded-full bg-black/25 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${sMeta.barColor}`}
-                          style={{
-                            width: `${Math.max(
-                              subj.effectiveRetentionPct ?? 0,
-                              subj.studiedCards > 0 ? 5 : 0
-                            )}%`,
-                          }}
-                        />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2.5 border-t app-divider">
+                      {/* Métrica 1: Retenção */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] tabular-nums">
+                          <span className="font-medium t-muted">Retenção</span>
+                          <span className="font-semibold t-main">
+                            {retDisplay}
+                          </span>
+                        </div>
+                        <div className="relative h-1.5 rounded-full app-surface border app-divider overflow-visible">
+                          <div className="absolute inset-0 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                hasRet ? sMeta.barColor : 'bg-slate-600/40'
+                              }`}
+                              style={{
+                                width: `${hasRet ? Math.max(retPct, 4) : 0}%`,
+                              }}
+                            />
+                          </div>
+                          <div
+                            className="absolute -top-0.5 -bottom-0.5 w-px bg-emerald-400/75 pointer-events-none"
+                            style={{ left: `${targetPct}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="h-1.5 rounded-full bg-black/25 overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{
-                            width: `${Math.max(
-                              subj.coveragePct,
-                              subj.studiedCards > 0 ? 5 : 0
-                            )}%`,
-                            backgroundColor: 'var(--accent-primary)',
-                            opacity: 0.75,
-                          }}
-                        />
+
+                      {/* Métrica 2: Cobertura */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] tabular-nums">
+                          <span className="font-medium t-muted">Cobertura</span>
+                          <span className="font-semibold t-sec">
+                            {subj.coveragePct}%{' '}
+                            <span className="font-normal t-faint">
+                              · {subj.studiedCards}/{subj.totalCards}
+                            </span>
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full app-surface border app-divider overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{
+                              width: `${
+                                subj.studiedCards > 0
+                                  ? Math.max(subj.coveragePct, 4)
+                                  : 0
+                              }%`,
+                              backgroundColor: 'var(--accent-primary)',
+                              opacity: 0.85,
+                            }}
+                          />
+                        </div>
                       </div>
                     </div>
                   )}

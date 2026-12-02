@@ -139,6 +139,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
+  const [themeModeFilter, setThemeModeFilter] = useState<'all' | 'dark' | 'light'>('all');
   const desktopThemeRef = useRef<HTMLDivElement | null>(null);
   const mobileThemeRef = useRef<HTMLDivElement | null>(null);
 
@@ -228,25 +229,50 @@ export const Header: React.FC<HeaderProps> = ({
 
   const renderThemeOption = (theme: AppThemeDefinition) => {
     const active = theme.id === ambientTheme;
+    const isLight = theme.mode === 'light';
     return (
       <button
         key={theme.id}
         type="button"
         onClick={() => onSelectAmbientTheme && onSelectAmbientTheme(theme.id)}
         aria-pressed={active}
-        className={`group/theme flex items-center gap-2.5 p-1.5 pr-2.5 rounded-xl border text-left transition-all ${
+        className={`group/theme flex items-center gap-2.5 p-1.5 pr-2 rounded-xl border text-left transition-all ${
           active ? 'app-surface' : 'border-transparent app-row-hover'
         }`}
         style={active ? { borderColor: 'var(--accent-border)' } : undefined}
       >
+        {/* Mini prévia de canvas + superfície + acento */}
         <span
-          className={`w-8 h-6 rounded-md shrink-0 border shadow-inner transition-transform group-hover/theme:scale-105 ${
-            theme.mode === 'light' ? 'border-black/10' : 'border-white/15'
+          className={`relative w-8 h-6 rounded-[7px] shrink-0 border overflow-hidden flex items-end p-1 transition-transform group-hover/theme:scale-105 ${
+            isLight ? 'border-black/15' : 'border-white/15'
           }`}
-          style={{ background: theme.swatch }}
-        />
+          style={{ backgroundColor: theme.canvasHex }}
+        >
+          <span
+            className="absolute inset-0 opacity-60"
+            style={{ background: theme.swatch }}
+          />
+          <span
+            className="relative z-10 w-full h-2.5 rounded-[3px] flex items-center justify-between px-1"
+            style={{
+              backgroundColor: theme.surfaceHex,
+              boxShadow: isLight
+                ? '0 0 0 0.5px rgba(15,23,42,0.14)'
+                : '0 0 0 0.5px rgba(255,255,255,0.14)',
+            }}
+          >
+            <span
+              className="w-2.5 h-1 rounded-full opacity-45"
+              style={{ backgroundColor: isLight ? '#1e293b' : '#f8fafc' }}
+            />
+            <span
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ backgroundColor: theme.dotColor }}
+            />
+          </span>
+        </span>
         <span
-          className={`text-[12px] truncate flex-1 ${
+          className={`text-[12px] whitespace-nowrap truncate flex-1 ${
             active ? 'font-semibold t-main' : 'font-medium t-sec'
           }`}
         >
@@ -257,33 +283,105 @@ export const Header: React.FC<HeaderProps> = ({
     );
   };
 
-  const renderThemePopover = (positionClass: string) => {
+  const renderThemePopover = (positionClass: string, isMobile = false) => {
     if (!isThemeMenuOpen || !onSelectAmbientTheme) return null;
+    const showDark = themeModeFilter === 'all' || themeModeFilter === 'dark';
+    const showLight = themeModeFilter === 'all' || themeModeFilter === 'light';
+
     return (
       <div
-        className={`${positionClass} w-[312px] max-w-[calc(100vw-24px)] max-h-[min(72vh,540px)] overflow-y-auto custom-scrollbar app-menu rounded-2xl p-2.5 z-[95]`}
+        className={`${positionClass} ${
+          isMobile
+            ? 'w-auto max-w-[404px]'
+            : 'w-[428px] max-w-[calc(100vw-24px)]'
+        } max-h-[min(74vh,520px)] flex flex-col overflow-hidden app-menu rounded-2xl z-[95]`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label="Escolher tema"
       >
-        <div className="flex items-center justify-between gap-2 px-1.5 pt-0.5 pb-2.5">
-          <div className="flex items-center gap-2">
-            <Palette className="w-4 h-4 t-muted" />
-            <span className="text-[13px] font-semibold t-main">Aparência</span>
+        {/* Cabeçalho fixo + filtro rápido */}
+        <div className="shrink-0 p-2.5 pb-2 border-b app-divider space-y-2">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <Palette className="w-4 h-4 t-muted shrink-0" />
+              <span className="text-[13px] font-semibold t-main">Aparência</span>
+            </div>
+            <span className="app-chip app-chip-accent truncate max-w-[160px]">
+              {currentThemeObj.label}
+            </span>
           </div>
-          <span className="app-chip app-chip-accent">{currentThemeObj.label}</span>
+
+          <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg glass-segment">
+            {[
+              { id: 'all' as const, label: `Todos (${AMBIENT_THEMES.length})` },
+              { id: 'dark' as const, label: `Escuros (${darkThemes.length})` },
+              { id: 'light' as const, label: `Claros (${lightThemes.length})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setThemeModeFilter(tab.id)}
+                className={`h-7 px-2 rounded-[6px] text-[11px] font-semibold transition-all whitespace-nowrap ${
+                  themeModeFilter === tab.id
+                    ? 'glass-segment-active'
+                    : 't-muted app-row-hover border border-transparent'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="app-eyebrow px-1.5 pb-1.5">Escuros</div>
-        <div className="grid grid-cols-2 gap-1">
-          {darkThemes.map((theme) => renderThemeOption(theme))}
-        </div>
+        {/* Lista rolável suave ordenada por espectro cromático */}
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-2.5 space-y-3">
+          {showDark && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between px-1.5">
+                <span className="app-eyebrow">Escuros · Espectro</span>
+                <span className="text-[10.5px] font-semibold t-faint tabular-nums">
+                  {darkThemes.length}
+                </span>
+              </div>
+              {[
+                { family: 'neutral', label: 'Neutros & Obsidiana' },
+                { family: 'crimson', label: 'Carmim, Terracota & Rosa' },
+                { family: 'amber', label: 'Âmbar, Café & Ouro' },
+                { family: 'green', label: 'Oliva, Matcha & Sálvia' },
+                { family: 'blue', label: 'Ciano, Petróleo & Safira' },
+                { family: 'violet', label: 'Índigo, Lavanda & Violeta' },
+              ].map((group) => {
+                const items = darkThemes.filter((t) => t.family === group.family);
+                if (items.length === 0) return null;
+                return (
+                  <div key={group.family} className="space-y-1">
+                    <div className="text-[10px] font-semibold t-faint px-1.5">
+                      {group.label}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {items.map((theme) => renderThemeOption(theme))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
-        <div className="my-2.5 h-px app-divider-bg" />
+          {showDark && showLight && <div className="h-px app-divider-bg" />}
 
-        <div className="app-eyebrow px-1.5 pb-1.5">Claros</div>
-        <div className="grid grid-cols-2 gap-1">
-          {lightThemes.map((theme) => renderThemeOption(theme))}
+          {showLight && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between px-1.5">
+                <span className="app-eyebrow">Claros · Papel ao Cristal</span>
+                <span className="text-[10.5px] font-semibold t-faint tabular-nums">
+                  {lightThemes.length}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1">
+                {lightThemes.map((theme) => renderThemeOption(theme))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -358,7 +456,7 @@ export const Header: React.FC<HeaderProps> = ({
             {onSelectAmbientTheme && (
               <div ref={mobileThemeRef} className="relative">
                 {renderThemeTrigger()}
-                {renderThemePopover('absolute right-0 top-full mt-2')}
+                {renderThemePopover('fixed inset-x-3 top-16 mx-auto', true)}
               </div>
             )}
 
@@ -440,7 +538,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               disabled={totalGlobalDue === 0}
               onClick={onStartGlobalReview}
-              className={`relative w-11 h-11 rounded-xl flex items-center justify-center ${
+              className={`relative mt-1 w-11 h-11 rounded-xl flex items-center justify-center ${
                 totalGlobalDue > 0 ? 'app-btn-primary' : 'app-btn-disabled'
               }`}
               title={totalGlobalDue > 0 ? `Estudar (${totalGlobalDue})` : 'Tudo em dia'}
@@ -451,7 +549,13 @@ export const Header: React.FC<HeaderProps> = ({
                 <Check className="w-4 h-4" />
               )}
               {totalGlobalDue > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-white text-[10px] font-bold text-slate-900 flex items-center justify-center tabular-nums shadow-sm">
+                <span
+                  className="absolute -top-2 -right-2 min-w-[22px] h-5 px-1.5 rounded-full bg-white text-[10px] font-bold text-slate-900 flex items-center justify-center tabular-nums"
+                  style={{
+                    boxShadow:
+                      '0 0 0 2px var(--bg-canvas), 0 2px 6px rgba(0, 0, 0, 0.22)',
+                  }}
+                >
                   {totalGlobalDue > 99 ? '99+' : totalGlobalDue}
                 </span>
               )}
@@ -697,8 +801,8 @@ export const Header: React.FC<HeaderProps> = ({
                 {renderThemeTrigger()}
                 {renderThemePopover(
                   collapsed
-                    ? 'fixed left-[80px] bottom-3'
-                    : 'absolute left-0 bottom-full mb-2.5'
+                    ? 'fixed left-[80px] bottom-3 app-menu-up'
+                    : 'absolute left-0 bottom-full mb-2.5 app-menu-up'
                 )}
               </div>
             )}
@@ -740,20 +844,18 @@ export const Header: React.FC<HeaderProps> = ({
               <Settings className="w-[17px] h-[17px]" />
             </button>
 
-            {!collapsed && (
-              <button
-                type="button"
-                onClick={onToggleFullscreen}
-                className="app-icon-btn"
-                title="Tela Cheia"
-              >
-                {isFullscreen ? (
-                  <Minimize className="w-[17px] h-[17px]" />
-                ) : (
-                  <Maximize className="w-[17px] h-[17px]" />
-                )}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              className="app-icon-btn"
+              title="Tela Cheia"
+            >
+              {isFullscreen ? (
+                <Minimize className="w-[17px] h-[17px]" />
+              ) : (
+                <Maximize className="w-[17px] h-[17px]" />
+              )}
+            </button>
 
             {isGuestMode ? (
               onSignInGoogle && (

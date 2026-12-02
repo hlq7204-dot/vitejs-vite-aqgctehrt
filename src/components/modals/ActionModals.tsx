@@ -18,36 +18,38 @@ export const StreakRecoveryModal: React.FC<StreakRecoveryModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black/65 backdrop-blur-md z-[90] flex items-center justify-center p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 app-modal-backdrop z-[90] flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="vivid-card border rounded-3xl w-full max-w-sm p-6 shadow-2xl text-center animate-in zoom-in-95 duration-200"
+        className="app-modal app-card-sheen rounded-[22px] w-full max-w-sm p-6 text-center"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-14 h-14 bg-gradient-to-br from-orange-500/20 via-amber-500/20 to-rose-500/20 text-amber-400 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-orange-500/35">
-          <Flame className="w-7 h-7 fill-current" />
+        <div className="w-12 h-12 bg-gradient-to-br from-orange-500/20 via-amber-500/20 to-rose-500/20 text-amber-400 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-orange-500/30">
+          <Flame className="w-6 h-6 fill-current" />
         </div>
-        <h3 className="text-xl font-black text-slate-100 mb-2">
+        <h3 className="text-[18px] font-semibold t-main tracking-[-0.02em] mb-2">
           Recuperar Ofensiva?
         </h3>
-        <p className="text-slate-400 mb-6 text-xs sm:text-sm leading-relaxed">
+        <p className="t-muted mb-6 text-[13px] leading-relaxed">
           Proteger a sequência no dia{' '}
-          <span className="font-bold text-slate-100">
+          <span className="font-semibold t-main tabular-nums">
             {streakRecoveryDate.split('-').reverse().join('/')}
           </span>{' '}
           para não perder seus dias acumulados (dias recuperados não somam ao total).
         </p>
         <div className="flex gap-2.5">
           <button
+            type="button"
             onClick={onClose}
-            className="flex-1 app-inset border text-slate-300 hover:text-slate-100 font-bold py-3 rounded-xl transition-colors active:scale-95 text-sm"
+            className="flex-1 app-btn-secondary h-10 rounded-xl text-[13px] font-medium"
           >
             Cancelar
           </button>
           <button
+            type="button"
             onClick={onConfirm}
-            className="flex-1 app-btn-primary font-extrabold py-3 rounded-xl transition-all shadow-md active:scale-95 text-sm flex items-center justify-center gap-1.5"
+            className="flex-1 app-btn-primary h-10 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-1.5"
           >
             <History className="w-4 h-4" /> Recuperar
           </button>
@@ -80,30 +82,30 @@ export const MoveItemModal: React.FC<MoveItemModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black/65 backdrop-blur-md z-[70] flex items-center justify-center p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 app-modal-backdrop z-[70] flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="vivid-card border rounded-3xl w-full max-w-md p-6 shadow-2xl animate-in zoom-in-95 duration-200"
+        className="app-modal app-card-sheen rounded-[22px] w-full max-w-md p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border"
+              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
               style={{
                 backgroundColor: 'var(--accent-soft)',
                 color: 'var(--accent-primary)',
-                borderColor: 'var(--border-strong)',
+                borderColor: 'var(--accent-border)',
               }}
             >
-              <CornerUpRight className="w-5 h-5" />
+              <CornerUpRight className="w-[18px] h-[18px]" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-lg font-black text-slate-100 truncate">
+              <h3 className="text-[17px] font-semibold t-main tracking-[-0.015em] truncate">
                 Mover &ldquo;{itemToMove?.name}&rdquo;
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs t-muted mt-0.5">
                 Escolha a coleção de destino
               </p>
             </div>
@@ -111,16 +113,15 @@ export const MoveItemModal: React.FC<MoveItemModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl app-inset border text-slate-400 hover:text-slate-100 shrink-0"
+            className="app-icon-btn shrink-0"
+            title="Fechar"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="space-y-2">
-          <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-            Destino
-          </label>
+        <div>
+          <label className="app-field-label">Destino</label>
           <GlassSelect
             value={moveTargetFolderId || ''}
             onChange={(val) =>
@@ -139,19 +140,18 @@ export const MoveItemModal: React.FC<MoveItemModalProps> = ({
           />
         </div>
 
-        <div
-          className="flex gap-3 mt-6 pt-4 border-t"
-          style={{ borderColor: 'var(--border-subtle)' }}
-        >
+        <div className="flex gap-2.5 mt-6 pt-4 border-t app-divider">
           <button
+            type="button"
             onClick={onClose}
-            className="flex-1 app-inset border text-slate-300 hover:text-slate-100 font-bold py-3 rounded-xl transition-colors active:scale-95 text-sm"
+            className="flex-1 app-btn-secondary h-10 rounded-xl text-[13px] font-medium"
           >
             Cancelar
           </button>
           <button
+            type="button"
             onClick={onConfirm}
-            className="flex-1 app-btn-primary font-extrabold py-3 rounded-xl transition-all shadow-md active:scale-95 text-sm"
+            className="flex-1 app-btn-primary h-10 rounded-xl text-[13px] font-semibold"
           >
             Mover Agora
           </button>
@@ -184,30 +184,30 @@ export const MoveCardsModal: React.FC<MoveCardsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black/65 backdrop-blur-md z-[80] flex items-center justify-center p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 app-modal-backdrop z-[80] flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="vivid-card border rounded-3xl w-full max-w-md p-6 shadow-2xl animate-in zoom-in-95 duration-200"
+        className="app-modal app-card-sheen rounded-[22px] w-full max-w-md p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="flex items-center gap-3">
             <div
-              className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border"
+              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
               style={{
                 backgroundColor: 'var(--accent-soft)',
                 color: 'var(--accent-primary)',
-                borderColor: 'var(--border-strong)',
+                borderColor: 'var(--accent-border)',
               }}
             >
-              <CornerUpRight className="w-5 h-5" />
+              <CornerUpRight className="w-[18px] h-[18px]" />
             </div>
             <div>
-              <h3 className="text-lg font-black text-slate-100">
+              <h3 className="text-[17px] font-semibold t-main tracking-[-0.015em]">
                 Mover {selectedCount} {selectedCount === 1 ? 'cartão' : 'cartões'}
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs t-muted mt-0.5">
                 Selecione para qual baralho transferir
               </p>
             </div>
@@ -215,16 +215,15 @@ export const MoveCardsModal: React.FC<MoveCardsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl app-inset border text-slate-400 hover:text-slate-100 shrink-0"
+            className="app-icon-btn shrink-0"
+            title="Fechar"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="space-y-2">
-          <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-            Baralho de Destino
-          </label>
+        <div>
+          <label className="app-field-label">Baralho de Destino</label>
           <GlassSelect
             value={moveCardsTargetDeckId || ''}
             onChange={(val) =>
@@ -241,23 +240,20 @@ export const MoveCardsModal: React.FC<MoveCardsModalProps> = ({
           />
         </div>
 
-        <div
-          className="flex gap-3 mt-6 pt-4 border-t"
-          style={{ borderColor: 'var(--border-subtle)' }}
-        >
+        <div className="flex gap-2.5 mt-6 pt-4 border-t app-divider">
           <button
+            type="button"
             onClick={onClose}
-            className="flex-1 app-inset border text-slate-300 hover:text-slate-100 font-bold py-3 rounded-xl transition-colors active:scale-95 text-sm"
+            className="flex-1 app-btn-secondary h-10 rounded-xl text-[13px] font-medium"
           >
             Cancelar
           </button>
           <button
+            type="button"
             onClick={onConfirm}
             disabled={!moveCardsTargetDeckId}
-            className={`flex-1 font-extrabold py-3 rounded-xl transition-all text-sm active:scale-95 ${
-              moveCardsTargetDeckId
-                ? 'app-btn-primary shadow-md'
-                : 'app-inset border text-slate-500 cursor-not-allowed'
+            className={`flex-1 h-10 rounded-xl text-[13px] font-semibold ${
+              moveCardsTargetDeckId ? 'app-btn-primary' : 'app-btn-disabled'
             }`}
           >
             Confirmar
@@ -283,32 +279,34 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black/65 backdrop-blur-md z-[90] flex items-center justify-center p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 app-modal-backdrop z-[90] flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="vivid-card border rounded-3xl w-full max-w-sm p-6 shadow-2xl text-center animate-in zoom-in-95 duration-200"
+        className="app-modal app-card-sheen rounded-[22px] w-full max-w-sm p-6 text-center"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-14 h-14 bg-rose-500/15 text-rose-400 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-rose-500/30">
-          <Trash2 className="w-7 h-7" />
+        <div className="w-12 h-12 bg-rose-500/15 text-rose-400 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-rose-500/25">
+          <Trash2 className="w-5 h-5" />
         </div>
-        <h3 className="text-xl font-black text-slate-100 mb-1.5">
+        <h3 className="text-[18px] font-semibold t-main tracking-[-0.02em] mb-1.5">
           Eliminar {itemToDelete.type === 'folder' ? 'Coleção' : 'Baralho'}?
         </h3>
-        <p className="text-slate-400 mb-6 text-xs sm:text-sm leading-relaxed">
-          &ldquo;{itemToDelete.name}&rdquo; será removido permanentemente.
+        <p className="t-muted mb-6 text-[13px] leading-relaxed">
+          &ldquo;<span className="font-medium t-sec">{itemToDelete.name}</span>&rdquo; será removido permanentemente.
         </p>
         <div className="flex gap-2.5">
           <button
+            type="button"
             onClick={onClose}
-            className="flex-1 app-inset border text-slate-300 hover:text-slate-100 font-bold py-3 rounded-xl transition-colors active:scale-95 text-sm"
+            className="flex-1 app-btn-secondary h-10 rounded-xl text-[13px] font-medium"
           >
             Cancelar
           </button>
           <button
+            type="button"
             onClick={onConfirm}
-            className="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-extrabold py-3 rounded-xl transition-all shadow-lg shadow-rose-500/25 active:scale-95 text-sm"
+            className="flex-1 app-btn-danger h-10 rounded-xl text-[13px] font-semibold"
           >
             Eliminar
           </button>

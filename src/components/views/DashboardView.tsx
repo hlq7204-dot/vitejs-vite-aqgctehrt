@@ -45,6 +45,10 @@ import type {
 } from '../../types';
 import { FOLDER_THEMES, DECK_THEMES } from '../../constants/themes';
 import {
+  extractItemAccentRgb,
+  getCardStyleProps,
+} from '../../constants/icons';
+import {
   applyDailyNewLimit,
   getCardStats,
   calculateTotalDue,
@@ -549,19 +553,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {/* Busca + Ordenação + Criação */}
               <div className="dash-toolbar">
                 <div className="dash-search relative">
-                  <Search className="w-4 h-4 t-faint absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 t-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar coleções, baralhos ou tags..."
+                    placeholder="Buscar..."
                     className="app-input w-full h-10 rounded-xl pl-10 pr-9 text-[13px]"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center t-muted app-row-hover"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-6 h-6 rounded-md flex items-center justify-center t-muted app-row-hover"
                       title="Limpar busca"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -575,7 +579,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   leadingIcon={<ArrowUpDown className="w-3.5 h-3.5" />}
                   title="Ordenar por"
                   menuMinWidth={195}
-                  className="h-10 flex-1 sm:flex-none"
+                  className="h-10 dash-sort"
                   options={[
                     { value: 'featured', label: 'Destaques' },
                     { value: 'due', label: 'Mais Pendentes' },
@@ -587,7 +591,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => triggerCreate('folder', null)}
-                  className="app-btn-secondary h-10 px-3.5 rounded-xl text-[13px] font-medium inline-flex items-center justify-center gap-2 flex-1 sm:flex-none whitespace-nowrap"
+                  className="dash-action app-btn-secondary h-10 px-3.5 rounded-xl text-[13px] font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap"
                 >
                   <FolderPlus className="w-4 h-4 t-muted" /> Nova Coleção
                 </button>
@@ -595,7 +599,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => triggerCreate('deck', null)}
-                  className="app-btn-secondary h-10 px-3.5 rounded-xl text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 flex-1 sm:flex-none whitespace-nowrap"
+                  className="dash-action app-btn-secondary h-10 px-3.5 rounded-xl text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                   style={{ color: 'var(--text-main)' }}
                 >
                   <Plus className="w-4 h-4 t-accent-strong" /> Novo Baralho
@@ -648,10 +652,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       )}
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <h2 className="text-[22px] sm:text-[26px] font-semibold t-main tracking-[-0.025em] leading-tight truncate">
                           <TextWithFlags text={currentFolderObj.name} flagSize="md" />
                         </h2>
+                        {currentFolderObj.badge && (
+                          <span
+                            className="app-item-badge"
+                            style={
+                              {
+                                '--item-rgb': extractItemAccentRgb(
+                                  currentFolderObj.color || FOLDER_THEMES[0].color
+                                ),
+                              } as React.CSSProperties
+                            }
+                          >
+                            {currentFolderObj.badge}
+                          </span>
+                        )}
                         <button
                           type="button"
                           onClick={(e) =>
@@ -769,49 +787,61 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
               {/* Meta diária */}
               <div className="vivid-card app-card-sheen border rounded-[20px] p-5 sm:p-6 flex flex-col justify-between gap-5">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="min-w-0">
-                    <span className="app-eyebrow">Meta diária</span>
-                    <div className="flex items-baseline gap-1.5 mt-3">
-                      <span className="app-display text-[40px]">{todayDone}</span>
-                      <span className="text-[13px] font-medium t-muted">
-                        de {dailyGoal} cartões
-                      </span>
+                <div>
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <span className="app-eyebrow">Meta diária</span>
+                      <div className="flex items-baseline gap-1.5 mt-3">
+                        <span className="app-display text-[40px]">{todayDone}</span>
+                        <span className="text-[13px] font-medium t-muted">
+                          de {dailyGoal} cartões
+                        </span>
+                      </div>
                     </div>
-                  </div>
 
-                  <div
-                    className="relative w-[68px] h-[68px] shrink-0"
-                    role="img"
-                    aria-label={`Meta diária ${goalPct}% concluída`}
-                  >
-                    <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90">
-                      <circle
-                        cx="32"
-                        cy="32"
-                        r={RING_RADIUS}
-                        fill="none"
-                        strokeWidth="6"
-                        className="app-ring-track"
-                      />
-                      {goalPct > 0 && (
+                    <div
+                      className="relative w-[68px] h-[68px] shrink-0"
+                      role="img"
+                      aria-label={`Meta diária ${goalPct}% concluída`}
+                    >
+                      <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90">
                         <circle
                           cx="32"
                           cy="32"
                           r={RING_RADIUS}
                           fill="none"
                           strokeWidth="6"
-                          strokeLinecap="round"
-                          className="app-ring-value"
-                          strokeDasharray={RING_CIRCUMFERENCE}
-                          strokeDashoffset={ringOffset}
+                          className="app-ring-track"
                         />
-                      )}
-                    </svg>
-                    <span className="absolute inset-0 flex items-center justify-center text-[13px] font-semibold t-main tabular-nums">
-                      {goalPct}%
-                    </span>
+                        {goalPct > 0 && (
+                          <circle
+                            cx="32"
+                            cy="32"
+                            r={RING_RADIUS}
+                            fill="none"
+                            strokeWidth="6"
+                            strokeLinecap="round"
+                            className="app-ring-value"
+                            strokeDasharray={RING_CIRCUMFERENCE}
+                            strokeDashoffset={ringOffset}
+                          />
+                        )}
+                      </svg>
+                      <span className="absolute inset-0 flex items-center justify-center text-[13px] font-semibold t-main tabular-nums">
+                        {goalPct}%
+                      </span>
+                    </div>
                   </div>
+
+                  <p className="mt-4 text-xs t-muted">
+                    {todayDone > dailyGoal
+                      ? `+${todayDone - dailyGoal} além da meta diária`
+                      : goalPct >= 100
+                      ? 'Objetivo diário alcançado'
+                      : todayDone > 0
+                      ? `${todayDone} ${todayDone === 1 ? 'revisão feita' : 'revisões feitas'} hoje`
+                      : 'Nenhuma revisão feita hoje'}
+                  </p>
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-4 border-t app-divider text-xs">
@@ -981,6 +1011,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   const folderDue = calculateTotalDue(
                     applyDailyNewLimit(fStats, remainingNewQuota)
                   );
+                  const folderCardProps = getCardStyleProps(
+                    folder.cardStyle,
+                    colorClass
+                  );
+                  const folderRgb = extractItemAccentRgb(colorClass);
 
                   return (
                     <div
@@ -989,9 +1024,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         setSearchQuery('');
                         setCurrentFolderId(folder.id);
                       }}
-                      className={`vivid-card vivid-card-hover app-card-sheen rounded-[18px] p-4 sm:p-5 border cursor-pointer flex flex-col gap-4 min-h-[172px] group relative ${
-                        isMenuOpen ? 'z-30' : ''
+                      className={`${folderCardProps.className} rounded-[18px] p-4 sm:p-5 border cursor-pointer flex flex-col gap-4 min-h-[172px] group relative ${
+                        isMenuOpen ? 'z-30' : 'vivid-card-hover'
                       }`}
+                      style={folderCardProps.style}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div
@@ -1128,12 +1164,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <h3
-                          className="font-semibold t-main text-[15px] leading-snug truncate"
-                          title={folder.name}
-                        >
-                          <TextWithFlags text={folder.name} flagSize="sm" />
-                        </h3>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3
+                            className="font-semibold t-main text-[15px] leading-snug truncate"
+                            title={folder.name}
+                          >
+                            <TextWithFlags text={folder.name} flagSize="sm" />
+                          </h3>
+                          {folder.badge && (
+                            <span
+                              className="app-item-badge"
+                              style={{ '--item-rgb': folderRgb } as React.CSSProperties}
+                            >
+                              {folder.badge}
+                            </span>
+                          )}
+                        </div>
                         {folder.description && (
                           <p className="text-xs t-muted line-clamp-1 mt-1">
                             {folder.description}
@@ -1154,13 +1200,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           </span>
                         </div>
 
-                        <div className="pt-3 border-t app-divider flex items-center justify-between gap-2">
+                        <div className="pt-3 border-t app-divider flex items-center justify-between gap-2 min-h-[41px]">
                           <span className="text-xs t-muted font-medium">
                             {folderDecksCount}{' '}
                             {folderDecksCount === 1 ? 'baralho' : 'baralhos'}
                           </span>
 
-                          {folderDue > 0 && (
+                          {folderDue > 0 ? (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1172,6 +1218,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               <Play className="w-2.5 h-2.5 fill-current t-accent-strong" />
                               Estudar
                             </button>
+                          ) : (
+                            totalFolderCards > 0 && (
+                              <span className="text-[11px] font-medium t-faint">
+                                Em dia
+                              </span>
+                            )
                           )}
                         </div>
                       </div>
@@ -1181,13 +1233,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             </section>
           ) : (
+            !currentFolderId &&
             !trimmedSearch &&
             displayedDecks.length > 0 && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 px-4 rounded-2xl app-inset border border-dashed">
                 <span className="text-[13px] t-muted">
-                  {currentFolderId
-                    ? 'Quer dividir esta coleção em tópicos menores?'
-                    : 'Organize seus baralhos agrupando-os em coleções temáticas.'}
+                  Organize seus baralhos agrupando-os em coleções temáticas.
                 </span>
                 <button
                   type="button"
@@ -1195,7 +1246,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="app-btn-secondary inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold shrink-0"
                 >
                   <FolderPlus className="w-3.5 h-3.5 t-accent-strong" />
-                  {currentFolderId ? 'Criar Subcoleção' : 'Criar Coleção'}
+                  Criar Coleção
                 </button>
               </div>
             )
@@ -1238,14 +1289,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     totalDeckCards > 0
                       ? Math.round((rawStats.learned / totalDeckCards) * 100)
                       : 0;
+                  const deckCardProps = getCardStyleProps(
+                    deck.cardStyle,
+                    colorClass
+                  );
+                  const deckRgb = extractItemAccentRgb(colorClass);
 
                   return (
                     <div
                       key={deck.id}
                       onClick={() => onOpenDeckDetail(deck.id)}
-                      className={`vivid-card vivid-card-hover app-card-sheen rounded-[18px] p-4 sm:p-5 border cursor-pointer flex flex-col gap-4 min-h-[188px] group relative ${
+                      className={`${deckCardProps.className} rounded-[18px] p-4 sm:p-5 border cursor-pointer flex flex-col gap-4 min-h-[188px] group relative ${
                         deck.isIgnored ? 'opacity-55' : ''
-                      } ${isMenuOpen ? 'z-30' : ''}`}
+                      } ${isMenuOpen ? 'z-30' : 'vivid-card-hover'}`}
+                      style={deckCardProps.style}
                     >
                       <div className="flex items-start justify-between gap-2 w-full">
                         <div
@@ -1432,6 +1489,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             </span>
                           )}
                         </div>
+                        {deck.badge && (
+                          <div className="mt-1.5">
+                            <span
+                              className="app-item-badge"
+                              style={{ '--item-rgb': deckRgb } as React.CSSProperties}
+                            >
+                              {deck.badge}
+                            </span>
+                          </div>
+                        )}
                         {deck.description && (
                           <p className="t-muted text-xs line-clamp-1 mt-1">
                             {deck.description}

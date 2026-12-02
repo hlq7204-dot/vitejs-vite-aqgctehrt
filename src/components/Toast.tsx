@@ -16,20 +16,28 @@ export const Toast: React.FC<ToastProps> = ({ toast }) => {
   const isError = toast.type === 'error';
 
   return (
-    <div className="fixed bottom-6 right-6 z-[110] animate-in slide-in-from-bottom-4 fade-in duration-250">
+    <div className="fixed bottom-24 md:bottom-6 right-4 sm:right-6 z-[150] max-w-[calc(100vw-32px)] animate-in slide-in-from-bottom-4 fade-in duration-200">
       <div
-        className={`flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl border ${
-          isError
-            ? 'vivid-card border-rose-500/40 text-rose-400'
-            : 'vivid-card text-slate-100'
+        className={`app-menu app-card-sheen flex items-center gap-3 pl-3 pr-4 py-2.5 rounded-2xl border ${
+          isError ? 'border-rose-500/35' : ''
         }`}
       >
-        {isError ? (
-          <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
-        ) : (
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-        )}
-        <p className="font-bold text-xs sm:text-sm">{toast.message}</p>
+        <span
+          className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
+            isError
+              ? 'bg-rose-500/15 text-rose-400'
+              : 'bg-emerald-500/15 text-emerald-400'
+          }`}
+        >
+          {isError ? (
+            <AlertCircle className="w-4 h-4" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4" />
+          )}
+        </span>
+        <p className={`text-[13px] font-semibold leading-snug ${isError ? 'text-rose-400' : 't-main'}`}>
+          {toast.message}
+        </p>
       </div>
     </div>
   );

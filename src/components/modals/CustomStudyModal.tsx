@@ -120,31 +120,31 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black/65 backdrop-blur-md z-[85] flex items-center justify-center p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 app-modal-backdrop z-[85] flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="vivid-card border rounded-3xl w-full max-w-2xl p-6 sm:p-7 shadow-[0_28px_80px_rgba(0,0,0,0.65)] animate-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto custom-scrollbar"
+        className="app-modal app-card-sheen rounded-[22px] w-full max-w-2xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto custom-scrollbar"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabeçalho */}
         <div className="flex items-start justify-between gap-4 mb-5">
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-center gap-3">
             <div
-              className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border"
+              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
               style={{
                 backgroundColor: 'var(--accent-soft)',
                 color: 'var(--accent-primary)',
-                borderColor: 'var(--border-strong)',
+                borderColor: 'var(--accent-border)',
               }}
             >
-              <SlidersHorizontal className="w-5 h-5" />
+              <SlidersHorizontal className="w-[18px] h-[18px]" />
             </div>
             <div>
-              <h3 className="text-xl sm:text-2xl font-black text-slate-100 leading-tight">
+              <h3 className="text-[19px] sm:text-[21px] font-semibold t-main tracking-[-0.02em] leading-tight">
                 Estudo Personalizado
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs t-muted mt-0.5">
                 Monte uma sessão sob medida para revisar, adiantar ou simular provas
               </p>
             </div>
@@ -153,7 +153,7 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl app-inset border text-slate-400 hover:text-slate-100 transition-colors shrink-0"
+            className="app-icon-btn shrink-0"
             title="Fechar"
           >
             <X className="w-4 h-4" />
@@ -161,12 +161,10 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
         </div>
 
         <form onSubmit={onStart} className="space-y-5">
-          {/* 1. Modos de Treino em Cartões Táteis */}
+          {/* 1. Modos de Treino */}
           <div>
-            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2.5">
-              Objetivo da Sessão
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="app-eyebrow mb-2.5">Objetivo da Sessão</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {presets.map((p) => {
                 const PresetIcon = p.Icon;
                 const isSelected = config.preset === p.id;
@@ -176,18 +174,8 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
                     type="button"
                     onClick={() => setConfig((prev) => ({ ...prev, preset: p.id }))}
                     className={`p-3 rounded-2xl text-left border transition-all flex items-center gap-3 ${
-                      isSelected
-                        ? 'app-surface shadow-sm'
-                        : 'app-inset opacity-85 hover:opacity-100'
+                      isSelected ? 'glass-segment-active' : 'app-btn-soft'
                     }`}
-                    style={
-                      isSelected
-                        ? {
-                            borderColor: 'var(--accent-primary)',
-                            boxShadow: '0 0 0 1px var(--accent-primary)',
-                          }
-                        : undefined
-                    }
                   >
                     <div
                       className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${p.badgeCls}`}
@@ -195,10 +183,10 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
                       <PresetIcon className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-bold text-slate-100 truncate">
+                      <div className="text-[13px] font-semibold t-main truncate">
                         {p.label}
                       </div>
-                      <div className="text-[11px] text-slate-400 truncate">
+                      <div className="text-[11.5px] t-muted truncate">
                         {p.desc}
                       </div>
                     </div>
@@ -208,12 +196,10 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
             </div>
           </div>
 
-          {/* 2. Filtro de Formato em Pílulas Rápidas */}
+          {/* 2. Filtro de Formato + Tags + Inverter */}
           <div className="p-4 rounded-2xl app-inset border space-y-3.5">
             <div>
-              <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
-                Formato de Cartão
-              </label>
+              <div className="app-eyebrow mb-2">Formato de Cartão</div>
               <div className="flex flex-wrap gap-1.5">
                 {cardTypeOptions.map((opt) => {
                   const IconComp = opt.Icon;
@@ -227,10 +213,10 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => handleCardTypeClick(opt.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all inline-flex items-center gap-1.5 ${
+                      className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-all inline-flex items-center gap-1.5 ${
                         active
-                          ? 'app-btn-primary border-transparent shadow-sm'
-                          : 'app-surface text-slate-300 hover:text-slate-100'
+                          ? 'app-btn-primary border-transparent'
+                          : 'app-btn-secondary'
                       }`}
                     >
                       {IconComp && <IconComp className="w-3.5 h-3.5" />}
@@ -243,23 +229,20 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
 
             {/* Filtro por Etiqueta (#tags) */}
             {availableTags.length > 0 && (
-              <div
-                className="pt-3 border-t"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              >
-                <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
-                  <Tag className="w-3.5 h-3.5" /> Filtrar por Etiqueta
-                </label>
+              <div className="pt-3 border-t app-divider">
+                <div className="app-eyebrow mb-2 flex items-center gap-1.5">
+                  <Tag className="w-3 h-3" /> Filtrar por Etiqueta
+                </div>
                 <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto custom-scrollbar">
                   <button
                     type="button"
                     onClick={() =>
                       setConfig((prev) => ({ ...prev, tag: 'all' }))
                     }
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all ${
+                    className={`h-7 px-2.5 rounded-lg text-xs font-semibold border transition-all ${
                       config.tag === 'all'
                         ? 'app-btn-primary border-transparent'
-                        : 'app-surface text-slate-400 hover:text-slate-100'
+                        : 'app-btn-secondary'
                     }`}
                   >
                     Todas
@@ -273,10 +256,10 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
                         onClick={() =>
                           setConfig((prev) => ({ ...prev, tag: t }))
                         }
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all ${
+                        className={`h-7 px-2.5 rounded-lg text-xs font-semibold border transition-all ${
                           active
                             ? 'app-btn-primary border-transparent'
-                            : 'app-surface text-slate-300 hover:text-slate-100'
+                            : 'app-btn-secondary'
                         }`}
                       >
                         #{t}
@@ -287,20 +270,17 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
               </div>
             )}
 
-            {/* Switch moderno para Inverter Frente <-> Verso */}
-            <div
-              className="pt-3 border-t flex items-center justify-between gap-3"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            >
+            {/* Switch para Inverter Frente <-> Verso */}
+            <div className="pt-3 border-t app-divider flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl app-surface border flex items-center justify-center shrink-0 text-slate-300">
+                <div className="w-8 h-8 rounded-lg app-surface border flex items-center justify-center shrink-0 t-muted">
                   <ArrowLeftRight className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-bold text-slate-100">
+                  <div className="text-[13px] font-semibold t-main">
                     Inverter Frente e Verso
                   </div>
-                  <div className="text-[11px] text-slate-400 truncate">
+                  <div className="text-[11.5px] t-muted truncate">
                     Mostra a resposta primeiro nos cartões padrão
                   </div>
                 </div>
@@ -337,19 +317,14 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
           {/* 3. Quantidade de Cartões na Sessão */}
           <div>
             <div className="flex justify-between items-center mb-2">
-              <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-                Tamanho da Sessão
-              </label>
-              <span
-                className="text-xs font-extrabold"
-                style={{ color: 'var(--accent-primary)' }}
-              >
+              <span className="app-eyebrow">Tamanho da Sessão</span>
+              <span className="app-chip app-chip-accent">
                 {config.limit === 0
                   ? 'Sem limite (todos)'
                   : `Até ${config.limit} cartões`}
               </span>
             </div>
-            <div className="grid grid-cols-6 gap-2">
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
               {[10, 20, 30, 50, 100, 0].map((lim) => {
                 const active = config.limit === lim;
                 return (
@@ -357,10 +332,10 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
                     key={lim}
                     type="button"
                     onClick={() => setConfig((prev) => ({ ...prev, limit: lim }))}
-                    className={`py-2.5 rounded-xl text-xs font-extrabold border transition-all ${
+                    className={`h-9 rounded-xl text-xs font-semibold border transition-all tabular-nums ${
                       active
-                        ? 'app-btn-primary border-transparent shadow-sm'
-                        : 'app-inset text-slate-300 hover:text-slate-100'
+                        ? 'app-btn-primary border-transparent'
+                        : 'app-btn-soft'
                     }`}
                   >
                     {lim === 0 ? 'Todos' : lim}
@@ -371,19 +346,14 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
           </div>
 
           {/* Rodapé com Contador + Ações */}
-          <div
-            className="pt-4 border-t flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3"
-            style={{ borderColor: 'var(--border-subtle)' }}
-          >
-            <div className="px-3.5 py-2 rounded-xl app-inset border flex items-center justify-between sm:justify-start gap-2.5">
-              <span className="text-xs font-semibold text-slate-400">
-                Disponíveis para o filtro:
+          <div className="pt-4 border-t app-divider flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="px-3 py-2 rounded-xl app-inset border flex items-center justify-between sm:justify-start gap-2.5">
+              <span className="text-xs font-medium t-muted">
+                Disponíveis:
               </span>
               <span
-                className={`text-sm font-black tabular-nums px-2.5 py-0.5 rounded-lg ${
-                  matchedCardsCount > 0
-                    ? 'bg-emerald-500/15 text-emerald-400'
-                    : 'bg-rose-500/15 text-rose-400'
+                className={`app-chip ${
+                  matchedCardsCount > 0 ? 'chip-review' : 'chip-learn'
                 }`}
               >
                 {matchedCardsCount}{' '}
@@ -391,24 +361,22 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
               </span>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 sm:flex-initial px-5 py-3 rounded-xl app-inset border text-xs sm:text-sm font-bold text-slate-300 hover:text-slate-100 transition-colors active:scale-95"
+                className="flex-1 sm:flex-initial app-btn-secondary h-10 px-4 rounded-xl text-[13px] font-medium"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={matchedCardsCount === 0}
-                className={`flex-1 sm:flex-initial px-6 py-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-all ${
-                  matchedCardsCount > 0
-                    ? 'app-btn-primary shadow-md active:scale-95'
-                    : 'app-inset border text-slate-500 cursor-not-allowed'
+                className={`flex-1 sm:flex-initial h-10 px-5 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 ${
+                  matchedCardsCount > 0 ? 'app-btn-primary' : 'app-btn-disabled'
                 }`}
               >
-                <Play className="w-4 h-4 fill-current" /> Iniciar Sessão
+                <Play className="w-3.5 h-3.5 fill-current" /> Iniciar Sessão
               </button>
             </div>
           </div>

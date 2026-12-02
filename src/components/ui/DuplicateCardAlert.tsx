@@ -58,7 +58,7 @@ export const DuplicateCardAlert: React.FC<DuplicateCardAlertProps> = ({
     <div
       className={`rounded-2xl border p-3 space-y-2 transition-all animate-in fade-in duration-150 ${containerStyleClasses}`}
     >
-      {/* Linha 1: Título do aviso + Ações compactas (nunca espreme o texto em colunas estreitas) */}
+      {/* Linha 1: Título do aviso + Ações compactas */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div
@@ -71,8 +71,8 @@ export const DuplicateCardAlert: React.FC<DuplicateCardAlertProps> = ({
             )}
           </div>
           <span
-            className={`text-xs font-bold truncate ${
-              isSameDeck ? 'text-amber-300' : 'text-slate-200'
+            className={`text-xs font-semibold truncate ${
+              isSameDeck ? 'text-amber-300' : 't-main'
             }`}
           >
             {headlineText}
@@ -84,7 +84,7 @@ export const DuplicateCardAlert: React.FC<DuplicateCardAlertProps> = ({
             <button
               type="button"
               onClick={() => onEditExisting(primary)}
-              className="px-2.5 py-1 rounded-lg text-[11px] font-bold app-surface border text-slate-200 hover:text-slate-100 inline-flex items-center gap-1 transition-colors"
+              className="app-btn-soft h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1"
               title={
                 isSameDeck
                   ? 'Carregar este cartão existente para editar em vez de duplicar'
@@ -107,7 +107,7 @@ export const DuplicateCardAlert: React.FC<DuplicateCardAlertProps> = ({
             <button
               type="button"
               onClick={() => setExpanded((prev) => !prev)}
-              className="px-1.5 py-1 rounded-lg text-[11px] font-semibold app-ghost text-slate-400 hover:text-slate-100 inline-flex items-center gap-0.5"
+              className="h-7 px-1.5 rounded-lg text-[11px] font-semibold app-ghost t-muted inline-flex items-center gap-0.5"
               title="Ver outras correspondências parecidas"
             >
               +{extraMatches.length}
@@ -122,7 +122,8 @@ export const DuplicateCardAlert: React.FC<DuplicateCardAlertProps> = ({
           <button
             type="button"
             onClick={() => setDismissedKey(inputKey)}
-            className="p-1 rounded-lg app-ghost text-slate-500 hover:text-slate-200"
+            className="app-icon-btn"
+            style={{ width: 26, height: 26, borderRadius: 8 }}
             title="Ignorar aviso para este texto"
           >
             <X className="w-3.5 h-3.5" />
@@ -131,19 +132,16 @@ export const DuplicateCardAlert: React.FC<DuplicateCardAlertProps> = ({
       </div>
 
       {/* Linha 2: Prévia completa de Frente -> Verso ocupando 100% da largura */}
-      <div className="px-2.5 py-1.5 rounded-xl app-surface border text-xs truncate">
-        <span className="font-semibold text-slate-100">
+      <div className="px-2.5 py-2 rounded-xl app-surface border text-xs truncate">
+        <span className="font-semibold t-main">
           {primary.frontPreview}
         </span>
-        <span className="text-slate-500 mx-1.5">→</span>
-        <span className="text-slate-400">{primary.backPreview}</span>
+        <span className="t-faint mx-1.5">→</span>
+        <span className="t-muted">{primary.backPreview}</span>
       </div>
 
       {expanded && extraMatches.length > 0 && (
-        <div
-          className="pt-2 border-t space-y-1.5"
-          style={{ borderColor: 'var(--border-subtle)' }}
-        >
+        <div className="pt-2 border-t app-divider space-y-1.5">
           {extraMatches.map((m) => {
             const same = m.scope === 'same-deck';
             return (
@@ -153,26 +151,26 @@ export const DuplicateCardAlert: React.FC<DuplicateCardAlertProps> = ({
               >
                 <div className="min-w-0 flex-1 truncate">
                   <span
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded mr-1.5 ${
+                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md mr-1.5 ${
                       same
                         ? 'bg-amber-500/15 text-amber-300'
-                        : 'app-inset text-slate-400'
+                        : 'app-inset t-muted'
                     }`}
                   >
                     {same ? 'Aqui' : m.deckName} •{' '}
                     {m.matchType === 'exact' ? 'Idêntico' : `${m.similarityPct}%`}
                   </span>
-                  <span className="font-semibold text-slate-200">
+                  <span className="font-semibold t-sec">
                     {m.frontPreview}
                   </span>
-                  <span className="text-slate-500 mx-1">→</span>
-                  <span className="text-slate-400">{m.backPreview}</span>
+                  <span className="t-faint mx-1">→</span>
+                  <span className="t-muted">{m.backPreview}</span>
                 </div>
                 {onEditExisting && (
                   <button
                     type="button"
                     onClick={() => onEditExisting(m)}
-                    className="shrink-0 text-[11px] font-bold px-2 py-1 rounded-lg app-inset border text-slate-300 hover:text-slate-100"
+                    className="app-btn-soft shrink-0 h-6 px-2 rounded-md text-[11px] font-semibold"
                   >
                     {same ? 'Editar' : 'Abrir'}
                   </button>

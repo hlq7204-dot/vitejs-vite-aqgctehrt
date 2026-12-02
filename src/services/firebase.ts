@@ -19,13 +19,6 @@ if (typeof document !== 'undefined') {
     meta.content = 'notranslate';
     document.head.appendChild(meta);
   }
-
-  if (!document.getElementById('tailwind-cdn')) {
-    const script = document.createElement('script');
-    script.id = 'tailwind-cdn';
-    script.src = 'https://cdn.tailwindcss.com';
-    document.head.appendChild(script);
-  }
 }
 
 const firebaseConfig =

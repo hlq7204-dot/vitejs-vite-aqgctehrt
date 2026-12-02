@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import type { Card, CardType, Deck } from '../../types';
 import { DECK_THEMES, CARD_TYPES } from '../../constants/themes';
+import { extractItemAccentRgb } from '../../constants/icons';
 import {
   checkCardDue,
   getEffectiveLapses,
@@ -290,151 +291,203 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
     setBulkTagInput('');
   };
 
+  const hasCards = Boolean(activeDeck.cards && activeDeck.cards.length > 0);
+  const canStartDue = due > 0 && !activeDeck.isIgnored;
+
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 pt-2 pb-28 animate-in slide-in-from-right-4 fade-in duration-300">
+    <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 sm:pt-8 pb-28 md:pb-12 animate-in fade-in duration-300">
       <button
+        type="button"
         onClick={onBack}
-        className="flex items-center gap-2 text-slate-400 hover:text-slate-200 mb-6 transition-colors"
+        className="inline-flex items-center gap-1.5 h-8 px-2.5 -ml-2.5 rounded-lg text-[13px] font-medium t-muted app-row-hover mb-5"
       >
-        <ArrowLeft className="w-4 h-4" /> Voltar
+        <ArrowLeft className="w-4 h-4" /> Voltar para Biblioteca
       </button>
 
-      <div className="vivid-card rounded-3xl p-6 sm:p-8 border border-white/[0.09] mb-8 flex flex-col gap-6 relative group">
-        <div className="flex flex-col md:flex-row justify-between items-center gap-6">
-          <div className="flex items-center gap-5">
+      {/* ===================== HERO DO BARALHO ===================== */}
+      <div className="vivid-card app-hero-card app-card-sheen rounded-[20px] p-5 sm:p-6 border mb-8 flex flex-col gap-6">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-5">
+          <div className="flex items-center gap-4 min-w-0">
             <div
-              className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center shrink-0 text-3xl ${
+              className={`app-tile-icon w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 text-2xl ${
                 activeDeck.color || DECK_THEMES[0].color
               }`}
             >
               {activeDeck.icon ? (
                 <EmojiIcon icon={activeDeck.icon} size="xl" />
               ) : (
-                <BookOpen className="w-7 h-7 sm:w-8 sm:h-8" />
+                <BookOpen className="w-6 h-6" />
               )}
             </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-black text-slate-100 flex items-center gap-3 flex-wrap">
-                <TextWithFlags text={activeDeck.name} flagSize="lg" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-[24px] sm:text-[28px] font-semibold t-main tracking-[-0.025em] leading-tight">
+                  <TextWithFlags text={activeDeck.name} flagSize="lg" />
+                </h1>
+                {activeDeck.badge && (
+                  <span
+                    className="app-item-badge"
+                    style={
+                      {
+                        '--item-rgb': extractItemAccentRgb(
+                          activeDeck.color || DECK_THEMES[0].color
+                        ),
+                      } as React.CSSProperties
+                    }
+                  >
+                    {activeDeck.badge}
+                  </span>
+                )}
                 {activeDeck.isIgnored && (
-                  <span className="bg-slate-800 text-slate-400 text-xs font-bold px-2 py-1 rounded border border-slate-700 flex items-center gap-1 uppercase tracking-wider">
+                  <span className="app-chip gap-1">
                     <EyeOff className="w-3 h-3" /> Ignorado
                   </span>
                 )}
-              </h1>
+              </div>
               {activeDeck.description && (
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                <p className="text-[13px] t-muted mt-1 line-clamp-2">
                   {activeDeck.description}
                 </p>
               )}
             </div>
           </div>
-          <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto flex-wrap">
+
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
             <button
+              type="button"
               onClick={() => startReview(activeDeck.id)}
-              disabled={due === 0 || activeDeck.isIgnored}
-              className={`px-6 py-3 rounded-xl font-semibold text-sm sm:text-base flex items-center justify-center gap-2 transition-all active:scale-95 ${
-                due > 0 && !activeDeck.isIgnored
-                  ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
-                  : 'bg-slate-800 text-slate-600 cursor-not-allowed border border-slate-700'
+              disabled={!canStartDue}
+              className={`h-10 pl-4 pr-2.5 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 flex-1 sm:flex-none ${
+                canStartDue ? 'app-btn-primary' : 'app-btn-disabled'
               }`}
             >
-              <Play className="w-4 h-4" fill="currentColor" /> Revisar{' '}
-              <span className="bg-black/20 text-indigo-100 px-2 py-0.5 rounded-full text-xs ml-1">
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>Revisar</span>
+              <span
+                className={`min-w-[24px] h-5 px-1.5 rounded-md text-[11px] font-bold flex items-center justify-center tabular-nums ${
+                  canStartDue ? 'bg-white/20 text-white' : 'app-inset t-faint'
+                }`}
+              >
                 {activeDeck.isIgnored ? '0' : due}
               </span>
             </button>
             <button
+              type="button"
               onClick={() => startReview(activeDeck.id, true)}
-              disabled={!activeDeck.cards || activeDeck.cards.length === 0}
-              className={`px-5 py-3 rounded-xl font-semibold text-sm sm:text-base flex items-center justify-center gap-2 transition-all active:scale-95 ${
-                activeDeck.cards?.length > 0
-                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
-                  : 'bg-slate-800/50 text-slate-600 cursor-not-allowed border border-slate-800'
+              disabled={!hasCards}
+              className={`h-10 px-3.5 rounded-xl text-[13px] font-medium flex items-center justify-center gap-1.5 flex-1 sm:flex-none ${
+                hasCards ? 'app-btn-secondary' : 'app-btn-disabled'
               }`}
-              title="Adiantar"
+              title="Estudar todos os cartões livremente"
             >
-              <FastForward className="w-4 h-4" fill="currentColor" /> Estudo
-              Livre
+              <FastForward className="w-4 h-4 t-muted" /> Estudo Livre
             </button>
             <button
+              type="button"
               onClick={() => openCustomStudyModal('deck', activeDeck.id)}
-              disabled={!activeDeck.cards || activeDeck.cards.length === 0}
-              className={`px-5 py-3 rounded-xl font-semibold text-sm sm:text-base flex items-center justify-center gap-2 transition-all active:scale-95 ${
-                activeDeck.cards?.length > 0
-                  ? 'bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-800'
-                  : 'bg-slate-800/50 text-slate-600 cursor-not-allowed border border-slate-800'
+              disabled={!hasCards}
+              className={`h-10 px-3.5 rounded-xl text-[13px] font-medium flex items-center justify-center gap-1.5 flex-1 sm:flex-none ${
+                hasCards ? 'app-btn-secondary' : 'app-btn-disabled'
               }`}
               title="Estudo Personalizado / Simulado"
             >
-              <SlidersHorizontal className="w-4 h-4" /> Personalizar
+              <SlidersHorizontal className="w-4 h-4 t-muted" /> Personalizar
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-2 pt-6 border-t border-slate-800/50">
-          <div className="bg-slate-950/50 rounded-xl p-4 border border-blue-500/20 flex flex-col items-center justify-center">
-            <span className="text-3xl font-black text-blue-400 mb-1">
+        {/* Grade de 4 métricas do baralho */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-5 border-t app-divider">
+          <div className="app-inset border rounded-2xl px-4 py-3.5 flex flex-col gap-1.5">
+            <span className="inline-flex items-center gap-1.5 app-eyebrow">
+              <span className="w-1.5 h-1.5 rounded-full dot-new" /> Novos
+            </span>
+            <span className="app-display text-[28px] sm:text-[32px]">
               {stats.new}
             </span>
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Novos
-            </span>
           </div>
-          <div className="bg-slate-950/50 rounded-xl p-4 border border-rose-500/20 flex flex-col items-center justify-center">
-            <span className="text-3xl font-black text-rose-400 mb-1">
+          <div className="app-inset border rounded-2xl px-4 py-3.5 flex flex-col gap-1.5">
+            <span className="inline-flex items-center gap-1.5 app-eyebrow">
+              <span className="w-1.5 h-1.5 rounded-full dot-learn" /> Aprender
+            </span>
+            <span className="app-display text-[28px] sm:text-[32px]">
               {stats.learning}
             </span>
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Aprender
-            </span>
           </div>
-          <div className="bg-slate-950/50 rounded-xl p-4 border border-emerald-500/20 flex flex-col items-center justify-center">
-            <span className="text-3xl font-black text-emerald-400 mb-1">
+          <div className="app-inset border rounded-2xl px-4 py-3.5 flex flex-col gap-1.5">
+            <span className="inline-flex items-center gap-1.5 app-eyebrow">
+              <span className="w-1.5 h-1.5 rounded-full dot-review" /> Revisar
+            </span>
+            <span className="app-display text-[28px] sm:text-[32px]">
               {stats.review}
             </span>
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Revisar
-            </span>
           </div>
-          <div className="bg-slate-950/50 rounded-xl p-4 border border-slate-800 flex flex-col items-center justify-center opacity-80">
-            <span className="text-3xl font-black text-slate-300 mb-1">
-              {stats.learned}
+          <div className="app-inset border rounded-2xl px-4 py-3.5 flex flex-col gap-1.5">
+            <span className="inline-flex items-center gap-1.5 app-eyebrow">
+              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent-primary)' }} /> Aprendidos
             </span>
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Aprendidos
+            <span className="app-display text-[28px] sm:text-[32px]">
+              {stats.learned}
             </span>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        <div className="lg:col-span-1">
-          <div className="bg-slate-900/50 rounded-2xl p-6 border border-slate-800 sticky top-6">
-            <h3 className="font-bold text-slate-200 mb-4 flex items-center gap-2">
-              {editingCardId ? (
-                <Pencil className="w-5 h-5 text-indigo-400" />
-              ) : (
-                <Plus className="w-5 h-5 text-indigo-400" />
-              )}{' '}
-              {editingCardId ? 'Editar Cartão' : 'Novo Cartão'}
-            </h3>
+      {/* ===================== EDITOR + LISTA DE CARTÕES ===================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+        {/* Coluna Esquerda: Criador / Editor de Cartão */}
+        <div className="lg:col-span-4">
+          <div className="vivid-card app-card-sheen rounded-[20px] p-5 border lg:sticky lg:top-6">
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h3 className="text-[15px] font-semibold t-main tracking-[-0.015em] flex items-center gap-2">
+                <span
+                  className="w-7 h-7 rounded-lg flex items-center justify-center border"
+                  style={{
+                    backgroundColor: 'var(--accent-soft)',
+                    color: 'var(--accent-primary)',
+                    borderColor: 'var(--accent-border)',
+                  }}
+                >
+                  {editingCardId ? (
+                    <Pencil className="w-3.5 h-3.5" />
+                  ) : (
+                    <Plus className="w-4 h-4" />
+                  )}
+                </span>
+                {editingCardId ? 'Editar Cartão' : 'Novo Cartão'}
+              </h3>
+              {editingCardId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExtraFields(false);
+                    onCancelEditCard();
+                  }}
+                  className="app-icon-btn"
+                  style={{ width: 28, height: 28, borderRadius: 8 }}
+                  title="Cancelar edição"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
-            <div className="grid grid-cols-2 gap-2 bg-slate-950 p-2 rounded-xl mb-6 border border-slate-800">
+            <div className="grid grid-cols-2 gap-1 glass-segment p-1 rounded-xl mb-5">
               {CARD_TYPES.map((type) => {
                 const IconComp = type.Icon;
+                const active = cardType === type.id;
                 return (
                   <button
                     key={type.id}
                     type="button"
                     onClick={() => setCardType(type.id)}
-                    className={`flex items-center justify-center gap-2 px-3 py-3 rounded-lg text-sm font-medium transition-all ${
-                      cardType === type.id
-                        ? 'bg-indigo-500/20 text-indigo-400 shadow-sm border border-indigo-500/30'
-                        : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800 border border-transparent'
+                    className={`flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-[9px] text-xs font-semibold transition-all ${
+                      active
+                        ? 'glass-segment-active'
+                        : 't-muted app-row-hover border border-transparent'
                     }`}
                   >
-                    <IconComp className="w-4 h-4" /> {type.label}
+                    <IconComp className="w-3.5 h-3.5" /> {type.label}
                   </button>
                 );
               })}
@@ -443,7 +496,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
             <form onSubmit={handleSaveCard} className="space-y-4">
               <RichTextEditor
                 label="Frente"
-                placeholder=""
+                placeholder="Pergunta, palavra ou conceito..."
                 value={newCardFront}
                 onChange={setNewCardFront}
               />
@@ -461,9 +514,9 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
               />
 
               {cardType === 'choice' && (
-                <div className="space-y-2 pt-2 border-t border-slate-800">
-                  <label className="block text-sm font-medium text-slate-400">
-                    Opções
+                <div className="space-y-2 pt-3 border-t app-divider">
+                  <label className="app-field-label">
+                    Opções (marque a correta)
                   </label>
                   {choiceOptions.map((opt, idx) => (
                     <div key={idx} className="flex items-center gap-2">
@@ -473,7 +526,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                         className={`shrink-0 w-6 h-6 rounded-full flex items-center justify-center border transition-all ${
                           correctOption === idx
                             ? 'bg-emerald-500 border-emerald-500 text-white'
-                            : 'border-slate-700 text-transparent hover:border-slate-500'
+                            : 'app-inset text-transparent hover:border-slate-500'
                         }`}
                       >
                         <Check className="w-3 h-3" />
@@ -482,20 +535,21 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                         type="text"
                         value={opt}
                         onChange={(e) => updateChoiceOption(idx, e.target.value)}
-                        className={`w-full bg-slate-950 border text-sm rounded-lg p-2 focus:outline-none transition-colors ${
+                        className={`app-input-inset w-full h-9 text-[13px] rounded-xl px-3 ${
                           correctOption === idx
-                            ? 'border-emerald-500/50 text-emerald-100'
-                            : 'border-slate-800 text-slate-300 focus:border-indigo-500'
+                            ? 'border-emerald-500/50 font-semibold'
+                            : ''
                         }`}
-                        placeholder=""
+                        placeholder={`Alternativa ${idx + 1}`}
                       />
                       {choiceOptions.length > 2 && (
                         <button
                           type="button"
                           onClick={() => removeChoiceOption(idx)}
-                          className="p-2 text-slate-500 hover:text-rose-400 transition-colors rounded-lg"
+                          className="app-icon-btn is-danger shrink-0"
+                          style={{ width: 30, height: 30 }}
                         >
-                          <X className="w-4 h-4" />
+                          <X className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
@@ -504,27 +558,25 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                     <button
                       type="button"
                       onClick={addChoiceOption}
-                      className="text-sm text-indigo-400 hover:text-indigo-300 font-medium flex items-center gap-1 mt-2 p-1"
+                      className="inline-flex items-center gap-1 text-xs font-semibold t-accent app-ghost px-2 py-1 rounded-lg mt-1"
                     >
-                      <Plus className="w-4 h-4" /> Adicionar opção
+                      <Plus className="w-3.5 h-3.5" /> Adicionar opção
                     </button>
                   )}
                 </div>
               )}
 
               {cardType === 'tf' && (
-                <div className="pt-2 border-t border-slate-800">
-                  <label className="block text-sm font-medium text-slate-400 mb-2">
-                    Qual a certa?
-                  </label>
+                <div className="pt-3 border-t app-divider">
+                  <label className="app-field-label">Qual a certa?</label>
                   <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={() => setTfCorrect(true)}
-                      className={`flex-1 py-2 rounded-lg font-bold border transition-all ${
+                      className={`flex-1 h-9 rounded-xl text-xs font-semibold border transition-all ${
                         tfCorrect
-                          ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
-                          : 'bg-slate-950 border-slate-800 text-slate-500 hover:border-slate-600'
+                          ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-400'
+                          : 'app-btn-soft'
                       }`}
                     >
                       Verdadeiro
@@ -532,10 +584,10 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setTfCorrect(false)}
-                      className={`flex-1 py-2 rounded-lg font-bold border transition-all ${
+                      className={`flex-1 h-9 rounded-xl text-xs font-semibold border transition-all ${
                         !tfCorrect
-                          ? 'bg-rose-500/20 border-rose-500 text-rose-400'
-                          : 'bg-slate-950 border-slate-800 text-slate-500 hover:border-slate-600'
+                          ? 'bg-rose-500/15 border-rose-500/45 text-rose-400'
+                          : 'app-btn-soft'
                       }`}
                     >
                       Falso
@@ -545,54 +597,46 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
               )}
 
               {cardType === 'typing' && (
-                <div className="pt-2 border-t border-slate-800">
-                  <label className="block text-sm font-medium text-slate-400 mb-1">
-                    Gabarito
-                  </label>
+                <div className="pt-3 border-t app-divider">
+                  <label className="app-field-label">Gabarito</label>
                   <input
                     type="text"
                     value={typeAnswer}
                     onChange={(e) => setTypeAnswer(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 text-indigo-300 font-mono rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    placeholder=""
+                    className="app-input-inset w-full h-10 font-mono text-[13px] rounded-xl px-3"
+                    placeholder="Resposta exata..."
                   />
                 </div>
               )}
 
-              <div className="pt-2 border-t border-slate-800">
+              <div className="pt-3 border-t app-divider">
                 <RichTextEditor
                   label="Verso"
-                  placeholder=""
+                  placeholder="Resposta, tradução ou explicação..."
                   value={newCardBack}
                   onChange={setNewCardBack}
                 />
               </div>
 
               {/* Opções rápidas de estudo e idiomas */}
-              <div className="pt-2 border-t border-slate-800 space-y-2">
+              <div className="pt-3 border-t app-divider space-y-2">
                 {setNewCardAudioOnly && (
                   <button
                     type="button"
                     onClick={() => setNewCardAudioOnly(!newCardAudioOnly)}
-                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border text-left transition-colors ${
-                      newCardAudioOnly
-                        ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-200'
-                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border text-left transition-all ${
+                      newCardAudioOnly ? 'glass-segment-active' : 'app-btn-soft'
                     }`}
                   >
-                    <span className="flex items-center gap-2 text-xs font-semibold">
-                      <Volume2
-                        className={`w-3.5 h-3.5 shrink-0 ${
-                          newCardAudioOnly ? 'text-cyan-400' : 'text-slate-500'
-                        }`}
-                      />
+                    <span className="flex items-center gap-2 text-xs font-medium">
+                      <Volume2 className="w-3.5 h-3.5 shrink-0" />
                       Modo Apenas Áudio (ocultar frente)
                     </span>
                     <div
                       className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
                         newCardAudioOnly
-                          ? 'bg-cyan-500 border-cyan-400 text-slate-950'
-                          : 'bg-slate-900 border-slate-700 text-transparent'
+                          ? 'app-btn-primary border-transparent'
+                          : 'app-surface text-transparent'
                       }`}
                     >
                       <Check className="w-3 h-3" />
@@ -606,27 +650,19 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setCreateReversedCard(!createReversedCard)}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border text-left transition-colors ${
-                        createReversedCard
-                          ? 'bg-indigo-500/15 border-indigo-500/40 text-indigo-200'
-                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border text-left transition-all ${
+                        createReversedCard ? 'glass-segment-active' : 'app-btn-soft'
                       }`}
                     >
-                      <span className="flex items-center gap-2 text-xs font-semibold">
-                        <ArrowLeftRight
-                          className={`w-3.5 h-3.5 shrink-0 ${
-                            createReversedCard
-                              ? 'text-indigo-400'
-                              : 'text-slate-500'
-                          }`}
-                        />
+                      <span className="flex items-center gap-2 text-xs font-medium">
+                        <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
                         Criar também cartão invertido
                       </span>
                       <div
                         className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
                           createReversedCard
-                            ? 'bg-indigo-600 border-indigo-500 text-white'
-                            : 'bg-slate-900 border-slate-700 text-transparent'
+                            ? 'app-btn-primary border-transparent'
+                            : 'app-surface text-transparent'
                         }`}
                       >
                         <Check className="w-3 h-3" />
@@ -634,27 +670,27 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                     </button>
                   )}
 
-                {/* Campos extras recolhíveis: Fonética, Dica e Mnemônico */}
+                {/* Campos extras recolhíveis */}
                 {(setNewCardPhonetic || setNewCardHint || setNewCardMnemonic) && (
-                  <div className="pt-1">
+                  <div>
                     <button
                       type="button"
                       onClick={() => setShowExtraFields((prev) => !prev)}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950/70 hover:bg-slate-950 border border-slate-800/80 text-xs font-semibold text-slate-400 hover:text-slate-200 transition-colors"
+                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl app-btn-soft text-xs font-medium"
                     >
                       <span>Campos extras (Fonética, Dica, Mnemônico)</span>
                       {showExtraFields ? (
-                        <ChevronUp className="w-4 h-4" />
+                        <ChevronUp className="w-3.5 h-3.5" />
                       ) : (
-                        <ChevronDown className="w-4 h-4" />
+                        <ChevronDown className="w-3.5 h-3.5" />
                       )}
                     </button>
 
                     {showExtraFields && (
-                      <div className="space-y-3 mt-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 animate-in fade-in duration-150">
+                      <div className="space-y-3 mt-2.5 p-3 rounded-xl app-inset border animate-in fade-in duration-150">
                         {setNewCardPhonetic && (
                           <div>
-                            <label className="block text-xs font-medium text-slate-400 mb-1">
+                            <label className="app-field-label">
                               Transcrição Fonética (Pinyin / IPA)
                             </label>
                             <input
@@ -664,14 +700,14 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                                 setNewCardPhonetic(e.target.value)
                               }
                               placeholder="Opcional..."
-                              className="w-full bg-slate-900 border border-slate-800 text-cyan-300 font-mono text-xs rounded-lg p-2.5 focus:outline-none focus:border-indigo-500"
+                              className="app-input w-full h-9 font-mono text-xs rounded-xl px-3"
                             />
                           </div>
                         )}
 
                         {setNewCardHint && (
                           <div>
-                            <label className="block text-xs font-medium text-slate-400 mb-1">
+                            <label className="app-field-label">
                               Dica (exibida na frente sob demanda)
                             </label>
                             <input
@@ -679,14 +715,14 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                               value={newCardHint}
                               onChange={(e) => setNewCardHint(e.target.value)}
                               placeholder="Opcional..."
-                              className="w-full bg-slate-900 border border-slate-800 text-amber-200 text-xs rounded-lg p-2.5 focus:outline-none focus:border-indigo-500"
+                              className="app-input w-full h-9 text-xs rounded-xl px-3"
                             />
                           </div>
                         )}
 
                         {setNewCardMnemonic && (
                           <div>
-                            <label className="block text-xs font-medium text-slate-400 mb-1">
+                            <label className="app-field-label">
                               Mnemônico / Observação (exibido no verso)
                             </label>
                             <textarea
@@ -695,7 +731,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                                 setNewCardMnemonic(e.target.value)
                               }
                               placeholder="Opcional..."
-                              className="w-full bg-slate-900 border border-slate-800 text-slate-200 text-xs rounded-lg p-2.5 focus:outline-none focus:border-indigo-500 resize-none h-16 custom-scrollbar"
+                              className="app-input w-full text-xs rounded-xl p-2.5 resize-none h-16 custom-scrollbar"
                             />
                           </div>
                         )}
@@ -705,53 +741,53 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                 )}
               </div>
 
-              <div className="pt-2 border-t border-slate-800">
-                <label className="block text-sm font-medium text-slate-400 mb-1.5 flex items-center gap-1.5">
-                  <Tag className="w-3.5 h-3.5 text-indigo-400" /> Etiquetas
-                  (#tags)
+              <div className="pt-3 border-t app-divider">
+                <label className="app-field-label flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5 t-accent-strong" /> Etiquetas (#tags)
                 </label>
                 <input
                   type="text"
                   value={cardTagsInput}
                   onChange={(e) => setCardTagsInput(e.target.value)}
                   placeholder="Digite as #tags separadas por espaço..."
-                  className="w-full bg-slate-950 border border-slate-800 text-slate-200 text-xs sm:text-sm rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="app-input-inset w-full h-9 text-xs rounded-xl px-3"
                 />
                 {deckTags.length > 0 && (
                   <div className="flex flex-wrap gap-1 mt-2">
-                    {deckTags.slice(0, 8).map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => {
-                          const current = parseTagsString(cardTagsInput);
-                          if (current.includes(t)) {
-                            setCardTagsInput(
-                              current
-                                .filter((x) => x !== t)
-                                .map((x) => `#${x}`)
-                                .join(' ')
-                            );
-                          } else {
-                            setCardTagsInput(
-                              [...current, t].map((x) => `#${x}`).join(' ')
-                            );
-                          }
-                        }}
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors ${
-                          parseTagsString(cardTagsInput).includes(t)
-                            ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40'
-                            : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-                        }`}
-                      >
-                        #{t}
-                      </button>
-                    ))}
+                    {deckTags.slice(0, 8).map((t) => {
+                      const isTagged = parseTagsString(cardTagsInput).includes(t);
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => {
+                            const current = parseTagsString(cardTagsInput);
+                            if (current.includes(t)) {
+                              setCardTagsInput(
+                                current
+                                  .filter((x) => x !== t)
+                                  .map((x) => `#${x}`)
+                                  .join(' ')
+                              );
+                            } else {
+                              setCardTagsInput(
+                                [...current, t].map((x) => `#${x}`).join(' ')
+                              );
+                            }
+                          }}
+                          className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-md border transition-all ${
+                            isTagged ? 'glass-segment-active' : 'app-btn-soft'
+                          }`}
+                        >
+                          #{t}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
 
-              <div className="flex gap-2 mt-4">
+              <div className="flex gap-2 pt-1">
                 {editingCardId && (
                   <button
                     type="button"
@@ -759,29 +795,32 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                       setShowExtraFields(false);
                       onCancelEditCard();
                     }}
-                    className="w-1/3 bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium py-3 rounded-xl transition-colors"
+                    className="w-1/3 app-btn-secondary h-10 rounded-xl text-[13px] font-medium"
                   >
                     Cancelar
                   </button>
                 )}
                 <button
                   type="submit"
-                  className={`bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-xl transition-colors border border-indigo-500/50 ${
+                  className={`app-btn-primary h-10 rounded-xl text-[13px] font-semibold ${
                     editingCardId ? 'w-2/3' : 'w-full'
                   }`}
                 >
-                  {editingCardId ? 'Guardar' : 'Adicionar'}
+                  {editingCardId ? 'Salvar Cartão' : 'Adicionar Cartão'}
                 </button>
               </div>
             </form>
           </div>
         </div>
 
-        <div className="lg:col-span-3 space-y-4 relative">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
-            <h3 className="font-bold text-slate-200 flex items-center gap-2">
-              Cartões
-              <span className="bg-slate-800 text-slate-400 px-2.5 py-0.5 rounded-full text-xs">
+        {/* Coluna Direita: Lista e Filtros */}
+        <div className="lg:col-span-8 space-y-4 relative">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2 className="text-[16px] font-semibold t-main tracking-[-0.015em]">
+                Cartões
+              </h2>
+              <span className="app-chip">
                 {filteredDeckCards.length !== allDeckCards.length
                   ? `${filteredDeckCards.length} de ${allDeckCards.length}`
                   : allDeckCards.length}
@@ -794,22 +833,24 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                       deckStatusFilter === 'leech' ? 'all' : 'leech'
                     )
                   }
-                  className={`flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full border transition-all ${
+                  className={`inline-flex items-center gap-1 h-6 text-[11px] font-semibold px-2.5 rounded-md border transition-all ${
                     deckStatusFilter === 'leech'
                       ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                      : 'bg-amber-500/10 text-amber-400 border-amber-500/20 hover:bg-amber-500/20'
+                      : 'bg-amber-500/10 text-amber-400 border-amber-500/20 hover:bg-amber-500/15'
                   }`}
                   title="Filtrar cartões difíceis (Sanguessugas)"
                 >
-                  <AlertTriangle className="w-3.5 h-3.5" /> {leechCount}{' '}
+                  <AlertTriangle className="w-3 h-3" /> {leechCount}{' '}
                   {leechCount === 1 ? 'sanguessuga' : 'sanguessugas'}
                 </button>
               )}
-            </h3>
-            {activeDeck.cards?.length > 0 && (
+            </div>
+
+            {hasCards && (
               <div className="flex items-center gap-2 w-full sm:w-auto">
                 {isSelectMode && (
                   <button
+                    type="button"
                     onClick={() => {
                       const targetIds = filteredDeckCards.map((c) => c.id);
                       const allFilteredSelected =
@@ -821,7 +862,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                         setSelectedCardIds(new Set(targetIds));
                       }
                     }}
-                    className="text-sm px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-slate-100 border border-slate-700 transition-colors flex-1 sm:flex-none"
+                    className="app-btn-secondary h-8 px-3 rounded-lg text-xs font-medium flex-1 sm:flex-none"
                   >
                     {filteredDeckCards.length > 0 &&
                     filteredDeckCards.every((c) => selectedCardIds.has(c.id))
@@ -830,14 +871,13 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={() => {
                     setIsSelectMode(!isSelectMode);
                     clearSelectionState();
                   }}
-                  className={`text-sm px-3 py-1.5 rounded-lg border transition-colors flex-1 sm:flex-none ${
-                    isSelectMode
-                      ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/30'
-                      : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200'
+                  className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-all flex-1 sm:flex-none ${
+                    isSelectMode ? 'glass-segment-active' : 'app-btn-secondary'
                   }`}
                 >
                   {isSelectMode ? 'Concluir Seleção' : 'Selecionar Múltiplos'}
@@ -847,24 +887,25 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
           </div>
 
           {allDeckCards.length > 0 && (
-            <div className="vivid-card p-3.5 rounded-2xl border flex flex-col gap-3">
-              <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="vivid-card app-card-sheen p-3.5 rounded-2xl border flex flex-col gap-3">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <div className="relative flex-grow">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 t-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
                   <input
                     type="text"
                     value={deckSearchQuery}
                     onChange={(e) => setDeckSearchQuery(e.target.value)}
-                    placeholder="Buscar texto na frente, verso, fonética ou gabarito..."
-                    className="w-full app-inset border text-slate-100 text-sm rounded-xl py-2.5 pl-10 pr-9 focus:outline-none placeholder:text-slate-500 transition-colors"
+                    placeholder="Buscar frente, verso, fonética ou gabarito..."
+                    className="app-input-inset w-full h-10 text-[13px] rounded-xl pl-10 pr-9"
                   />
                   {deckSearchQuery && (
                     <button
                       type="button"
                       onClick={() => setDeckSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100 p-1"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-6 h-6 rounded-md flex items-center justify-center t-muted app-row-hover"
+                      title="Limpar busca"
                     >
-                      <X className="w-4 h-4" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
@@ -872,7 +913,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                   value={deckTypeFilter}
                   onChange={(val) => setDeckTypeFilter(val)}
                   variant="inset"
-                  className="sm:min-w-[180px]"
+                  className="h-10 sm:min-w-[168px]"
                   menuMinWidth={195}
                   options={[
                     { value: 'all', label: 'Todos os Tipos' },
@@ -888,7 +929,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                     onChange={(val) => setDeckTagFilter(val)}
                     variant="inset"
                     leadingIcon={<Tag className="w-3.5 h-3.5" />}
-                    className="sm:min-w-[175px]"
+                    className="h-10 sm:min-w-[164px]"
                     menuMinWidth={195}
                     options={[
                       { value: 'all', label: 'Todas as #tags' },
@@ -901,7 +942,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { id: 'all', label: 'Todos' },
                   { id: 'unlearned', label: `Não Aprendidos (${unlearnedCount})` },
@@ -916,10 +957,10 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setDeckStatusFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all border ${
+                    className={`h-7 px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all border ${
                       deckStatusFilter === tab.id
                         ? 'glass-segment-active'
-                        : 'app-inset text-slate-400 hover:text-slate-100'
+                        : 'app-btn-soft'
                     }`}
                   >
                     {tab.label}
@@ -929,205 +970,221 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
             </div>
           )}
 
-          {filteredDeckCards.map((card) => {
-            const cardState =
-              card.state !== undefined ? card.state : card.reviews > 0 ? 2 : 0;
-            let statusLabel = '';
-            let statusColor = '';
-            if (card.isSuspended) {
-              statusLabel = 'Suspenso';
-              statusColor = 'text-slate-400 bg-slate-800/90 border-slate-600';
-            } else if (isCardBuried(card)) {
-              statusLabel = 'Enterrado até amanhã';
-              statusColor =
-                'text-indigo-300 bg-indigo-500/10 border-indigo-500/30';
-            } else if (cardState === 0 || card.reviews === 0) {
-              statusLabel = 'Novo';
-              statusColor = 'text-blue-400 bg-blue-500/10 border-blue-500/20';
-            } else if (cardState === 1 || cardState === 3 || card.interval < 1) {
-              statusLabel = 'Aprender';
-              statusColor = 'text-rose-400 bg-rose-500/10 border-rose-500/20';
-            } else if (checkCardDue(card)) {
-              statusLabel = 'Revisar';
-              statusColor =
-                'text-emerald-400 bg-emerald-500/10 border-emerald-500/20';
-            } else {
-              statusLabel = 'Aprendido';
-              statusColor = 'text-slate-400 bg-slate-800 border-slate-700';
-            }
+          <div className="space-y-3">
+            {filteredDeckCards.map((card) => {
+              const cardState =
+                card.state !== undefined ? card.state : card.reviews > 0 ? 2 : 0;
+              let statusLabel = '';
+              let statusChipClass = 'app-chip';
+              if (card.isSuspended) {
+                statusLabel = 'Suspenso';
+                statusChipClass = 'app-chip';
+              } else if (isCardBuried(card)) {
+                statusLabel = 'Enterrado até amanhã';
+                statusChipClass = 'app-chip app-chip-accent';
+              } else if (cardState === 0 || card.reviews === 0) {
+                statusLabel = 'Novo';
+                statusChipClass = 'app-chip chip-new';
+              } else if (cardState === 1 || cardState === 3 || card.interval < 1) {
+                statusLabel = 'Aprender';
+                statusChipClass = 'app-chip chip-learn';
+              } else if (checkCardDue(card)) {
+                statusLabel = 'Revisar';
+                statusChipClass = 'app-chip chip-review';
+              } else {
+                statusLabel = 'Aprendido';
+                statusChipClass = 'app-chip';
+              }
 
-            const leech = isCardLeech(card);
-            const isAudioOnly = Boolean(card.audioOnlyFront || card.audioOnly);
-            const typeObj =
-              CARD_TYPES.find((t) => t.id === (card.type || 'standard')) ||
-              CARD_TYPES[0];
-            const TypeIconComp = typeObj.Icon;
+              const leech = isCardLeech(card);
+              const isAudioOnly = Boolean(card.audioOnlyFront || card.audioOnly);
+              const typeObj =
+                CARD_TYPES.find((t) => t.id === (card.type || 'standard')) ||
+                CARD_TYPES[0];
+              const TypeIconComp = typeObj.Icon;
+              const isSelected = isSelectMode && selectedCardIds.has(card.id);
+              const isEditingThis = editingCardId === card.id;
 
-            return (
-              <div
-                key={card.id}
-                className={`bg-slate-900/80 p-5 rounded-2xl border flex items-start gap-3 sm:gap-4 group transition-all duration-300 anki-content ${
-                  card.isSuspended ? 'opacity-60' : ''
-                } ${
-                  isSelectMode && selectedCardIds.has(card.id)
-                    ? 'border-indigo-500 shadow-[0_0_15px_rgba(99,102,241,0.2)]'
-                    : leech
-                    ? 'border-amber-500/40 hover:border-amber-500/60'
-                    : editingCardId === card.id
-                    ? 'border-indigo-500/50 shadow-[0_0_15px_rgba(99,102,241,0.2)]'
-                    : 'border-slate-800 hover:border-slate-700 hover:-translate-y-1'
-                } ${isSelectMode ? 'cursor-pointer' : ''}`}
-                onClick={() => {
-                  if (isSelectMode) toggleCardSelection(card.id);
-                }}
-              >
-                {isSelectMode && (
-                  <div className="flex items-center h-full mr-4 pt-1 shrink-0">
-                    <div
-                      className={`w-5 h-5 rounded flex items-center justify-center transition-colors border ${
-                        selectedCardIds.has(card.id)
-                          ? 'bg-indigo-500 border-indigo-500 text-white'
-                          : 'bg-slate-950 border-slate-600 text-transparent'
-                      }`}
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                    </div>
-                  </div>
-                )}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-grow pr-2 sm:pr-4">
-                  <div className="max-h-64 overflow-y-auto custom-scrollbar">
-                    <div className="flex flex-wrap items-center gap-1.5 mb-2">
-                      <span className="flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider text-slate-500 bg-slate-950 px-2 py-1 rounded border border-slate-800">
-                        <TypeIconComp className="w-3 h-3" /> {typeObj.label}
-                      </span>
-                      <span
-                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${statusColor}`}
+              return (
+                <div
+                  key={card.id}
+                  className={`vivid-card vivid-card-hover app-card-sheen p-4 sm:p-5 rounded-[18px] border flex items-start gap-3 sm:gap-4 group anki-content ${
+                    card.isSuspended ? 'opacity-60' : ''
+                  } ${isSelectMode ? 'cursor-pointer' : ''}`}
+                  style={
+                    isSelected || isEditingThis
+                      ? {
+                          borderColor: 'var(--accent-primary)',
+                          boxShadow:
+                            'var(--glass-specular), 0 0 0 1px var(--accent-border), var(--shadow-soft)',
+                        }
+                      : leech
+                      ? { borderColor: 'rgba(245, 158, 11, 0.35)' }
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (isSelectMode) toggleCardSelection(card.id);
+                  }}
+                >
+                  {isSelectMode && (
+                    <div className="flex items-center pt-0.5 shrink-0">
+                      <div
+                        className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors border ${
+                          isSelected
+                            ? 'app-btn-primary border-transparent'
+                            : 'app-checkbox-empty'
+                        }`}
                       >
-                        {statusLabel}
-                      </span>
-                      {isAudioOnly && (
-                        <span className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                          <Volume2 className="w-3 h-3" /> Apenas Áudio
-                        </span>
-                      )}
-                      {leech && (
-                        <span
-                          className="flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30"
-                          title={`Cartão difícil (Dificuldade FSRS: ${
-                            card.difficulty ? card.difficulty.toFixed(1) : '--'
-                          } • Lapsos em revisão: ${getEffectiveLapses(
-                            card
-                          )}). Considere simplificar ou dividir este cartão.`}
-                        >
-                          <AlertTriangle className="w-3 h-3" /> Sanguessuga{' '}
-                          {card.difficulty
-                            ? `(D: ${card.difficulty.toFixed(1)})`
-                            : ''}
-                        </span>
-                      )}
-                      {(card.tags || []).map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeckTagFilter(deckTagFilter === t ? 'all' : t);
-                          }}
-                          className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 hover:bg-indigo-500/20 transition-colors"
-                        >
-                          #{t}
-                        </button>
-                      ))}
-                    </div>
-                    <div
-                      className="text-slate-200 font-medium text-sm sm:text-base break-words"
-                      dangerouslySetInnerHTML={{ __html: card.front }}
-                    />
-                    {card.phonetic && (
-                      <div className="text-xs font-mono text-cyan-300/90 mt-1">
-                        {card.phonetic}
+                        <Check className="w-3.5 h-3.5" />
                       </div>
-                    )}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-grow min-w-0">
+                    <div className="max-h-64 overflow-y-auto custom-scrollbar min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
+                        <span className="app-chip gap-1">
+                          <TypeIconComp className="w-3 h-3" /> {typeObj.label}
+                        </span>
+                        <span className={statusChipClass}>{statusLabel}</span>
+                        {isAudioOnly && (
+                          <span className="inline-flex items-center gap-1 h-5 px-2 rounded-md text-[10.5px] font-semibold bg-cyan-500/15 text-cyan-400">
+                            <Volume2 className="w-3 h-3" /> Apenas Áudio
+                          </span>
+                        )}
+                        {leech && (
+                          <span
+                            className="inline-flex items-center gap-1 h-5 px-2 rounded-md text-[10.5px] font-semibold bg-amber-500/15 text-amber-400"
+                            title={`Cartão difícil (Dificuldade FSRS: ${
+                              card.difficulty ? card.difficulty.toFixed(1) : '--'
+                            } · Lapsos em revisão: ${getEffectiveLapses(
+                              card
+                            )}). Considere simplificar ou dividir este cartão.`}
+                          >
+                            <AlertTriangle className="w-3 h-3" /> Sanguessuga{' '}
+                            {card.difficulty
+                              ? `(D: ${card.difficulty.toFixed(1)})`
+                              : ''}
+                          </span>
+                        )}
+                        {(card.tags || []).map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeckTagFilter(deckTagFilter === t ? 'all' : t);
+                            }}
+                            className="app-chip app-chip-accent hover:opacity-90 transition-opacity"
+                          >
+                            #{t}
+                          </button>
+                        ))}
+                      </div>
+                      <div
+                        className="t-main font-medium text-[14.5px] leading-relaxed break-words"
+                        dangerouslySetInnerHTML={{ __html: card.front }}
+                      />
+                      {card.phonetic && (
+                        <div className="text-xs font-mono t-accent mt-1.5">
+                          {card.phonetic}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-3.5 md:pt-0 md:pl-4 border-t md:border-t-0 md:border-l app-divider max-h-64 overflow-y-auto custom-scrollbar min-w-0">
+                      <span className="app-eyebrow mb-1.5 block">
+                        {card.type === 'standard'
+                          ? 'Verso'
+                          : card.type === 'typing'
+                          ? `Gabarito: ${card.typeAnswer}`
+                          : card.type === 'tf'
+                          ? `Gabarito: ${card.isTrue ? 'Verdadeiro' : 'Falso'}`
+                          : 'Detalhes'}
+                      </span>
+                      <div
+                        className="t-sec text-[14px] leading-relaxed break-words"
+                        dangerouslySetInnerHTML={{ __html: card.back || '' }}
+                      />
+                    </div>
                   </div>
-                  <div className="pt-4 md:pt-8 border-t border-slate-800 md:border-0 max-h-64 overflow-y-auto custom-scrollbar">
-                    <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1 block">
-                      {card.type === 'standard'
-                        ? 'Verso'
-                        : card.type === 'typing'
-                        ? `Gabarito: ${card.typeAnswer}`
-                        : card.type === 'tf'
-                        ? `Gabarito: ${card.isTrue ? 'V' : 'F'}`
-                        : 'Detalhes'}
-                    </span>
-                    <div
-                      className="text-slate-400 text-sm sm:text-base break-words"
-                      dangerouslySetInnerHTML={{ __html: card.back || '' }}
-                    />
-                  </div>
-                </div>
-                {!isSelectMode && (
-                  <div className="flex flex-col gap-1.5 shrink-0">
-                    {onSpeakCard && (
+
+                  {!isSelectMode && (
+                    <div className="flex flex-col gap-1 shrink-0">
+                      {onSpeakCard && (
+                        <button
+                          type="button"
+                          onClick={(e) => onSpeakCard(card, e)}
+                          className="app-icon-btn opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100"
+                          style={{ width: 32, height: 32, borderRadius: 9 }}
+                          title="Ouvir pronúncia"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={(e) => onSpeakCard(card, e)}
-                        className="text-slate-500 hover:text-cyan-400 p-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all rounded-lg hover:bg-cyan-500/10"
-                        title="Ouvir pronúncia"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          editCard(card);
+                        }}
+                        className="app-icon-btn opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100"
+                        style={{ width: 32, height: 32, borderRadius: 9 }}
+                        title="Editar"
                       >
-                        <Volume2 className="w-4 h-4" />
+                        <Pencil className="w-3.5 h-3.5" />
                       </button>
-                    )}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        editCard(card);
-                      }}
-                      className="text-slate-600 hover:text-indigo-400 p-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all rounded-lg hover:bg-indigo-500/10"
-                      title="Editar"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleSuspendCard(card.id);
-                      }}
-                      className={`p-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all rounded-lg ${
-                        card.isSuspended
-                          ? 'text-amber-400 hover:bg-amber-500/10 opacity-100'
-                          : 'text-slate-600 hover:text-amber-400 hover:bg-amber-500/10'
-                      }`}
-                      title={
-                        card.isSuspended
-                          ? 'Reativar Cartão'
-                          : 'Suspender Cartão'
-                      }
-                    >
-                      {card.isSuspended ? (
-                        <PlayCircle className="w-4 h-4" />
-                      ) : (
-                        <PauseCircle className="w-4 h-4" />
-                      )}
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deleteCard(card.id);
-                      }}
-                      className="text-slate-600 hover:text-red-400 p-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all rounded-lg hover:bg-red-500/10"
-                      title="Eliminar"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleSuspendCard(card.id);
+                        }}
+                        className={`app-icon-btn focus:opacity-100 ${
+                          card.isSuspended
+                            ? 'text-amber-400 opacity-100'
+                            : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'
+                        }`}
+                        style={{ width: 32, height: 32, borderRadius: 9 }}
+                        title={
+                          card.isSuspended
+                            ? 'Reativar Cartão'
+                            : 'Suspender Cartão'
+                        }
+                      >
+                        {card.isSuspended ? (
+                          <PlayCircle className="w-3.5 h-3.5" />
+                        ) : (
+                          <PauseCircle className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deleteCard(card.id);
+                        }}
+                        className="app-icon-btn is-danger opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100"
+                        style={{ width: 32, height: 32, borderRadius: 9 }}
+                        title="Eliminar"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
           {allDeckCards.length > 0 && filteredDeckCards.length === 0 && (
-            <div className="text-center py-10 text-slate-500 border border-dashed border-slate-800 rounded-2xl flex flex-col items-center gap-2">
-              <span>Nenhum cartão corresponde aos filtros aplicados.</span>
+            <div className="vivid-card app-card-sheen border rounded-[20px] px-6 py-12 text-center flex flex-col items-center gap-2.5">
+              <div className="w-11 h-11 rounded-2xl app-inset border flex items-center justify-center">
+                <Search className="w-5 h-5 t-faint" />
+              </div>
+              <p className="text-sm font-semibold t-main">
+                Nenhum cartão corresponde aos filtros aplicados.
+              </p>
               <button
                 type="button"
                 onClick={() => {
@@ -1136,44 +1193,55 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                   setDeckTypeFilter('all');
                   setDeckTagFilter('all');
                 }}
-                className="text-xs font-bold text-indigo-400 hover:text-indigo-300 underline"
+                className="app-btn-soft mt-1 h-8 px-3 rounded-lg text-xs font-semibold"
               >
                 Limpar filtros
               </button>
             </div>
           )}
 
-          {(!activeDeck.cards || activeDeck.cards.length === 0) && (
-            <div className="text-center py-10 text-slate-600 border border-dashed border-slate-800 rounded-2xl">
-              Este baralho está vazio.
+          {!hasCards && (
+            <div className="vivid-card app-card-sheen border rounded-[20px] px-6 py-12 text-center flex flex-col items-center gap-2">
+              <div className="w-11 h-11 rounded-2xl app-inset border flex items-center justify-center">
+                <BookOpen className="w-5 h-5 t-faint" />
+              </div>
+              <p className="text-sm font-semibold t-main">
+                Este baralho ainda está vazio.
+              </p>
+              <p className="text-xs t-muted">
+                Use o editor ao lado para adicionar seu primeiro cartão.
+              </p>
             </div>
           )}
 
+          {/* Barra flutuante de ações em lote */}
           {selectedCardIds.size > 0 && (
-            <div className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[94vw] max-w-3xl bg-slate-900/95 backdrop-blur-md p-3 sm:p-4 rounded-2xl shadow-[0_12px_45px_rgba(0,0,0,0.85)] border border-slate-700 flex flex-col gap-3 z-50 animate-pop">
+            <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 w-[94vw] max-w-3xl app-menu app-card-sheen p-3.5 rounded-2xl flex flex-col gap-3 z-50">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-xs sm:text-sm text-slate-200 font-bold whitespace-nowrap">
-                    <span className="text-indigo-400">{selectedCardIds.size}</span>{' '}
+                <div className="flex items-center gap-2">
+                  <span className="app-chip app-chip-accent">
+                    {selectedCardIds.size}
+                  </span>
+                  <span className="text-xs sm:text-[13px] t-main font-semibold whitespace-nowrap">
                     {selectedCardIds.size === 1 ? 'selecionado' : 'selecionados'}
                   </span>
                   <button
                     type="button"
                     onClick={clearSelectionState}
-                    className="text-xs text-slate-400 hover:text-slate-200 px-2 py-1 rounded-lg hover:bg-slate-800 transition-colors"
+                    className="text-xs t-muted app-ghost px-2 py-1 rounded-lg font-medium"
                   >
                     Desmarcar
                   </button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       setBulkActionPanel('none');
                       onOpenMoveCardsModal();
                     }}
-                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5"
+                    className="app-btn-primary h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5"
                   >
                     <CornerUpRight className="w-3.5 h-3.5" /> Mover
                   </button>
@@ -1186,13 +1254,13 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                           prev === 'tag' ? 'none' : 'tag'
                         )
                       }
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${
+                      className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 ${
                         bulkActionPanel === 'tag'
-                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
-                          : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                          ? 'glass-segment-active'
+                          : 'app-btn-secondary'
                       }`}
                     >
-                      <Tag className="w-3.5 h-3.5 text-cyan-400" /> Etiqueta
+                      <Tag className="w-3.5 h-3.5" /> Etiqueta
                     </button>
                   )}
 
@@ -1203,7 +1271,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                         onBulkToggleSuspendCards();
                         setBulkActionPanel('none');
                       }}
-                      className="bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 px-3 py-1.5 rounded-xl text-xs font-bold transition-all active:scale-95 flex items-center gap-1.5"
+                      className="app-btn-secondary h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5"
                     >
                       {anySelectedActive ? (
                         <>
@@ -1227,10 +1295,10 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                           prev === 'reset' ? 'none' : 'reset'
                         )
                       }
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${
+                      className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 ${
                         bulkActionPanel === 'reset'
                           ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                          : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                          : 'app-btn-secondary'
                       }`}
                     >
                       <RotateCcw className="w-3.5 h-3.5 text-amber-400" /> Zerar
@@ -1245,10 +1313,10 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                           prev === 'delete' ? 'none' : 'delete'
                         )
                       }
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${
+                      className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 ${
                         bulkActionPanel === 'delete'
-                          ? 'bg-rose-600 text-white border-rose-500'
-                          : 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border-rose-500/30'
+                          ? 'app-btn-danger'
+                          : 'app-btn-danger-soft'
                       }`}
                     >
                       <Trash2 className="w-3.5 h-3.5" /> Excluir
@@ -1266,7 +1334,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                     setBulkTagInput('');
                     setBulkActionPanel('none');
                   }}
-                  className="flex items-center gap-2 pt-2 border-t border-slate-800"
+                  className="flex items-center gap-2 pt-2.5 border-t app-divider"
                 >
                   <input
                     type="text"
@@ -1274,15 +1342,13 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                     value={bulkTagInput}
                     onChange={(e) => setBulkTagInput(e.target.value)}
                     placeholder="Digite as #tags para aplicar..."
-                    className="flex-grow bg-slate-950 border border-slate-700 text-slate-100 text-xs sm:text-sm rounded-xl px-3 py-2 focus:outline-none focus:border-cyan-500"
+                    className="app-input-inset flex-grow h-9 text-xs sm:text-[13px] rounded-xl px-3"
                   />
                   <button
                     type="submit"
                     disabled={!bulkTagInput.trim()}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
-                      bulkTagInput.trim()
-                        ? 'bg-cyan-600 hover:bg-cyan-500 text-white'
-                        : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                    className={`h-9 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${
+                      bulkTagInput.trim() ? 'app-btn-primary' : 'app-btn-disabled'
                     }`}
                   >
                     <Check className="w-3.5 h-3.5" /> Aplicar
@@ -1290,7 +1356,8 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setBulkActionPanel('none')}
-                    className="p-2 text-slate-400 hover:text-slate-200 rounded-xl"
+                    className="app-icon-btn"
+                    style={{ width: 32, height: 32 }}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1298,17 +1365,16 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
               )}
 
               {bulkActionPanel === 'reset' && onBulkResetCardsProgress && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800 text-xs">
-                  <span className="text-amber-200 font-semibold">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t app-divider text-xs">
+                  <span className="text-amber-400 font-semibold">
                     Zerar histórico FSRS e voltar {selectedCardIds.size}{' '}
-                    {selectedCardIds.size === 1 ? 'cartão' : 'cartões'} para
-                    Novo?
+                    {selectedCardIds.size === 1 ? 'cartão' : 'cartões'} para Novo?
                   </span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setBulkActionPanel('none')}
-                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold"
+                      className="app-btn-secondary h-8 px-3 rounded-lg font-medium"
                     >
                       Cancelar
                     </button>
@@ -1318,7 +1384,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                         onBulkResetCardsProgress();
                         setBulkActionPanel('none');
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
+                      className="h-8 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold transition-colors"
                     >
                       Confirmar Reset
                     </button>
@@ -1327,8 +1393,8 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
               )}
 
               {bulkActionPanel === 'delete' && onBulkDeleteCards && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800 text-xs">
-                  <span className="text-rose-200 font-semibold">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t app-divider text-xs">
+                  <span className="text-rose-400 font-semibold">
                     Excluir permanentemente {selectedCardIds.size}{' '}
                     {selectedCardIds.size === 1 ? 'cartão' : 'cartões'}?
                   </span>
@@ -1336,7 +1402,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setBulkActionPanel('none')}
-                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold"
+                      className="app-btn-secondary h-8 px-3 rounded-lg font-medium"
                     >
                       Cancelar
                     </button>
@@ -1346,7 +1412,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                         onBulkDeleteCards();
                         setBulkActionPanel('none');
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                      className="app-btn-danger h-8 px-3 rounded-lg font-semibold"
                     >
                       Confirmar Exclusão
                     </button>
