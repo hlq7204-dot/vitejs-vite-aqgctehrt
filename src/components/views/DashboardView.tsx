@@ -145,6 +145,10 @@ const PRIORITY_RANK: Record<EventPriority, number> = {
   low: 2,
 };
 
+// Geometria do anel de progresso da meta diária (apenas apresentação)
+const RING_RADIUS = 26;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
 const matchesRecurrenceOnDate = (
   originDateStr: string,
   targetDateStr: string,
@@ -321,26 +325,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {stats.new > 0 && (
-          <span
-            className="bg-blue-500/15 text-blue-400 text-[11px] font-bold px-2 py-0.5 rounded-md tabular-nums"
-            title="Novos"
-          >
+          <span className="app-chip chip-new" title="Novos">
             {stats.new}
           </span>
         )}
         {stats.learning > 0 && (
-          <span
-            className="bg-rose-500/15 text-rose-400 text-[11px] font-bold px-2 py-0.5 rounded-md tabular-nums"
-            title="Aprendendo"
-          >
+          <span className="app-chip chip-learn" title="Aprendendo">
             {stats.learning}
           </span>
         )}
         {stats.review > 0 && (
-          <span
-            className="bg-emerald-500/15 text-emerald-400 text-[11px] font-bold px-2 py-0.5 rounded-md tabular-nums"
-            title="Para Revisar"
-          >
+          <span className="app-chip chip-review" title="Para Revisar">
             {stats.review}
           </span>
         )}
@@ -520,8 +515,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   };
 
+  const estimatedMinutes = Math.max(1, Math.ceil(totalGlobalDue * 0.33));
+  const ringOffset = RING_CIRCUMFERENCE * (1 - goalPct / 100);
+
+  // Classes compartilhadas dos itens de menu contextual
+  const menuItemCls =
+    'app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium t-sec flex items-center gap-2.5';
+
   return (
-    <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-8 pt-5 pb-24 md:pb-10 animate-in fade-in duration-300">
+    <div className="w-full max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 sm:pt-8 pb-6 md:pb-10 animate-in fade-in duration-300">
       <MobileBottomNav
         mainTab={mainTab}
         onSelectTab={(tabId) => {
@@ -531,35 +533,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       />
 
       {mainTab === 'home' && (
-        <div className="space-y-8">
-          {/* TOPO LIMPO DIRETO NO CANVAS (SEM CAIXAS EMPILHADAS) */}
+        <div className="space-y-8 sm:space-y-10">
+          {/* ===================== CABEÇALHO ===================== */}
           {currentFolderId === null ? (
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-              <div>
-                <p className="text-[13px] font-medium text-slate-400 first-letter:uppercase">
+            <div className="dash-head">
+              <div className="min-w-0">
+                <p className="text-[13px] font-medium t-muted first-letter:uppercase">
                   {todayFormatted}
                 </p>
-                <h1 className="text-[28px] sm:text-[32px] font-semibold text-slate-100 tracking-[-0.02em] leading-tight mt-0.5">
+                <h1 className="mt-1 text-[30px] sm:text-[34px] font-semibold t-main tracking-[-0.03em] leading-[1.1]">
                   {getGreeting()}
                 </h1>
               </div>
 
-              {/* Busca + Ordenação + Criação em uma única linha limpa */}
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="relative flex-grow sm:flex-grow-0 sm:w-60">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              {/* Busca + Ordenação + Criação */}
+              <div className="dash-toolbar">
+                <div className="dash-search relative">
+                  <Search className="w-4 h-4 t-faint absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar..."
-                    className="w-full vivid-card border text-slate-100 text-[13px] rounded-xl py-2.5 pl-9 pr-8 focus:outline-none placeholder:text-slate-500"
+                    placeholder="Buscar coleções, baralhos ou tags..."
+                    className="app-input w-full h-10 rounded-xl pl-10 pr-9 text-[13px]"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center t-muted app-row-hover"
+                      title="Limpar busca"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -572,6 +575,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   leadingIcon={<ArrowUpDown className="w-3.5 h-3.5" />}
                   title="Ordenar por"
                   menuMinWidth={195}
+                  className="h-10 flex-1 sm:flex-none"
                   options={[
                     { value: 'featured', label: 'Destaques' },
                     { value: 'due', label: 'Mais Pendentes' },
@@ -583,43 +587,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => triggerCreate('folder', null)}
-                  className="vivid-card vivid-card-hover border text-slate-200 hover:text-slate-100 text-[13px] font-medium px-3.5 py-2.5 rounded-xl inline-flex items-center gap-2"
+                  className="app-btn-secondary h-10 px-3.5 rounded-xl text-[13px] font-medium inline-flex items-center justify-center gap-2 flex-1 sm:flex-none whitespace-nowrap"
                 >
-                  <FolderPlus className="w-4 h-4 text-slate-400" /> Nova Coleção
+                  <FolderPlus className="w-4 h-4 t-muted" /> Nova Coleção
                 </button>
 
                 <button
                   type="button"
                   onClick={() => triggerCreate('deck', null)}
-                  className="vivid-card vivid-card-hover border text-slate-100 text-[13px] font-semibold px-4 py-2.5 rounded-xl inline-flex items-center gap-1.5 active:scale-95"
+                  className="app-btn-secondary h-10 px-3.5 rounded-xl text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 flex-1 sm:flex-none whitespace-nowrap"
+                  style={{ color: 'var(--text-main)' }}
                 >
-                  <Plus
-                    className="w-4 h-4"
-                    style={{ color: 'var(--accent-primary)' }}
-                  />{' '}
-                  Novo Baralho
+                  <Plus className="w-4 h-4 t-accent-strong" /> Novo Baralho
                 </button>
               </div>
             </div>
           ) : (
             /* NAVEGAÇÃO QUANDO DENTRO DE UMA COLEÇÃO */
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-400 overflow-x-auto custom-scrollbar">
+            <div className="space-y-5">
+              <nav
+                className="flex items-center gap-1 text-[13px] font-medium overflow-x-auto custom-scrollbar -mx-1 px-1 pb-0.5"
+                aria-label="Caminho"
+              >
                 <button
                   onClick={() => setCurrentFolderId(null)}
-                  className="flex items-center gap-1.5 hover:text-slate-100 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 h-7 px-2 rounded-lg t-muted app-row-hover whitespace-nowrap"
                 >
-                  <Home className="w-4 h-4" /> Biblioteca
+                  <Home className="w-3.5 h-3.5" /> Biblioteca
                 </button>
                 {breadcrumbs.map((crumb) => (
                   <React.Fragment key={crumb.id}>
-                    <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />
+                    <ChevronRight className="w-3.5 h-3.5 t-faint shrink-0" />
                     <button
                       onClick={() => setCurrentFolderId(crumb.id)}
-                      className={`transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+                      className={`inline-flex items-center gap-1.5 h-7 px-2 rounded-lg whitespace-nowrap app-row-hover ${
                         currentFolderId === crumb.id
-                          ? 'text-slate-100 font-bold'
-                          : 'hover:text-slate-100'
+                          ? 't-main font-semibold'
+                          : 't-muted'
                       }`}
                     >
                       {crumb.icon && <EmojiIcon icon={crumb.icon} size="xs" />}
@@ -627,13 +631,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </button>
                   </React.Fragment>
                 ))}
-              </div>
+              </nav>
 
               {currentFolderObj && currentFolderEffectiveStats && (
-                <div className="vivid-card border p-5 sm:p-6 rounded-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                  <div className="flex items-center gap-4">
+                <div className="vivid-card app-hero-card app-card-sheen border p-5 sm:p-6 rounded-[20px] flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5">
+                  <div className="flex items-center gap-4 min-w-0">
                     <div
-                      className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0 ${
+                      className={`app-tile-icon w-14 h-14 rounded-2xl flex items-center justify-center text-2xl shrink-0 ${
                         currentFolderObj.color || FOLDER_THEMES[0].color
                       }`}
                     >
@@ -643,9 +647,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <FolderIcon className="w-6 h-6" />
                       )}
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <h2 className="text-xl sm:text-2xl font-semibold text-slate-100 tracking-[-0.01em]">
+                        <h2 className="text-[22px] sm:text-[26px] font-semibold t-main tracking-[-0.025em] leading-tight truncate">
                           <TextWithFlags text={currentFolderObj.name} flagSize="md" />
                         </h2>
                         <button
@@ -653,13 +657,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           onClick={(e) =>
                             openEditModal('folder', currentFolderObj, e)
                           }
-                          className="p-1.5 rounded-lg app-inset border text-slate-400 hover:text-slate-100 transition-colors"
+                          className="app-icon-btn shrink-0"
+                          style={{ width: 30, height: 30, borderRadius: 9 }}
                           title="Personalizar coleção"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+                      <p className="text-[13px] t-muted mt-1 line-clamp-2">
                         {currentFolderObj.description ||
                           `${calculateTotalDue(
                             currentFolderEffectiveStats
@@ -668,43 +673,40 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                  <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
                     <button
                       onClick={() => startReview(null, false, currentFolderId)}
                       disabled={
                         calculateTotalDue(currentFolderEffectiveStats) === 0
                       }
-                      className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all ${
+                      className={`h-10 px-4 rounded-xl text-[13px] font-semibold flex items-center gap-2 ${
                         calculateTotalDue(currentFolderEffectiveStats) > 0
-                          ? 'app-btn-primary shadow-sm active:scale-95'
-                          : 'app-inset border text-slate-500 cursor-not-allowed'
+                          ? 'app-btn-primary'
+                          : 'app-btn-disabled'
                       }`}
                     >
-                      <Play className="w-4 h-4 fill-current" /> Estudar Coleção
+                      <Play className="w-3.5 h-3.5 fill-current" /> Estudar Coleção
                     </button>
                     <button
                       onClick={() => startReview(null, true, currentFolderId)}
-                      className="px-3.5 py-2.5 app-inset border text-slate-200 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 hover:text-slate-100 transition-colors"
+                      className="app-btn-secondary h-10 px-3.5 rounded-xl text-[13px] font-medium flex items-center gap-1.5"
                     >
-                      <FastForward className="w-4 h-4" /> Modo Livre
+                      <FastForward className="w-4 h-4 t-muted" /> Modo Livre
                     </button>
                     <button
                       type="button"
                       onClick={() => triggerCreate('folder', currentFolderId)}
-                      className="px-3.5 py-2.5 app-inset border text-slate-100 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 hover:opacity-90 transition-all active:scale-95"
+                      className="app-btn-secondary h-10 px-3.5 rounded-xl text-[13px] font-medium flex items-center gap-1.5"
                     >
-                      <FolderPlus
-                        className="w-4 h-4"
-                        style={{ color: 'var(--accent-primary)' }}
-                      />{' '}
-                      Subcoleção
+                      <FolderPlus className="w-4 h-4 t-muted" /> Subcoleção
                     </button>
                     <button
                       type="button"
                       onClick={() => triggerCreate('deck', currentFolderId)}
-                      className="px-3.5 py-2.5 app-btn-primary rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-sm active:scale-95"
+                      className="app-btn-secondary h-10 px-3.5 rounded-xl text-[13px] font-semibold flex items-center gap-1.5"
+                      style={{ color: 'var(--text-main)' }}
                     >
-                      <Plus className="w-4 h-4" /> Novo Baralho
+                      <Plus className="w-4 h-4 t-accent-strong" /> Novo Baralho
                     </button>
                   </div>
                 </div>
@@ -712,37 +714,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           )}
 
-          {/* RESUMO DO DIA: 3 CARTÕES LIMPOS */}
+          {/* ===================== RESUMO DO DIA (BENTO) ===================== */}
           {currentFolderId === null && !trimmedSearch && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* Para revisar hoje */}
-              <div className="vivid-card border rounded-2xl p-5 flex flex-col justify-between gap-5">
+            <div className="dash-bento">
+              {/* Para revisar hoje (destaque) */}
+              <div className="dash-bento-hero vivid-card app-hero-card app-card-sheen border rounded-[20px] p-5 sm:p-6 flex flex-col justify-between gap-6">
                 <div>
-                  <span className="text-[13px] font-medium text-slate-400">
-                    Para revisar hoje
-                  </span>
-                  <div className="flex items-baseline gap-2 mt-2">
-                    <span className="text-[40px] font-semibold text-slate-100 tabular-nums tracking-[-0.03em] leading-none">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="app-eyebrow">Para revisar hoje</span>
+                    {totalGlobalDue > 0 && (
+                      <span className="app-chip gap-1" title="Tempo estimado">
+                        <Clock className="w-3 h-3" />~{estimatedMinutes} min
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-baseline gap-2 mt-3">
+                    <span className="app-display text-[48px] sm:text-[54px]">
                       {totalGlobalDue}
                     </span>
-                    <span className="text-[13px] text-slate-400">
-                      {totalGlobalDue > 0
-                        ? `cartões · ~${Math.max(1, Math.ceil(totalGlobalDue * 0.33))} min`
-                        : 'tudo em dia'}
+                    <span className="text-[14px] font-medium t-muted">
+                      {totalGlobalDue > 0 ? 'cartões' : 'tudo em dia'}
                     </span>
                   </div>
-                  <div className="flex items-center gap-3.5 mt-3 text-xs text-slate-400">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-4 text-xs t-muted">
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
-                      {globalStats.new} novos
+                      <span className="w-1.5 h-1.5 rounded-full dot-new" />
+                      <span className="font-semibold t-sec tabular-nums">{globalStats.new}</span>
+                      novos
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-                      {globalStats.learning} aprendendo
+                      <span className="w-1.5 h-1.5 rounded-full dot-learn" />
+                      <span className="font-semibold t-sec tabular-nums">{globalStats.learning}</span>
+                      aprendendo
                     </span>
                     <span className="inline-flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                      {globalStats.review} revisões
+                      <span className="w-1.5 h-1.5 rounded-full dot-review" />
+                      <span className="font-semibold t-sec tabular-nums">{globalStats.review}</span>
+                      revisões
                     </span>
                   </div>
                 </div>
@@ -751,10 +759,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   type="button"
                   disabled={totalGlobalDue === 0}
                   onClick={() => startReview(null, false, null, true)}
-                  className={`w-full py-2.5 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 transition-all ${
-                    totalGlobalDue > 0
-                      ? 'app-btn-primary active:scale-[0.98]'
-                      : 'app-inset text-slate-500 cursor-not-allowed'
+                  className={`w-full h-11 rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 ${
+                    totalGlobalDue > 0 ? 'app-btn-primary' : 'app-btn-disabled'
                   }`}
                 >
                   <Play className="w-3.5 h-3.5 fill-current" /> Começar revisão
@@ -762,37 +768,54 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
 
               {/* Meta diária */}
-              <div className="vivid-card border rounded-2xl p-5 flex flex-col justify-between gap-5">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[13px] font-medium text-slate-400">
-                      Meta diária
-                    </span>
-                    <span className="text-[13px] font-semibold tabular-nums text-slate-300">
+              <div className="vivid-card app-card-sheen border rounded-[20px] p-5 sm:p-6 flex flex-col justify-between gap-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <span className="app-eyebrow">Meta diária</span>
+                    <div className="flex items-baseline gap-1.5 mt-3">
+                      <span className="app-display text-[40px]">{todayDone}</span>
+                      <span className="text-[13px] font-medium t-muted">
+                        de {dailyGoal} cartões
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    className="relative w-[68px] h-[68px] shrink-0"
+                    role="img"
+                    aria-label={`Meta diária ${goalPct}% concluída`}
+                  >
+                    <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90">
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r={RING_RADIUS}
+                        fill="none"
+                        strokeWidth="6"
+                        className="app-ring-track"
+                      />
+                      {goalPct > 0 && (
+                        <circle
+                          cx="32"
+                          cy="32"
+                          r={RING_RADIUS}
+                          fill="none"
+                          strokeWidth="6"
+                          strokeLinecap="round"
+                          className="app-ring-value"
+                          strokeDasharray={RING_CIRCUMFERENCE}
+                          strokeDashoffset={ringOffset}
+                        />
+                      )}
+                    </svg>
+                    <span className="absolute inset-0 flex items-center justify-center text-[13px] font-semibold t-main tabular-nums">
                       {goalPct}%
                     </span>
                   </div>
-                  <div className="flex items-baseline gap-1.5 mt-2">
-                    <span className="text-[40px] font-semibold text-slate-100 tabular-nums tracking-[-0.03em] leading-none">
-                      {todayDone}
-                    </span>
-                    <span className="text-[13px] text-slate-400">
-                      de {dailyGoal} cartões
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 rounded-full app-inset overflow-hidden mt-4">
-                    <div
-                      className="h-full rounded-full transition-all duration-700"
-                      style={{
-                        width: `${goalPct}%`,
-                        backgroundColor: 'var(--accent-primary)',
-                      }}
-                    />
-                  </div>
                 </div>
 
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-400">
+                <div className="flex items-center justify-between gap-2 pt-4 border-t app-divider text-xs">
+                  <span className={goalPct >= 100 ? 't-accent font-medium' : 't-muted'}>
                     {goalPct >= 100
                       ? 'Meta concluída hoje'
                       : `Faltam ${Math.max(0, dailyGoal - todayDone)}`}
@@ -800,7 +823,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => openCustomStudyModal('all', null)}
-                    className="font-medium inline-flex items-center gap-1.5 text-slate-300 hover:text-slate-100 transition-colors"
+                    className="app-btn-soft h-8 px-2.5 rounded-lg font-medium inline-flex items-center gap-1.5"
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5" /> Treino livre
                   </button>
@@ -808,37 +831,42 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
 
               {/* Hoje na agenda */}
-              <div className="vivid-card border rounded-2xl p-5 flex flex-col gap-3">
+              <div className="vivid-card app-card-sheen border rounded-[20px] p-5 sm:p-6 flex flex-col gap-3 min-h-[196px]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-medium text-slate-400">
-                    Hoje na agenda
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="app-eyebrow">Hoje na agenda</span>
+                    {todayFocusItems.length > 0 && (
+                      <span className="app-chip">{todayFocusItems.length}</span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setMainTab('stats')}
-                    className="text-xs font-medium inline-flex items-center gap-1 text-slate-400 hover:text-slate-100 transition-colors"
+                    className="text-xs font-medium inline-flex items-center gap-1 h-7 px-2 -mr-2 rounded-lg t-muted app-row-hover"
                   >
                     Ver tudo <ArrowRight className="w-3 h-3" />
                   </button>
                 </div>
 
                 {todayFocusItems.length === 0 ? (
-                  <div className="flex-1 flex flex-col items-center justify-center text-center gap-2.5 py-3">
-                    <CalendarDays className="w-5 h-5 text-slate-500" />
-                    <span className="text-xs text-slate-400">
+                  <div className="flex-1 flex flex-col items-center justify-center text-center gap-2 py-2">
+                    <div className="w-10 h-10 rounded-xl app-inset border flex items-center justify-center">
+                      <CalendarDays className="w-[18px] h-[18px] t-faint" />
+                    </div>
+                    <span className="text-[13px] t-muted">
                       Nada agendado para hoje
                     </span>
                     <button
                       type="button"
                       onClick={() => setMainTab('stats')}
-                      className="text-xs font-medium px-3 py-1.5 rounded-lg app-inset text-slate-300 hover:text-slate-100 transition-colors"
+                      className="app-btn-soft mt-1 h-8 px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5"
                     >
-                      Adicionar
+                      <Plus className="w-3.5 h-3.5" /> Adicionar
                     </button>
                   </div>
                 ) : (
-                  <div className="flex-1 flex flex-col">
-                    {todayFocusItems.slice(0, 3).map((item, idx) => {
+                  <div className="flex-1 flex flex-col -mx-2">
+                    {todayFocusItems.slice(0, 3).map((item) => {
                       const pInfo = priorityBadgeStyle(item.priority);
                       const dotCls =
                         item.priority === 'high'
@@ -849,21 +877,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       return (
                         <div
                           key={`${item.originDate}-${item.id}`}
-                          className={`flex items-center justify-between gap-2 py-2 ${
-                            idx > 0 ? 'border-t' : ''
-                          } ${item.isCompletedToday ? 'opacity-50' : ''}`}
-                          style={
-                            idx > 0
-                              ? { borderColor: 'var(--border-subtle)' }
-                              : undefined
-                          }
+                          className={`flex items-center justify-between gap-2 px-2 py-2 rounded-lg app-row-hover ${
+                            item.isCompletedToday ? 'opacity-50' : ''
+                          }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             {item.type === 'task' ? (
                               <button
                                 type="button"
                                 onClick={() => handleToggleTodayItem(item)}
-                                className="text-slate-400 hover:text-slate-100 shrink-0"
+                                className="t-muted shrink-0 transition-colors"
                                 title="Concluir"
                               >
                                 {item.isCompletedToday ? (
@@ -875,13 +898,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             ) : item.type === 'exam' ? (
                               <GraduationCap className="w-4 h-4 text-purple-400 shrink-0" />
                             ) : (
-                              <Bell className="w-4 h-4 text-slate-400 shrink-0" />
+                              <Bell className="w-4 h-4 t-muted shrink-0" />
                             )}
                             <span
                               className={`text-[13px] font-medium truncate ${
                                 item.isCompletedToday
-                                  ? 'line-through text-slate-500'
-                                  : 'text-slate-100'
+                                  ? 'line-through t-faint'
+                                  : 't-main'
                               }`}
                             >
                               {item.title}
@@ -889,13 +912,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             {item.time && (
-                              <span className="text-[11px] text-slate-400 inline-flex items-center gap-1 tabular-nums">
+                              <span className="text-[11px] t-muted inline-flex items-center gap-1 tabular-nums">
                                 <Clock className="w-3 h-3" />
                                 {item.time}
                               </span>
                             )}
                             <span
-                              className="inline-flex items-center gap-1.5 text-[11px] text-slate-400"
+                              className="inline-flex items-center gap-1.5 text-[11px] t-muted"
                               title={`Prioridade ${pInfo.label}`}
                             >
                               <span className={`w-1.5 h-1.5 rounded-full ${dotCls}`} />
@@ -909,7 +932,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setMainTab('stats')}
-                        className="mt-auto pt-1 text-left text-[11px] font-medium text-slate-400 hover:text-slate-100"
+                        className="mt-auto mx-2 pt-1.5 text-left text-[11px] font-medium t-muted"
                       >
                         +{todayFocusItems.length - 3} na agenda
                       </button>
@@ -920,24 +943,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           )}
 
-          {/* SEÇÃO DE COLEÇÕES */}
+          {/* ===================== COLEÇÕES ===================== */}
           {displayedFolders.length > 0 ? (
-            <section className="space-y-3.5">
+            <section className="space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-[15px] font-semibold text-slate-100 tracking-[-0.01em]">
-                  {currentFolderId ? 'Subcoleções' : 'Coleções'} ({displayedFolders.length})
-                </h2>
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-[16px] font-semibold t-main tracking-[-0.015em]">
+                    {currentFolderId ? 'Subcoleções' : 'Coleções'}
+                  </h2>
+                  <span className="app-chip">{displayedFolders.length}</span>
+                </div>
                 <button
                   type="button"
                   onClick={() => triggerCreate('folder', currentFolderId)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium app-ghost text-slate-400 hover:text-slate-100 transition-colors"
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium app-ghost t-muted"
                 >
-                  <FolderPlus className="w-3.5 h-3.5 text-slate-400" />
+                  <FolderPlus className="w-3.5 h-3.5" />
                   {currentFolderId ? 'Nova Subcoleção' : 'Nova Coleção'}
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              <div className="dash-card-grid">
                 {displayedFolders.map((folder) => {
                   const isMenuOpen = activeMenuId === folder.id;
                   const colorClass = folder.color || FOLDER_THEMES[0].color;
@@ -963,11 +989,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         setSearchQuery('');
                         setCurrentFolderId(folder.id);
                       }}
-                      className="vivid-card vivid-card-hover rounded-2xl p-5 border cursor-pointer flex flex-col justify-between min-h-[156px] group relative"
+                      className={`vivid-card vivid-card-hover app-card-sheen rounded-[18px] p-4 sm:p-5 border cursor-pointer flex flex-col gap-4 min-h-[172px] group relative ${
+                        isMenuOpen ? 'z-30' : ''
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div
-                          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-xl ${colorClass}`}
+                          className={`app-tile-icon w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-xl ${colorClass}`}
                         >
                           {folder.icon ? (
                             <EmojiIcon icon={folder.icon} size="lg" />
@@ -990,19 +1018,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 e.stopPropagation();
                                 setActiveMenuId(isMenuOpen ? null : folder.id);
                               }}
-                              className="p-1.5 text-slate-400 hover:text-slate-100 rounded-lg transition-colors"
+                              className={`app-icon-btn ${isMenuOpen ? 'is-active' : ''}`}
+                              style={{ width: 30, height: 30, borderRadius: 9 }}
+                              title="Mais opções"
                             >
                               <MoreVertical className="w-4 h-4" />
                             </button>
                             {isMenuOpen && (
-                              <div className="absolute right-0 top-full mt-1.5 w-56 vivid-card app-popover border rounded-xl overflow-hidden z-50 p-1">
+                              <div className="absolute right-0 top-full mt-1.5 w-56 app-menu rounded-xl overflow-hidden z-50 p-1">
                                 {onTogglePinItem && (
                                   <button
                                     onClick={(e) => {
                                       onTogglePinItem('folder', folder, e);
                                       setActiveMenuId(null);
                                     }}
-                                    className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                    className={menuItemCls}
                                   >
                                     <Star
                                       className={`w-3.5 h-3.5 text-amber-400 ${
@@ -1020,12 +1050,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     triggerCreate('folder', folder.id);
                                     setActiveMenuId(null);
                                   }}
-                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                  className={menuItemCls}
                                 >
-                                  <FolderPlus
-                                    className="w-3.5 h-3.5"
-                                    style={{ color: 'var(--accent-primary)' }}
-                                  />{' '}
+                                  <FolderPlus className="w-3.5 h-3.5 t-accent-strong" />{' '}
                                   Nova Subcoleção
                                 </button>
                                 <button
@@ -1034,7 +1061,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     triggerCreate('deck', folder.id);
                                     setActiveMenuId(null);
                                   }}
-                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                  className={menuItemCls}
                                 >
                                   <Plus className="w-3.5 h-3.5 text-emerald-400" />{' '}
                                   Novo Baralho Aqui
@@ -1044,7 +1071,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     openEditModal('folder', folder, e);
                                     setActiveMenuId(null);
                                   }}
-                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                  className={menuItemCls}
                                 >
                                   <Pencil className="w-3.5 h-3.5 text-indigo-400" />{' '}
                                   Personalizar
@@ -1055,7 +1082,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                       onDuplicateItem('folder', folder, e);
                                       setActiveMenuId(null);
                                     }}
-                                    className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                    className={menuItemCls}
                                   >
                                     <Copy className="w-3.5 h-3.5 text-cyan-400" />{' '}
                                     Duplicar
@@ -1074,15 +1101,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     setIsMoveModalOpen(true);
                                     setActiveMenuId(null);
                                   }}
-                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                  className={menuItemCls}
                                 >
-                                  <CornerUpRight className="w-3.5 h-3.5 text-slate-400" />{' '}
+                                  <CornerUpRight className="w-3.5 h-3.5 t-muted" />{' '}
                                   Mover
                                 </button>
-                                <div
-                                  className="h-px my-1"
-                                  style={{ backgroundColor: 'var(--border-subtle)' }}
-                                />
+                                <div className="h-px my-1 app-divider-bg" />
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -1103,46 +1127,53 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="my-2">
+                      <div className="min-w-0 flex-1">
                         <h3
-                          className="font-semibold text-slate-100 text-[15px] truncate"
+                          className="font-semibold t-main text-[15px] leading-snug truncate"
                           title={folder.name}
                         >
                           <TextWithFlags text={folder.name} flagSize="sm" />
                         </h3>
                         {folder.description && (
-                          <p className="text-xs text-slate-400 line-clamp-1 mt-0.5">
+                          <p className="text-xs t-muted line-clamp-1 mt-1">
                             {folder.description}
                           </p>
                         )}
                       </div>
 
-                      <div
-                        className="pt-2.5 border-t flex items-center justify-between gap-2"
-                        style={{ borderColor: 'var(--border-subtle)' }}
-                      >
-                        <span className="text-xs text-slate-400 font-medium">
-                          {folderDecksCount}{' '}
-                          {folderDecksCount === 1 ? 'baralho' : 'baralhos'} •{' '}
-                          {folderMastery}%
-                        </span>
+                      <div className="space-y-3">
+                        <div className="flex items-center gap-2.5" title="Domínio da coleção">
+                          <div className="app-progress flex-1" style={{ height: 4 }}>
+                            <div
+                              className="app-progress-bar"
+                              style={{ width: `${folderMastery}%` }}
+                            />
+                          </div>
+                          <span className="text-[11px] font-semibold t-sec tabular-nums">
+                            {folderMastery}%
+                          </span>
+                        </div>
 
-                        {folderDue > 0 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              startReview(null, false, folder.id);
-                            }}
-                            className="px-2.5 py-1 rounded-lg text-xs font-medium app-inset border text-slate-200 hover:text-slate-100 flex items-center gap-1.5 transition-all active:scale-95"
-                          >
-                            <Play
-                              className="w-2.5 h-2.5 fill-current"
-                              style={{ color: 'var(--accent-primary)' }}
-                            />{' '}
-                            Estudar
-                          </button>
-                        )}
+                        <div className="pt-3 border-t app-divider flex items-center justify-between gap-2">
+                          <span className="text-xs t-muted font-medium">
+                            {folderDecksCount}{' '}
+                            {folderDecksCount === 1 ? 'baralho' : 'baralhos'}
+                          </span>
+
+                          {folderDue > 0 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                startReview(null, false, folder.id);
+                              }}
+                              className="app-btn-soft h-7 px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5"
+                            >
+                              <Play className="w-2.5 h-2.5 fill-current t-accent-strong" />
+                              Estudar
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -1152,8 +1183,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           ) : (
             !trimmedSearch &&
             displayedDecks.length > 0 && (
-              <div className="flex items-center justify-between gap-3 py-2.5 px-4 rounded-2xl app-inset border">
-                <span className="text-xs font-medium text-slate-400">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 px-4 rounded-2xl app-inset border border-dashed">
+                <span className="text-[13px] t-muted">
                   {currentFolderId
                     ? 'Quer dividir esta coleção em tópicos menores?'
                     : 'Organize seus baralhos agrupando-os em coleções temáticas.'}
@@ -1161,36 +1192,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => triggerCreate('folder', currentFolderId)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold vivid-card border text-slate-100 hover:opacity-90 shrink-0 active:scale-95"
+                  className="app-btn-secondary inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold shrink-0"
                 >
-                  <FolderPlus
-                    className="w-3.5 h-3.5"
-                    style={{ color: 'var(--accent-primary)' }}
-                  />
+                  <FolderPlus className="w-3.5 h-3.5 t-accent-strong" />
                   {currentFolderId ? 'Criar Subcoleção' : 'Criar Coleção'}
                 </button>
               </div>
             )
           )}
 
-          {/* SEÇÃO DE BARALHOS */}
+          {/* ===================== BARALHOS ===================== */}
           {displayedDecks.length > 0 && (
-            <section className="space-y-3.5">
+            <section className="space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-[15px] font-semibold text-slate-100 tracking-[-0.01em]">
-                  Baralhos ({displayedDecks.length})
-                </h2>
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-[16px] font-semibold t-main tracking-[-0.015em]">
+                    Baralhos
+                  </h2>
+                  <span className="app-chip">{displayedDecks.length}</span>
+                </div>
                 <button
                   type="button"
                   onClick={() => triggerCreate('deck', currentFolderId)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium app-ghost text-slate-400 hover:text-slate-100 transition-colors"
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium app-ghost t-muted"
                 >
-                  <Plus className="w-3.5 h-3.5 text-slate-400" />
+                  <Plus className="w-3.5 h-3.5" />
                   Novo Baralho
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              <div className="dash-card-grid">
                 {displayedDecks.map((deck) => {
                   const rawStats = getCardStats(deck.cards);
                   const deckQuota =
@@ -1212,13 +1243,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <div
                       key={deck.id}
                       onClick={() => onOpenDeckDetail(deck.id)}
-                      className={`vivid-card vivid-card-hover rounded-2xl p-5 border cursor-pointer flex flex-col justify-between min-h-[188px] group relative ${
+                      className={`vivid-card vivid-card-hover app-card-sheen rounded-[18px] p-4 sm:p-5 border cursor-pointer flex flex-col gap-4 min-h-[188px] group relative ${
                         deck.isIgnored ? 'opacity-55' : ''
-                      }`}
+                      } ${isMenuOpen ? 'z-30' : ''}`}
                     >
-                      <div className="flex items-start justify-between mb-3 w-full">
+                      <div className="flex items-start justify-between gap-2 w-full">
                         <div
-                          className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-xl ${colorClass}`}
+                          className={`app-tile-icon w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-xl ${colorClass}`}
                         >
                           {deck.icon ? (
                             <EmojiIcon icon={deck.icon} size="lg" />
@@ -1227,12 +1258,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {deck.isPinned && (
                             <Star className="w-3.5 h-3.5 text-amber-400 fill-current" />
                           )}
                           {deck.isIgnored ? (
-                            <span className="app-inset text-slate-400 text-[10px] font-bold px-2 py-0.5 rounded-md border flex items-center gap-1">
+                            <span className="app-chip gap-1">
                               <EyeOff className="w-3 h-3" /> Ignorado
                             </span>
                           ) : (
@@ -1248,19 +1279,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 e.stopPropagation();
                                 setActiveMenuId(isMenuOpen ? null : deck.id);
                               }}
-                              className="p-1.5 text-slate-400 hover:text-slate-100 rounded-lg transition-colors"
+                              className={`app-icon-btn ${isMenuOpen ? 'is-active' : ''}`}
+                              style={{ width: 30, height: 30, borderRadius: 9 }}
+                              title="Mais opções"
                             >
                               <MoreVertical className="w-4 h-4" />
                             </button>
                             {isMenuOpen && (
-                              <div className="absolute right-0 top-full mt-1.5 w-56 vivid-card app-popover border rounded-xl overflow-hidden z-50 p-1">
+                              <div className="absolute right-0 top-full mt-1.5 w-56 app-menu rounded-xl overflow-hidden z-50 p-1">
                                 {onTogglePinItem && (
                                   <button
                                     onClick={(e) => {
                                       onTogglePinItem('deck', deck, e);
                                       setActiveMenuId(null);
                                     }}
-                                    className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                    className={menuItemCls}
                                   >
                                     <Star
                                       className={`w-3.5 h-3.5 text-amber-400 ${
@@ -1277,7 +1310,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     openEditModal('deck', deck, e);
                                     setActiveMenuId(null);
                                   }}
-                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                  className={menuItemCls}
                                 >
                                   <Pencil className="w-3.5 h-3.5 text-indigo-400" />{' '}
                                   Personalizar
@@ -1288,7 +1321,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     openCustomStudyModal('deck', deck.id);
                                     setActiveMenuId(null);
                                   }}
-                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                  className={menuItemCls}
                                 >
                                   <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />{' '}
                                   Treino Personalizado
@@ -1299,7 +1332,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                       onDuplicateItem('deck', deck, e);
                                       setActiveMenuId(null);
                                     }}
-                                    className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                    className={menuItemCls}
                                   >
                                     <Copy className="w-3.5 h-3.5 text-cyan-400" />{' '}
                                     Duplicar
@@ -1311,7 +1344,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                       onExportSingleDeck(deck, e);
                                       setActiveMenuId(null);
                                     }}
-                                    className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                    className={menuItemCls}
                                   >
                                     <Download className="w-3.5 h-3.5 text-emerald-400" />{' '}
                                     Exportar (.json)
@@ -1330,9 +1363,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     setIsMoveModalOpen(true);
                                     setActiveMenuId(null);
                                   }}
-                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                  className={menuItemCls}
                                 >
-                                  <CornerUpRight className="w-3.5 h-3.5 text-slate-400" />{' '}
+                                  <CornerUpRight className="w-3.5 h-3.5 t-muted" />{' '}
                                   Mover
                                 </button>
                                 <button
@@ -1340,12 +1373,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     toggleIgnoreDeck(deck, e);
                                     setActiveMenuId(null);
                                   }}
-                                  className="app-menu-item w-full text-left px-3 py-2 text-[13px] font-medium text-slate-200 flex items-center gap-2.5"
+                                  className={menuItemCls}
                                 >
                                   {deck.isIgnored ? (
                                     <Eye className="w-3.5 h-3.5 text-emerald-400" />
                                   ) : (
-                                    <EyeOff className="w-3.5 h-3.5 text-slate-400" />
+                                    <EyeOff className="w-3.5 h-3.5 t-muted" />
                                   )}
                                   {deck.isIgnored ? 'Reativar' : 'Ignorar'}
                                 </button>
@@ -1361,10 +1394,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     Progresso
                                   </button>
                                 )}
-                                <div
-                                  className="h-px my-1"
-                                  style={{ backgroundColor: 'var(--border-subtle)' }}
-                                />
+                                <div className="h-px my-1 app-divider-bg" />
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -1385,17 +1415,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="mb-2">
-                        <div className="flex items-center gap-1.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start gap-1.5">
                           <h3
-                            className="text-[15px] font-semibold text-slate-100 line-clamp-2 break-words"
+                            className="text-[15px] font-semibold t-main leading-snug line-clamp-2 break-words"
                             title={deck.name}
                           >
                             <TextWithFlags text={deck.name} flagSize="sm" />
                           </h3>
                           {deck.autoPlayAudio && (
                             <span
-                              className="shrink-0"
+                              className="shrink-0 mt-0.5"
                               title="Áudio automático ativado"
                             >
                               <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
@@ -1403,36 +1433,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           )}
                         </div>
                         {deck.description && (
-                          <p className="text-slate-400 text-xs line-clamp-1 mt-0.5">
+                          <p className="t-muted text-xs line-clamp-1 mt-1">
                             {deck.description}
                           </p>
                         )}
                       </div>
 
-                      <div className="mt-auto space-y-2.5">
+                      <div className="space-y-3">
                         {totalDeckCards > 0 && (
-                          <div className="w-full">
-                            <div className="flex justify-between text-[10px] font-bold text-slate-400 mb-1">
-                              <span>Domínio</span>
-                              <span>{masteryPct}%</span>
-                            </div>
-                            <div className="w-full h-1.5 rounded-full app-inset overflow-hidden">
+                          <div className="flex items-center gap-2.5" title="Domínio do baralho">
+                            <div className="app-progress flex-1" style={{ height: 4 }}>
                               <div
-                                className="h-full rounded-full transition-all duration-700"
-                                style={{
-                                  width: `${masteryPct}%`,
-                                  backgroundColor: 'var(--accent-primary)',
-                                }}
+                                className="app-progress-bar"
+                                style={{ width: `${masteryPct}%` }}
                               />
                             </div>
+                            <span className="text-[11px] font-semibold t-sec tabular-nums">
+                              {masteryPct}%
+                            </span>
                           </div>
                         )}
 
-                        <div
-                          className="pt-2.5 border-t flex justify-between items-center text-xs font-semibold text-slate-400"
-                          style={{ borderColor: 'var(--border-subtle)' }}
-                        >
-                          <span>
+                        <div className="pt-3 border-t app-divider flex justify-between items-center gap-2">
+                          <span className="text-xs font-medium t-muted">
                             {totalDeckCards}{' '}
                             {totalDeckCards === 1 ? 'cartão' : 'cartões'}
                           </span>
@@ -1442,13 +1465,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               startReview(deck.id);
                             }}
                             disabled={playDisabled}
-                            className={`px-3.5 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition-all ${
-                              !playDisabled
-                                ? 'app-btn-primary active:scale-95'
-                                : 'app-inset border text-slate-500 cursor-not-allowed'
+                            className={`h-7 px-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 ${
+                              !playDisabled ? 'app-btn-soft' : 'app-btn-disabled'
                             }`}
                           >
-                            <Play className="w-3 h-3 fill-current" /> Estudar
+                            <Play
+                              className={`w-2.5 h-2.5 fill-current ${
+                                !playDisabled ? 't-accent-strong' : ''
+                              }`}
+                            />
+                            Estudar
                           </button>
                         </div>
                       </div>
@@ -1459,42 +1485,51 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </section>
           )}
 
-          {/* ESTADO VAZIO LIMPO (APENAS QUANDO NÃO HÁ NENHUM ITEM) */}
+          {/* ===================== ESTADO VAZIO ===================== */}
           {displayedFolders.length === 0 && displayedDecks.length === 0 && (
-            <div className="vivid-card border rounded-2xl p-10 text-center flex flex-col items-center gap-3">
+            <div className="vivid-card app-card-sheen border rounded-[20px] px-6 py-12 sm:py-14 text-center flex flex-col items-center gap-3">
               {trimmedSearch ? (
                 <>
-                  <Search className="w-7 h-7 text-slate-400" />
-                  <p className="text-sm text-slate-200 font-semibold">
-                    Nenhum resultado para &ldquo;{searchQuery}&rdquo;.
+                  <div className="w-12 h-12 rounded-2xl app-inset border flex items-center justify-center">
+                    <Search className="w-5 h-5 t-faint" />
+                  </div>
+                  <p className="text-[15px] t-main font-semibold">
+                    Nenhum resultado para &ldquo;{searchQuery}&rdquo;
+                  </p>
+                  <p className="text-[13px] t-muted -mt-1">
+                    Tente outro termo ou verifique a ortografia.
                   </p>
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="text-xs font-bold underline"
-                    style={{ color: 'var(--accent-primary)' }}
+                    className="app-btn-soft mt-1 h-8 px-3 rounded-lg text-xs font-semibold"
                   >
                     Limpar busca
                   </button>
                 </>
               ) : (
                 <>
-                  <BookOpen className="w-8 h-8 text-slate-400" />
-                  <p className="text-sm text-slate-200 font-semibold">
+                  <div className="w-12 h-12 rounded-2xl app-inset border flex items-center justify-center">
+                    <BookOpen className="w-5 h-5 t-faint" />
+                  </div>
+                  <p className="text-[15px] t-main font-semibold">
                     Esta pasta ainda está vazia.
                   </p>
-                  <div className="flex items-center gap-2 mt-1">
+                  <p className="text-[13px] t-muted -mt-1">
+                    Crie um baralho ou uma coleção para começar.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
                     <button
                       type="button"
                       onClick={() => triggerCreate('deck', currentFolderId)}
-                      className="app-btn-primary text-xs font-bold px-4 py-2 rounded-xl inline-flex items-center gap-1.5"
+                      className="app-btn-primary h-10 px-4 rounded-xl text-[13px] font-semibold inline-flex items-center gap-1.5"
                     >
                       <Plus className="w-4 h-4" /> Criar Baralho
                     </button>
                     <button
                       type="button"
                       onClick={() => triggerCreate('folder', currentFolderId)}
-                      className="app-inset border text-slate-200 text-xs font-bold px-4 py-2 rounded-xl inline-flex items-center gap-1.5"
+                      className="app-btn-secondary h-10 px-4 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5"
                     >
                       <FolderPlus className="w-4 h-4" />{' '}
                       {currentFolderId ? 'Criar Subcoleção' : 'Criar Coleção'}

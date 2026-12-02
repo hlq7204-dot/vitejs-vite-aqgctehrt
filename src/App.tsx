@@ -2432,7 +2432,25 @@ export default function App() {
     handleUndo
   };
 
-  if (isAuthLoading) return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-indigo-400 notranslate" translate="no"><Loader2 className="w-8 h-8 animate-spin" /></div>;
+  if (isAuthLoading) return (
+    <div
+      data-theme={ambientTheme}
+      className="min-h-screen w-full app-canvas flex items-center justify-center notranslate"
+      translate="no"
+    >
+      <style dangerouslySetInnerHTML={{ __html: globalStyles }} />
+      <div className="app-ambient-backdrop" aria-hidden="true">
+        <div className="app-ambient-orb app-ambient-orb-1" />
+        <div className="app-ambient-orb app-ambient-orb-2" />
+      </div>
+      <div className="relative z-10 flex flex-col items-center gap-3">
+        <div className="w-12 h-12 rounded-2xl vivid-card border flex items-center justify-center">
+          <Loader2 className="w-5 h-5 animate-spin t-accent-strong" />
+        </div>
+        <span className="text-xs font-medium t-muted">Carregando seus estudos…</span>
+      </div>
+    </div>
+  );
 
   const todayStrForBadge = getTodayStr();
   const todayTasksPendingCount = (Array.isArray(calendarEvents?.[todayStrForBadge])
@@ -2443,7 +2461,7 @@ export default function App() {
   return (
     <div
       data-theme={ambientTheme}
-      className="min-h-screen w-full app-canvas flex flex-col md:flex-row relative overflow-x-hidden notranslate"
+      className="min-h-screen w-full app-canvas flex flex-col md:flex-row relative overflow-x-hidden antialiased notranslate"
       translate="no"
       lang="pt-BR"
       onClick={() => setActiveMenuId(null)}
@@ -2505,7 +2523,7 @@ export default function App() {
         onRestoreBackup={handleRestoreBackup}
       />
 
-      <main className="relative z-10 flex-1 min-w-0 w-full pb-24 md:pb-12">
+      <main className="relative z-10 flex-1 min-w-0 w-full min-h-screen pb-28 md:pb-12">
         {currentView === 'dashboard' && (
             <DashboardView
               mainTab={mainTab}
