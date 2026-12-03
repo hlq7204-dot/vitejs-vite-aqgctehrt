@@ -183,8 +183,26 @@ export const getCardRatingBreakdown = (card?: Card | null): ReviewRatingCounts =
   };
 };
 
+export const getStartOfTodayTimestamp = (referenceDate = new Date()): number => {
+  const startOfDay = new Date(referenceDate);
+  startOfDay.setHours(0, 0, 0, 0);
+  return startOfDay.getTime();
+};
+
+export const getStartOfTomorrowTimestamp = (referenceDate = new Date()): number => {
+  const tomorrow = new Date(referenceDate);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(0, 0, 0, 0);
+  return tomorrow.getTime();
+};
+
+export const createSiblingGroupId = (seedTs = Date.now()): string =>
+  `sg-${seedTs}-${Math.random().toString(36).slice(2, 7)}`;
+
 export const isCardBuried = (card?: Card | null): boolean => {
-  return Boolean(card?.buriedUntil && Date.now() < card.buriedUntil);
+  return Boolean(
+    card?.buriedUntil && card.buriedUntil > getStartOfTodayTimestamp()
+  );
 };
 
 export const isCardLeech = (card?: Card | null): boolean => {
@@ -388,6 +406,14 @@ export const calculateNextReview = (
   const learningReviews =
     prevState !== 2 ? (card.learningReviews || 0) + 1 : card.learningReviews || 0;
 
+  const isFirstIntroduction = prevState === 0 || !card.reviews;
+  const firstReviewedAt =
+    typeof card.firstReviewedAt === 'number'
+      ? card.firstReviewedAt
+      : isFirstIntroduction
+      ? now
+      : undefined;
+
   return {
     ...card,
     state,
@@ -403,5 +429,6 @@ export const calculateNextReview = (
     last_review: now,
     dueDate: nextDue,
     reviews: (card.reviews || 0) + 1,
+    ...(firstReviewedAt !== undefined ? { firstReviewedAt } : {}),
   };
 };

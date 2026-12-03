@@ -31,6 +31,9 @@ export interface Card {
   isTrue?: boolean;
   typeAnswer?: string;
   tags?: string[];
+  siblingGroupId?: string;
+  order?: number;
+  firstReviewedAt?: number;
   state?: CardState;
   stepIndex?: number;
   difficulty?: number;
@@ -52,7 +55,15 @@ export interface Card {
 
 export type DeckCardOrder = 'random' | 'sequential' | 'hardest';
 
+export type SpeechSpeedOption = 0.6 | 0.8 | 1 | 1.25;
+
+export type ProgressiveRevealMode = 'off' | 'audio_first' | 'hanzi_first';
+
 export type CardVisualStyle = 'glass' | 'gradient' | 'accent-border' | 'minimal';
+
+export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export type WeeklyNewLimitsMap = Record<WeekdayIndex, number>;
 
 export interface Deck {
   id: string;
@@ -67,8 +78,19 @@ export interface Deck {
   isIgnored?: boolean;
   voiceLang?: string;
   autoPlayAudio?: boolean;
+  speechRate?: number;
+  colorPinyinTones?: boolean;
+  progressiveReveal?: ProgressiveRevealMode;
   cardOrder?: DeckCardOrder;
   dailyNewLimitOverride?: number | null;
+  weeklyNewLimitsEnabled?: boolean;
+  weeklyNewLimits?: WeeklyNewLimitsMap;
+  weeklyNewGoal?: number;
+  showHskProjection?: boolean;
+  cardsStorage?: 'inline' | 'chunks';
+  cardsChunkCount?: number;
+  cardsTotalCount?: number;
+  cardsUpdatedAt?: number;
   cards: Card[];
 }
 
@@ -82,6 +104,7 @@ export interface Folder {
   cardStyle?: CardVisualStyle;
   badge?: string;
   isPinned?: boolean;
+  weeklyNewGoal?: number;
 }
 
 export interface ThemeOption {
@@ -138,12 +161,19 @@ export interface SessionStats {
   correct: number;
 }
 
+export interface BuriedSiblingSnapshot {
+  deckId: string;
+  cardId: string;
+  prevBuriedUntil?: number | null;
+}
+
 export interface ReviewHistoryItem {
   card: Card;
   index: number;
   queue: Card[];
   quality: number;
   sessionStats: SessionStats;
+  buriedSiblings?: BuriedSiblingSnapshot[];
 }
 
 export interface CustomStudyConfig {

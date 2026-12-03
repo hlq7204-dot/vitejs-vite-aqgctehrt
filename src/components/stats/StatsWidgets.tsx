@@ -37,7 +37,12 @@ import type {
   EventPriority,
 } from '../../types';
 import { checkCardDue, isCardBuried } from '../../utils/fsrs';
-import { getCardStats, getTodayStr } from '../../utils/helpers';
+import {
+  calculateTotalDue,
+  getCardStats,
+  getTodayStr,
+  type DeckFractionalStats,
+} from '../../utils/helpers';
 import { GlassSelect } from '../ui/GlassSelect';
 
 export type { CalendarEventItem } from '../../types';
@@ -424,6 +429,7 @@ interface StatsViewProps {
   validDecks: Deck[];
   folders?: Folder[];
   getDecksInFolder?: (folderId: string | null) => Deck[];
+  getDeckStats?: (deck: Deck) => DeckFractionalStats;
   startReview?: (
     deckId: string | null,
     forceAll?: boolean,
@@ -449,6 +455,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   validDecks,
   folders = [],
   getDecksInFolder,
+  getDeckStats,
   startReview,
   calendarMonth,
   setCalendarMonth,
@@ -603,8 +610,19 @@ export const StatsView: React.FC<StatsViewProps> = ({
     endOfToday.setHours(23, 59, 59, 999);
 
     activeDecksList.forEach((deck) => {
+      const fractional = getDeckStats ? getDeckStats(deck) : null;
       (deck.cards || []).forEach((c) => {
         if (c.isSuspended || isCardBuried(c)) return;
+        const isNewCard = c.state === 0 || !c.reviews;
+        if (
+          isNewCard &&
+          fractional &&
+          fractional.waitingNewCount > 0 &&
+          !fractional.releasedNewIds.has(c.id)
+        ) {
+          // Cartão inédito na fila de espera não infla a carga pendente de hoje no calendário
+          return;
+        }
         const isDueNow = checkCardDue(c);
         const isDueToday =
           !c.dueDate || isDueNow || c.dueDate <= endOfToday.getTime();
@@ -623,7 +641,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
     });
 
     return map;
-  }, [activeDecksList]);
+  }, [activeDecksList, getDeckStats]);
 
   const nextUpcomingExam = useMemo(() => {
     const todayStr = getTodayStr();
@@ -988,7 +1006,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
       const newCardsCount = cards.filter(
         (c) => c.state === 0 || !c.reviews
       ).length;
-      const dueCardsCount = cards.filter((c) => checkCardDue(c)).length;
+      const dueCardsCount = getDeckStats
+        ? calculateTotalDue(getDeckStats(deck).effectiveStats)
+        : cards.filter((c) => checkCardDue(c)).length;
       return {
         kind: 'deck' as const,
         id: deck.id,
@@ -1010,7 +1030,12 @@ export const StatsView: React.FC<StatsViewProps> = ({
       const newCardsCount = cards.filter(
         (c) => c.state === 0 || !c.reviews
       ).length;
-      const dueCardsCount = cards.filter((c) => checkCardDue(c)).length;
+      const dueCardsCount = getDeckStats
+        ? folderDecks.reduce(
+            (sum, d) => sum + calculateTotalDue(getDeckStats(d).effectiveStats),
+            0
+          )
+        : cards.filter((c) => checkCardDue(c)).length;
       return {
         kind: 'folder' as const,
         id: folder.id,
@@ -1310,7 +1335,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
     const selectedCount = getDailyCount(selectedDate);
     const selectedForecastCount = forecastByDateStr[selectedDate] || 0;
     const todayDueCardsCount = activeDecksList.reduce((acc, d) => {
-      const s = getCardStats(d.cards);
+      const s = getDeckStats
+        ? getDeckStats(d).effectiveStats
+        : getCardStats(d.cards);
       return acc + s.new + s.learning + s.review;
     }, 0);
     const selectedIsRecovered = streakRecoveries.includes(selectedDate);
@@ -2360,7 +2387,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
   };
 
   const forecastData = useMemo(() => {
-    const allCards = activeDecksList.flatMap((d) => d.cards || []);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const endOfToday = new Date(today);
@@ -2403,47 +2429,59 @@ export const StatsView: React.FC<StatsViewProps> = ({
       }
     }
 
-    allCards.forEach((c) => {
-      if (c.isSuspended) return;
-      const isDueNow = checkCardDue(c);
-      const isDueToday =
-        !isCardBuried(c) &&
-        (!c.dueDate || isDueNow || c.dueDate <= endOfToday.getTime());
-
-      if (isDueToday) {
-        if (forecastPeriod === 'week' || forecastPeriod === 'month') {
-          buckets[0].count++;
-        } else {
-          const bIdx = buckets.findIndex(
-            (b) => b.month === today.getMonth() && b.year === today.getFullYear()
-          );
-          if (bIdx !== -1) buckets[bIdx].count++;
+    activeDecksList.forEach((deck) => {
+      const fractional = getDeckStats ? getDeckStats(deck) : null;
+      (deck.cards || []).forEach((c) => {
+        if (c.isSuspended) return;
+        const isNewCard = c.state === 0 || !c.reviews;
+        if (
+          isNewCard &&
+          fractional &&
+          fractional.waitingNewCount > 0 &&
+          !fractional.releasedNewIds.has(c.id)
+        ) {
+          return;
         }
-      } else if (c.dueDate) {
-        const cDateStart = new Date(c.dueDate);
-        cDateStart.setHours(0, 0, 0, 0);
+        const isDueNow = checkCardDue(c);
+        const isDueToday =
+          !isCardBuried(c) &&
+          (!c.dueDate || isDueNow || c.dueDate <= endOfToday.getTime());
 
-        if (forecastPeriod === 'week' || forecastPeriod === 'month') {
-          const diffDays = Math.round(
-            (cDateStart.getTime() - today.getTime()) / 86400000
-          );
-          if (diffDays >= 0 && diffDays < bucketCount) {
-            buckets[diffDays].count++;
+        if (isDueToday) {
+          if (forecastPeriod === 'week' || forecastPeriod === 'month') {
+            buckets[0].count++;
+          } else {
+            const bIdx = buckets.findIndex(
+              (b) => b.month === today.getMonth() && b.year === today.getFullYear()
+            );
+            if (bIdx !== -1) buckets[bIdx].count++;
           }
-        } else {
-          const bIdx = buckets.findIndex(
-            (b) =>
-              b.month === cDateStart.getMonth() &&
-              b.year === cDateStart.getFullYear()
-          );
-          if (bIdx !== -1) buckets[bIdx].count++;
+        } else if (c.dueDate) {
+          const cDateStart = new Date(c.dueDate);
+          cDateStart.setHours(0, 0, 0, 0);
+
+          if (forecastPeriod === 'week' || forecastPeriod === 'month') {
+            const diffDays = Math.round(
+              (cDateStart.getTime() - today.getTime()) / 86400000
+            );
+            if (diffDays >= 0 && diffDays < bucketCount) {
+              buckets[diffDays].count++;
+            }
+          } else {
+            const bIdx = buckets.findIndex(
+              (b) =>
+                b.month === cDateStart.getMonth() &&
+                b.year === cDateStart.getFullYear()
+            );
+            if (bIdx !== -1) buckets[bIdx].count++;
+          }
         }
-      }
+      });
     });
 
     const max = Math.max(...buckets.map((b) => b.count), 10);
     return { buckets, max };
-  }, [activeDecksList, forecastPeriod]);
+  }, [activeDecksList, forecastPeriod, getDeckStats]);
 
   const renderForecast = () => {
     const { buckets, max } = forecastData;

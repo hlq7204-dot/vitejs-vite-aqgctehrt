@@ -30,6 +30,7 @@ import {
   ArrowRight,
   ArrowUpDown,
   Clock,
+  Target,
 } from 'lucide-react';
 import type {
   ActivityMap,
@@ -50,10 +51,15 @@ import {
 } from '../../constants/icons';
 import {
   applyDailyNewLimit,
+  buildEarliestActivityMap,
+  countWeeklyNewCards,
   getCardStats,
+  getDeckFractionalStats,
   calculateTotalDue,
+  getCurrentWeekRange,
   getGreeting,
   getTodayStr,
+  type DeckFractionalStats,
 } from '../../utils/helpers';
 import { MobileBottomNav } from '../Header';
 import { StatsView } from '../stats/StatsWidgets';
@@ -75,6 +81,7 @@ interface DashboardViewProps {
   getDailyCount: (dateStr: string) => number;
   getDecksInFolder: (folderId: string | null) => Deck[];
   getFolderStats: (folderId: string | null) => CardStats;
+  getDeckStats?: (deck: Deck) => DeckFractionalStats;
   breadcrumbs: Folder[];
   activeMenuId: string | null;
   setActiveMenuId: (id: string | null) => void;
@@ -188,6 +195,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   getDailyCount,
   getDecksInFolder,
   getFolderStats,
+  getDeckStats,
   breadcrumbs,
   activeMenuId,
   setActiveMenuId,
@@ -234,6 +242,80 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const setSortMode = controlledSetSortMode ?? setInternalSortMode;
 
   const todayStr = getTodayStr();
+  const currentWeekRange = useMemo(() => getCurrentWeekRange(), [todayStr]);
+  const earliestActivityByCardId = useMemo(
+    () => buildEarliestActivityMap(activityMap),
+    [activityMap]
+  );
+
+  const renderWeeklyGoalProgress = (done: number, goal?: number) => {
+    if (!goal || goal <= 0) return null;
+    const pct = Math.min(100, Math.round((done / goal) * 100));
+    const isReached = done >= goal;
+    return (
+      <div
+        className="space-y-1.5"
+        title={`Meta semanal (seg–dom): ${done} de ${goal} cartões novos estudados`}
+      >
+        <div className="flex items-center justify-between gap-2 text-[11px] leading-none">
+          <span
+            className="inline-flex items-center gap-1.5 font-medium truncate tabular-nums"
+            style={{
+              color: isReached ? 'var(--chip-review-fg)' : 'var(--text-muted)',
+            }}
+          >
+            <Target
+              className="w-3 h-3 shrink-0"
+              style={{
+                color: isReached
+                  ? 'var(--chip-review-fg)'
+                  : 'var(--chip-new-fg)',
+              }}
+            />
+            <span className="truncate">
+              <strong
+                className="font-semibold"
+                style={{
+                  color: isReached
+                    ? 'var(--chip-review-fg)'
+                    : 'var(--text-sec)',
+                }}
+              >
+                {done}/{goal}
+              </strong>{' '}
+              novas esta semana
+            </span>
+          </span>
+          {isReached && (
+            <span
+              className="text-[10px] font-semibold shrink-0"
+              style={{ color: 'var(--chip-review-fg)' }}
+            >
+              Concluída
+            </span>
+          )}
+        </div>
+        <div
+          className="w-full rounded-full overflow-hidden"
+          style={{
+            height: 3,
+            backgroundColor: 'var(--bg-inset)',
+            boxShadow: 'inset 0 0 0 1px var(--border-subtle)',
+          }}
+        >
+          <div
+            className="h-full rounded-full transition-all duration-500"
+            style={{
+              width: `${pct}%`,
+              backgroundColor: isReached
+                ? 'var(--chip-review-fg)'
+                : 'var(--chip-new-fg)',
+            }}
+          />
+        </div>
+      </div>
+    );
+  };
 
   // Compromissos de hoje já ordenados por Prioridade (Alta -> Média -> Baixa) e Horário
   const todayFocusItems = useMemo(() => {
@@ -320,8 +402,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     onUpdateCalendarEvents({ ...calendarEvents, [target.originDate]: updated });
   };
 
-  const renderStatBadges = (rawStats: CardStats) => {
-    const stats = applyDailyNewLimit(rawStats, remainingNewQuota);
+  const renderStatBadges = (rawStats: CardStats, alreadyCapped = false) => {
+    const stats = alreadyCapped
+      ? rawStats
+      : applyDailyNewLimit(rawStats, remainingNewQuota);
     if (calculateTotalDue(stats) === 0) return null;
     return (
       <div
@@ -441,10 +525,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       }
       if (sortMode === 'name') return a.name.localeCompare(b.name, 'pt-BR');
       if (sortMode === 'due') {
-        return (
-          calculateTotalDue(getCardStats(b.cards)) -
-          calculateTotalDue(getCardStats(a.cards))
+        const aDue = calculateTotalDue(
+          getDeckStats
+            ? getDeckStats(a).effectiveStats
+            : getCardStats(a.cards)
         );
+        const bDue = calculateTotalDue(
+          getDeckStats
+            ? getDeckStats(b).effectiveStats
+            : getCardStats(b.cards)
+        );
+        return bDue - aDue;
       }
       if (sortMode === 'mastery') {
         const aM = a.cards?.length
@@ -490,6 +581,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     currentFolderId !== null
       ? applyDailyNewLimit(getFolderStats(currentFolderId), remainingNewQuota)
       : null;
+  const currentFolderWeeklyNewDone =
+    currentFolderObj &&
+    currentFolderObj.weeklyNewGoal &&
+    currentFolderObj.weeklyNewGoal > 0
+      ? countWeeklyNewCards(
+          getDecksInFolder(currentFolderObj.id)
+            .filter((d) => !d.isIgnored)
+            .flatMap((d) => d.cards || []),
+          earliestActivityByCardId,
+          currentWeekRange
+        )
+      : 0;
 
   const todayFormatted = new Date().toLocaleDateString('pt-BR', {
     weekday: 'long',
@@ -670,6 +773,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             {currentFolderObj.badge}
                           </span>
                         )}
+                        {currentFolderObj.weeklyNewGoal &&
+                          currentFolderObj.weeklyNewGoal > 0 && (
+                            <span
+                              className={`app-chip gap-1 ${
+                                currentFolderWeeklyNewDone >=
+                                currentFolderObj.weeklyNewGoal
+                                  ? 'chip-review'
+                                  : 'chip-new'
+                              }`}
+                              title="Progresso semanal de cartões novos (seg–dom)"
+                            >
+                              <Target className="w-3 h-3" />
+                              {currentFolderWeeklyNewDone}/
+                              {currentFolderObj.weeklyNewGoal} novas na semana
+                            </span>
+                          )}
                         <button
                           type="button"
                           onClick={(e) =>
@@ -1008,14 +1127,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     totalFolderCards > 0
                       ? Math.round((fStats.learned / totalFolderCards) * 100)
                       : 0;
-                  const folderDue = calculateTotalDue(
-                    applyDailyNewLimit(fStats, remainingNewQuota)
-                  );
+                  const folderDue = calculateTotalDue(fStats);
                   const folderCardProps = getCardStyleProps(
                     folder.cardStyle,
                     colorClass
                   );
                   const folderRgb = extractItemAccentRgb(colorClass);
+                  const folderWeeklyNewDone =
+                    folder.weeklyNewGoal && folder.weeklyNewGoal > 0
+                      ? countWeeklyNewCards(
+                          nestedDecks
+                            .filter((d) => !d.isIgnored)
+                            .flatMap((d) => d.cards || []),
+                          earliestActivityByCardId,
+                          currentWeekRange
+                        )
+                      : 0;
 
                   return (
                     <div
@@ -1044,7 +1171,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           {folder.isPinned && (
                             <Star className="w-3.5 h-3.5 text-amber-400 fill-current" />
                           )}
-                          {renderStatBadges(fStats)}
+                          {renderStatBadges(fStats, true)}
                           <div
                             className="relative"
                             onClick={(e) => e.stopPropagation()}
@@ -1200,6 +1327,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           </span>
                         </div>
 
+                        {renderWeeklyGoalProgress(
+                          folderWeeklyNewDone,
+                          folder.weeklyNewGoal
+                        )}
+
                         <div className="pt-3 border-t app-divider flex items-center justify-between gap-2 min-h-[41px]">
                           <span className="text-xs t-muted font-medium">
                             {folderDecksCount}{' '}
@@ -1274,12 +1406,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
               <div className="dash-card-grid">
                 {displayedDecks.map((deck) => {
-                  const rawStats = getCardStats(deck.cards);
-                  const deckQuota =
-                    typeof deck.dailyNewLimitOverride === 'number'
-                      ? deck.dailyNewLimitOverride
-                      : remainingNewQuota;
-                  const effectiveStats = applyDailyNewLimit(rawStats, deckQuota);
+                  const fractional = getDeckStats
+                    ? getDeckStats(deck)
+                    : getDeckFractionalStats(deck, {
+                        folders,
+                        allDecks: validDecks,
+                        earliestActivityByCardId,
+                      });
+                  const rawStats = fractional.rawStats;
+                  const effectiveStats = fractional.effectiveStats;
+                  const waitingNewCount = fractional.waitingNewCount;
                   const due = calculateTotalDue(effectiveStats);
                   const isMenuOpen = activeMenuId === deck.id;
                   const colorClass = deck.color || DECK_THEMES[0].color;
@@ -1294,6 +1430,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     colorClass
                   );
                   const deckRgb = extractItemAccentRgb(colorClass);
+                  const deckWeeklyNewDone =
+                    deck.weeklyNewGoal && deck.weeklyNewGoal > 0
+                      ? countWeeklyNewCards(
+                          deck.cards,
+                          earliestActivityByCardId,
+                          currentWeekRange
+                        )
+                      : 0;
 
                   return (
                     <div
@@ -1324,7 +1468,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               <EyeOff className="w-3 h-3" /> Ignorado
                             </span>
                           ) : (
-                            renderStatBadges(rawStats)
+                            renderStatBadges(effectiveStats, true)
                           )}
 
                           <div
@@ -1521,10 +1665,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           </div>
                         )}
 
+                        {renderWeeklyGoalProgress(
+                          deckWeeklyNewDone,
+                          deck.weeklyNewGoal
+                        )}
+
                         <div className="pt-3 border-t app-divider flex justify-between items-center gap-2">
-                          <span className="text-xs font-medium t-muted">
+                          <span className="text-xs font-medium t-muted truncate">
                             {totalDeckCards}{' '}
                             {totalDeckCards === 1 ? 'cartão' : 'cartões'}
+                            {waitingNewCount > 0 && (
+                              <span
+                                className="t-faint"
+                                title={`${waitingNewCount} cartões inéditos na fila de espera para os próximos dias`}
+                              >
+                                {' '}
+                                · {waitingNewCount} na fila
+                              </span>
+                            )}
                           </span>
                           <button
                             onClick={(e) => {
@@ -1614,6 +1772,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           validDecks={validDecks}
           folders={folders}
           getDecksInFolder={getDecksInFolder}
+          getDeckStats={getDeckStats}
           startReview={startReview}
           calendarMonth={calendarMonth}
           setCalendarMonth={setCalendarMonth}

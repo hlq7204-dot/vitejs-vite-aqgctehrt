@@ -1,5 +1,128 @@
-import type { ActivityMap, Card, CardStats, Deck } from '../types';
-import { checkCardDue } from './fsrs';
+import type {
+  ActivityMap,
+  Card,
+  CardStats,
+  Deck,
+  Folder,
+  WeekdayIndex,
+  WeeklyNewLimitsMap,
+} from '../types';
+import {
+  checkCardDue,
+  getStartOfTodayTimestamp,
+  getStartOfTomorrowTimestamp,
+  isCardBuried,
+} from './fsrs';
+
+export const WEEKDAY_INDICES: readonly WeekdayIndex[] = [0, 1, 2, 3, 4, 5, 6];
+
+export const WEEKDAY_META: readonly {
+  index: WeekdayIndex;
+  short: string;
+  label: string;
+}[] = [
+  { index: 0, short: 'Dom', label: 'Domingo' },
+  { index: 1, short: 'Seg', label: 'Segunda' },
+  { index: 2, short: 'Ter', label: 'Terça' },
+  { index: 3, short: 'Qua', label: 'Quarta' },
+  { index: 4, short: 'Qui', label: 'Quinta' },
+  { index: 5, short: 'Sex', label: 'Sexta' },
+  { index: 6, short: 'Sáb', label: 'Sábado' },
+];
+
+export const sanitizeNonNegativeInt = (value: unknown, fallback = 0): number => {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return fallback;
+  return Math.floor(num);
+};
+
+export const createDefaultWeeklyNewLimits = (baseLimit = 10): WeeklyNewLimitsMap => {
+  const safe = sanitizeNonNegativeInt(baseLimit, 10);
+  return {
+    0: safe,
+    1: safe,
+    2: safe,
+    3: safe,
+    4: safe,
+    5: safe,
+    6: safe,
+  };
+};
+
+export const normalizeWeeklyNewLimits = (
+  raw?: Partial<Record<number | string, unknown>> | null,
+  fallback = 10
+): WeeklyNewLimitsMap => {
+  const base = sanitizeNonNegativeInt(fallback, 10);
+  const result = createDefaultWeeklyNewLimits(base);
+  if (!raw || typeof raw !== 'object') return result;
+  for (const day of WEEKDAY_INDICES) {
+    const val = raw[day] ?? raw[String(day)];
+    if (val !== undefined && val !== null && val !== '') {
+      result[day] = sanitizeNonNegativeInt(val, base);
+    }
+  }
+  return result;
+};
+
+export const isDeckWeeklyScheduleActive = (deck?: Deck | null): boolean => {
+  if (!deck || !deck.weeklyNewLimits || typeof deck.weeklyNewLimits !== 'object') {
+    return false;
+  }
+  if (deck.weeklyNewLimitsEnabled === false) return false;
+  return true;
+};
+
+/**
+ * Retorna o limite diário configurado para um baralho em uma data específica do calendário.
+ * Prioridade:
+ * 1) Grade por dia da semana (`weeklyNewLimits`, quando ativa — respeita 0 para folgas).
+ * 2) Limite diário fixo do próprio baralho (`dailyNewLimitOverride`, >= 0 — respeita 0).
+ * 3) Limite global (`globalDailyNewLimit > 0`).
+ * 4) `null` (sem limite).
+ */
+export const getDeckDailyNewLimitForDate = (
+  deck?: Deck | null,
+  referenceDate: Date = new Date(),
+  globalDailyNewLimit?: number
+): { limit: number | null; source: 'weekly' | 'deck' | 'global' | 'none' } => {
+  if (!deck) return { limit: null, source: 'none' };
+
+  if (isDeckWeeklyScheduleActive(deck) && deck.weeklyNewLimits) {
+    const dayIdx = referenceDate.getDay() as WeekdayIndex;
+    const rawMap = deck.weeklyNewLimits as Partial<Record<number | string, unknown>>;
+    const rawDayVal = rawMap[dayIdx] ?? rawMap[String(dayIdx)];
+    const fallback =
+      typeof deck.dailyNewLimitOverride === 'number' && deck.dailyNewLimitOverride >= 0
+        ? Math.floor(deck.dailyNewLimitOverride)
+        : 0;
+    return {
+      limit:
+        rawDayVal !== undefined && rawDayVal !== null && rawDayVal !== ''
+          ? sanitizeNonNegativeInt(rawDayVal, fallback)
+          : fallback,
+      source: 'weekly',
+    };
+  }
+
+  if (
+    typeof deck.dailyNewLimitOverride === 'number' &&
+    Number.isFinite(deck.dailyNewLimitOverride) &&
+    deck.dailyNewLimitOverride >= 0
+  ) {
+    return { limit: Math.floor(deck.dailyNewLimitOverride), source: 'deck' };
+  }
+
+  if (
+    typeof globalDailyNewLimit === 'number' &&
+    Number.isFinite(globalDailyNewLimit) &&
+    globalDailyNewLimit > 0
+  ) {
+    return { limit: Math.floor(globalDailyNewLimit), source: 'global' };
+  }
+
+  return { limit: null, source: 'none' };
+};
 
 export const cleanupData = (
   map: ActivityMap,
@@ -61,12 +184,374 @@ export const loadScript = (src: string): Promise<void> =>
     document.head.appendChild(s);
   });
 
-export const getTodayStr = (): string => {
-  const d = new Date();
+export const formatDateKey = (d: Date): string => {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+};
+
+export const getTodayStr = (): string => formatDateKey(new Date());
+
+export interface WeekDateRange {
+  startMs: number;
+  endMs: number;
+  startStr: string;
+  endStr: string;
+}
+
+// Semana corrente alinhada de segunda-feira (00:00:00.000) a domingo (23:59:59.999)
+export const getCurrentWeekRange = (referenceDate = new Date()): WeekDateRange => {
+  const start = new Date(referenceDate);
+  const diffToMonday = (start.getDay() + 6) % 7;
+  start.setDate(start.getDate() - diffToMonday);
+  start.setHours(0, 0, 0, 0);
+
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+  end.setHours(23, 59, 59, 999);
+
+  return {
+    startMs: start.getTime(),
+    endMs: end.getTime(),
+    startStr: formatDateKey(start),
+    endStr: formatDateKey(end),
+  };
+};
+
+export const buildEarliestActivityMap = (
+  activityMap?: ActivityMap | null
+): Map<string, string> => {
+  const earliest = new Map<string, string>();
+  if (!activityMap || typeof activityMap !== 'object') return earliest;
+
+  Object.entries(activityMap).forEach(([dateStr, cardIds]) => {
+    if (!Array.isArray(cardIds)) return;
+    for (const rawId of cardIds) {
+      const id = String(rawId);
+      const prev = earliest.get(id);
+      if (!prev || dateStr < prev) {
+        earliest.set(id, dateStr);
+      }
+    }
+  });
+
+  return earliest;
+};
+
+export const countTodayNewCards = (
+  cards: Card[] | undefined,
+  earliestActivityByCardId: Map<string, string>,
+  todayStr: string = getTodayStr(),
+  todayStartMs: number = getStartOfTodayTimestamp(),
+  tomorrowStartMs: number = getStartOfTomorrowTimestamp()
+): number => {
+  if (!Array.isArray(cards) || cards.length === 0) return 0;
+
+  let count = 0;
+  for (const card of cards) {
+    if (!card) continue;
+    const reviews = card.reviews || 0;
+    const state = card.state !== undefined ? card.state : reviews > 0 ? 2 : 0;
+    if (reviews <= 0 && state === 0) continue;
+
+    if (typeof card.firstReviewedAt === 'number') {
+      if (card.firstReviewedAt >= todayStartMs && card.firstReviewedAt < tomorrowStartMs) {
+        count++;
+      }
+      continue;
+    }
+
+    const earliestDate = earliestActivityByCardId.get(card.id);
+    if (earliestDate && earliestDate === todayStr) {
+      count++;
+    }
+  }
+
+  return count;
+};
+
+/**
+ * Coleta todos os `siblingGroupId` que já tiveram ao menos um cartão avaliado hoje,
+ * reforçando o bloqueio de cartões invertidos no mesmo dia.
+ */
+export const getSiblingGroupsStudiedToday = (
+  cards: Card[] | undefined,
+  todayActivityCardIds?: Set<string>,
+  todayStartMs: number = getStartOfTodayTimestamp(),
+  tomorrowStartMs: number = getStartOfTomorrowTimestamp()
+): Set<string> => {
+  const groups = new Set<string>();
+  if (!Array.isArray(cards) || cards.length === 0) return groups;
+
+  for (const card of cards) {
+    if (!card || !card.siblingGroupId) continue;
+    const reviewedViaLast =
+      typeof card.last_review === 'number' &&
+      card.last_review >= todayStartMs &&
+      card.last_review < tomorrowStartMs;
+    const reviewedViaFirst =
+      typeof card.firstReviewedAt === 'number' &&
+      card.firstReviewedAt >= todayStartMs &&
+      card.firstReviewedAt < tomorrowStartMs;
+    const reviewedViaLog = Boolean(todayActivityCardIds && todayActivityCardIds.has(card.id));
+
+    if (reviewedViaLast || reviewedViaFirst || reviewedViaLog) {
+      groups.add(card.siblingGroupId);
+    }
+  }
+
+  return groups;
+};
+
+/**
+ * Seleciona cartões novos em ordem sequencial progressiva (`order` -> índice original),
+ * evitando colocar dois irmãos (`siblingGroupId`) na mesma cota diária de novos.
+ */
+export const selectFractionalNewCards = <T extends Card>(
+  dueNewCards: T[],
+  quota: number | null,
+  excludeSiblingGroups?: Set<string>
+): T[] => {
+  if (!Array.isArray(dueNewCards) || dueNewCards.length === 0) return [];
+  if (quota !== null && quota <= 0) return [];
+
+  const indexed = dueNewCards.map((card, origIdx) => ({ card, origIdx }));
+  indexed.sort((a, b) => {
+    const orderA =
+      typeof a.card.order === 'number' && Number.isFinite(a.card.order)
+        ? a.card.order
+        : a.origIdx + 1;
+    const orderB =
+      typeof b.card.order === 'number' && Number.isFinite(b.card.order)
+        ? b.card.order
+        : b.origIdx + 1;
+    if (orderA !== orderB) return orderA - orderB;
+    return a.origIdx - b.origIdx;
+  });
+
+  const selected: T[] = [];
+  const seenSiblingGroups = new Set<string>(excludeSiblingGroups || []);
+
+  for (const { card } of indexed) {
+    if (quota !== null && selected.length >= quota) break;
+    if (card.siblingGroupId) {
+      if (seenSiblingGroups.has(card.siblingGroupId)) continue;
+      seenSiblingGroups.add(card.siblingGroupId);
+    }
+    selected.push(card);
+  }
+
+  return selected;
+};
+
+export interface FractionalQuotaContext {
+  folders: Folder[];
+  allDecks: Deck[];
+  earliestActivityByCardId: Map<string, string>;
+  todayActivityCardIds?: Set<string>;
+  globalDailyNewLimit?: number;
+  globalNewDoneToday?: number;
+  todayStr?: string;
+  todayStartMs?: number;
+  tomorrowStartMs?: number;
+  referenceDate?: Date;
+  weekRange?: WeekDateRange;
+}
+
+export interface DeckFractionalStats {
+  rawStats: CardStats;
+  effectiveStats: CardStats;
+  waitingNewCount: number;
+  buriedNewCount: number;
+  releasedNewIds: Set<string>;
+  newDoneToday: number;
+  newCardsStudiedToday: number;
+  dailyNewCap: number | null;
+  remainingNewQuota: number | null;
+  limitSource: 'weekly' | 'deck' | 'global' | 'none';
+  isUsingWeeklySchedule: boolean;
+}
+
+export const isCardLockedInWaitingQueue = (
+  card: Card | null | undefined,
+  fractional: Pick<
+    DeckFractionalStats,
+    'releasedNewIds' | 'waitingNewCount' | 'dailyNewCap'
+  >
+): boolean => {
+  if (!card || card.isSuspended) return false;
+  const reviews = card.reviews || 0;
+  const state = card.state !== undefined ? card.state : reviews > 0 ? 2 : 0;
+  const isUnstartedNew = state === 0 || reviews === 0;
+  if (!isUnstartedNew) return false;
+  if (isCardBuried(card)) return true;
+  if (fractional.waitingNewCount > 0 || fractional.dailyNewCap !== null) {
+    return !fractional.releasedNewIds.has(card.id);
+  }
+  return false;
+};
+
+export const getDeckFractionalStats = (
+  deck: Deck | null | undefined,
+  ctx: FractionalQuotaContext
+): DeckFractionalStats => {
+  const emptyStats: CardStats = {
+    new: 0,
+    learning: 0,
+    review: 0,
+    learned: 0,
+    suspended: 0,
+  };
+  if (!deck) {
+    return {
+      rawStats: emptyStats,
+      effectiveStats: emptyStats,
+      waitingNewCount: 0,
+      buriedNewCount: 0,
+      releasedNewIds: new Set<string>(),
+      newDoneToday: 0,
+      newCardsStudiedToday: 0,
+      dailyNewCap: null,
+      remainingNewQuota: null,
+      limitSource: 'none',
+      isUsingWeeklySchedule: false,
+    };
+  }
+
+  const referenceDate = ctx.referenceDate ?? new Date();
+  const todayStr = ctx.todayStr ?? formatDateKey(referenceDate);
+  const todayStartMs = ctx.todayStartMs ?? getStartOfTodayTimestamp(referenceDate);
+  const tomorrowStartMs =
+    ctx.tomorrowStartMs ?? getStartOfTomorrowTimestamp(referenceDate);
+  const cards = deck.cards || [];
+  const rawStats = getCardStats(cards);
+
+  // Conta estritamente os cartões novos deste baralho iniciados HOJE (zero acúmulo de dias anteriores)
+  const newCardsStudiedToday = countTodayNewCards(
+    cards,
+    ctx.earliestActivityByCardId,
+    todayStr,
+    todayStartMs,
+    tomorrowStartMs
+  );
+
+  // Limite de hoje: grade semanal > limite próprio do baralho > limite global > ilimitado
+  const { limit: dailyNewCap, source: limitSource } = getDeckDailyNewLimitForDate(
+    deck,
+    referenceDate,
+    ctx.globalDailyNewLimit
+  );
+
+  // Cota restante exata: Math.max(0, limiteDeHoje - newCardsStudiedToday)
+  let remainingNewQuota: number | null = null;
+  if (dailyNewCap !== null) {
+    if (limitSource === 'global') {
+      const globalDone = ctx.globalNewDoneToday ?? newCardsStudiedToday;
+      remainingNewQuota = Math.max(0, dailyNewCap - globalDone);
+    } else {
+      remainingNewQuota = Math.max(0, dailyNewCap - newCardsStudiedToday);
+    }
+  }
+
+  const siblingGroupsStudiedToday = getSiblingGroupsStudiedToday(
+    cards,
+    ctx.todayActivityCardIds,
+    todayStartMs,
+    tomorrowStartMs
+  );
+
+  const dueNewCards: Card[] = [];
+  let totalUnstartedNewCount = 0;
+  let buriedNewCount = 0;
+
+  for (const c of cards) {
+    if (!c || c.isSuspended) continue;
+    const reviews = c.reviews || 0;
+    const state = c.state !== undefined ? c.state : reviews > 0 ? 2 : 0;
+    const isUnstartedNew = state === 0 || reviews === 0;
+    if (!isUnstartedNew) continue;
+
+    totalUnstartedNewCount++;
+    const buriedOrSiblingDoneToday =
+      isCardBuried(c) ||
+      Boolean(c.siblingGroupId && siblingGroupsStudiedToday.has(c.siblingGroupId));
+
+    if (buriedOrSiblingDoneToday) {
+      buriedNewCount++;
+      continue;
+    }
+
+    if (checkCardDue(c)) {
+      dueNewCards.push(c);
+    }
+  }
+
+  // Seleciona os próximos cartões inéditos em ordem sequencial, sem irmãos no mesmo dia.
+  // Irmãos enterrados não consomem cota: a vaga vai automaticamente para o próximo termo inédito.
+  const releasedNewCards = selectFractionalNewCards(
+    dueNewCards,
+    remainingNewQuota,
+    siblingGroupsStudiedToday
+  );
+  const releasedNewIds = new Set(releasedNewCards.map((c) => c.id));
+  const releasedCount = releasedNewCards.length;
+  const waitingNewCount = Math.max(0, totalUnstartedNewCount - releasedCount);
+
+  return {
+    rawStats,
+    effectiveStats: {
+      ...rawStats,
+      new: releasedCount,
+    },
+    waitingNewCount,
+    buriedNewCount,
+    releasedNewIds,
+    newDoneToday: newCardsStudiedToday,
+    newCardsStudiedToday,
+    dailyNewCap,
+    remainingNewQuota,
+    limitSource,
+    isUsingWeeklySchedule: limitSource === 'weekly',
+  };
+};
+
+export const countWeeklyNewCards = (
+  cards: Card[] | undefined,
+  earliestActivityByCardId: Map<string, string>,
+  weekRange: WeekDateRange = getCurrentWeekRange()
+): number => {
+  if (!Array.isArray(cards) || cards.length === 0) return 0;
+
+  let count = 0;
+  for (const card of cards) {
+    if (!card) continue;
+    const reviews = card.reviews || 0;
+    const state = card.state !== undefined ? card.state : reviews > 0 ? 2 : 0;
+    if (reviews <= 0 && state === 0) continue;
+
+    if (typeof card.firstReviewedAt === 'number') {
+      if (
+        card.firstReviewedAt >= weekRange.startMs &&
+        card.firstReviewedAt <= weekRange.endMs
+      ) {
+        count++;
+      }
+      continue;
+    }
+
+    // Fallback retrocompatível para cartões estudados antes da introdução de firstReviewedAt
+    const earliestDate = earliestActivityByCardId.get(card.id);
+    if (
+      earliestDate &&
+      earliestDate >= weekRange.startStr &&
+      earliestDate <= weekRange.endStr
+    ) {
+      count++;
+    }
+  }
+
+  return count;
 };
 
 export const getGreeting = (): string => {
@@ -113,7 +598,7 @@ export const getCardStats = (cards?: Card[]): CardStats => {
       if (state === 0 || r === 0) {
         if (isDue) acc.new++;
       } else if (state === 1 || state === 3 || card.interval < 1) {
-        acc.learning++;
+        if (!isCardBuried(card)) acc.learning++;
       } else {
         if (isDue) acc.review++;
         else acc.learned++;

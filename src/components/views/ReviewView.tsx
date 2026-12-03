@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   ArrowLeft,
   RotateCcw,
@@ -19,14 +19,23 @@ import {
   EyeOff,
   HelpCircle,
   Lightbulb,
+  Gauge,
 } from 'lucide-react';
-import type { Card, SessionStats } from '../../types';
+import type { Card, Deck, ProgressiveRevealMode, SessionStats } from '../../types';
 import {
   calculateNextReview,
   DEFAULT_LEARNING_STEPS,
   formatInterval,
   isCardLeech,
 } from '../../utils/fsrs';
+import {
+  colorizePinyinInHtml,
+  extractFrontProgressiveParts,
+  resolveAutoPlayFace,
+  SHADOWING_SPEECH_RATE,
+  SPEECH_SPEED_OPTIONS,
+} from '../../utils/speech';
+import { ColoredPinyin } from '../ui/ColoredPinyin';
 
 interface FinishedViewProps {
   reviewedCount: number;
@@ -88,12 +97,18 @@ interface ReviewViewProps {
   isSpeaking: boolean;
   speechRate?: number;
   onToggleSpeechRate?: () => void;
+  onSelectSpeechRate?: (rate: number) => void;
   deckAutoPlay?: boolean;
   deckVoiceLang?: string;
+  activeReviewDeck?: Deck | null;
+  colorPinyinTones?: boolean;
+  progressiveReveal?: ProgressiveRevealMode;
+  registerPrimaryAdvance?: (fn: (() => void) | null) => void;
   speakCardText: (
     htmlContent?: string,
     e?: React.MouseEvent,
-    forcePlay?: boolean
+    forcePlay?: boolean,
+    rateOverride?: number | null
   ) => void;
   sessionStats?: SessionStats;
 }
@@ -124,12 +139,22 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
   isSpeaking,
   speechRate = 1.0,
   onToggleSpeechRate,
+  onSelectSpeechRate,
   deckAutoPlay = false,
   deckVoiceLang,
+  activeReviewDeck = null,
+  colorPinyinTones = false,
+  progressiveReveal = 'off',
+  registerPrimaryAdvance,
   speakCardText,
 }) => {
   const [showPhonetic, setShowPhonetic] = useState(false);
   const [showHint, setShowHint] = useState(false);
+  const [revealStep, setRevealStep] = useState(0);
+  const [shadowingActive, setShadowingActive] = useState(false);
+  const autoPlayedFacesRef = useRef<Set<string>>(new Set());
+  const speakCardTextRef = useRef(speakCardText);
+  speakCardTextRef.current = speakCardText;
 
   const currentCard = reviewQueue[currentCardIndex];
   const type = currentCard?.type || 'standard';
@@ -137,7 +162,65 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
     currentCard?.audioOnlyFront || currentCard?.audioOnly
   );
 
-  const getInteractiveFrontSpeech = () => {
+  const autoPlayFace = useMemo(
+    () => resolveAutoPlayFace(currentCard, activeReviewDeck),
+    [
+      currentCard?.id,
+      currentCard?.front,
+      currentCard?.back,
+      currentCard?.audioOnly,
+      currentCard?.audioOnlyFront,
+      activeReviewDeck?.id,
+      activeReviewDeck?.voiceLang,
+      activeReviewDeck?.name,
+    ]
+  );
+
+  const frontParts = useMemo(
+    () => extractFrontProgressiveParts(currentCard?.front, currentCard?.phonetic),
+    [currentCard?.front, currentCard?.phonetic]
+  );
+
+  const isProgressiveActive =
+    type === 'standard' &&
+    !isAudioOnly &&
+    progressiveReveal !== 'off' &&
+    autoPlayFace !== 'back';
+
+  const frontStages = useMemo<('audio' | 'text' | 'phonetic')[]>(() => {
+    if (!isProgressiveActive) return [];
+    const stages: ('audio' | 'text' | 'phonetic')[] = [];
+    if (progressiveReveal === 'audio_first') stages.push('audio');
+    stages.push('text');
+    if (frontParts.hasPhoneticLayer) stages.push('phonetic');
+    return stages;
+  }, [isProgressiveActive, progressiveReveal, frontParts.hasPhoneticLayer]);
+
+  const safeRevealStep =
+    frontStages.length > 0
+      ? Math.min(revealStep, frontStages.length - 1)
+      : 0;
+  const activeStage = frontStages[safeRevealStep] || null;
+  const isAudioLayerOnly = isProgressiveActive && activeStage === 'audio';
+  const isPhoneticLayerRevealed =
+    isProgressiveActive &&
+    frontParts.hasPhoneticLayer &&
+    safeRevealStep >= frontStages.indexOf('phonetic');
+
+  const renderedFrontHtml = useMemo(() => {
+    if (!currentCard) return '';
+    const baseHtml = isProgressiveActive
+      ? frontParts.cleanFrontHtml
+      : currentCard.front;
+    return colorPinyinTones ? colorizePinyinInHtml(baseHtml) : baseHtml;
+  }, [currentCard?.front, isProgressiveActive, frontParts.cleanFrontHtml, colorPinyinTones]);
+
+  const renderedBackHtml = useMemo(() => {
+    if (!currentCard?.back) return '';
+    return colorPinyinTones ? colorizePinyinInHtml(currentCard.back) : currentCard.back;
+  }, [currentCard?.back, colorPinyinTones]);
+
+  const getInteractiveFrontSpeech = useCallback(() => {
     if (!currentCard) return '';
     if (type !== 'choice' || isAudioOnly) return currentCard.front;
     const frontHasCjkOrPinyin =
@@ -151,22 +234,120 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
       return currentCard.front;
     }
     return `${currentCard.front} ${(currentCard.options || []).join('. ')}`;
-  };
+  }, [currentCard, type, isAudioOnly, deckVoiceLang]);
+
+  const getShortcutSpeechText = useCallback(() => {
+    if (!currentCard) return '';
+    if (!isFlipped) return getInteractiveFrontSpeech();
+    if (autoPlayFace === 'back') return currentCard.back || currentCard.front;
+    if (deckVoiceLang && !deckVoiceLang.toLowerCase().startsWith('pt')) {
+      return getInteractiveFrontSpeech();
+    }
+    return currentCard.back || currentCard.front;
+  }, [currentCard, isFlipped, autoPlayFace, deckVoiceLang, getInteractiveFrontSpeech]);
+
+  const handlePrimaryCardAdvance = useCallback(() => {
+    if (isFlipped) {
+      setIsFlipped(false);
+      return;
+    }
+    if (isProgressiveActive && safeRevealStep < frontStages.length - 1) {
+      setRevealStep((prev) => Math.min(prev + 1, frontStages.length - 1));
+      return;
+    }
+    setIsFlipped(true);
+  }, [isFlipped, isProgressiveActive, safeRevealStep, frontStages.length, setIsFlipped]);
+
+  useEffect(() => {
+    if (!registerPrimaryAdvance) return;
+    registerPrimaryAdvance(handlePrimaryCardAdvance);
+    return () => registerPrimaryAdvance(null);
+  }, [registerPrimaryAdvance, handlePrimaryCardAdvance]);
 
   useEffect(() => {
     setShowPhonetic(false);
     setShowHint(false);
+    setRevealStep(0);
+    setShadowingActive(false);
+    autoPlayedFacesRef.current.clear();
   }, [currentCard?.id]);
 
   useEffect(() => {
-    if (!currentCard || isFlipped) return;
-    if (deckAutoPlay || isAudioOnly) {
+    if (!isSpeaking) setShadowingActive(false);
+  }, [isSpeaking]);
+
+  // Auto-play inteligente por face/idioma (frente para idioma->PT ou escuta; verso para reversíveis PT->EN/ZH)
+  useEffect(() => {
+    if (!currentCard) return;
+    const faceKey = `${currentCard.id}:${isFlipped ? 'back' : 'front'}`;
+    if (autoPlayedFacesRef.current.has(faceKey)) return;
+
+    if (!isFlipped) {
+      const shouldAutoPlayFront =
+        isAudioOnly ||
+        isAudioLayerOnly ||
+        (deckAutoPlay && autoPlayFace === 'front');
+      if (shouldAutoPlayFront) {
+        const textToSpeak = getInteractiveFrontSpeech();
+        const timer = setTimeout(() => {
+          autoPlayedFacesRef.current.add(faceKey);
+          setShadowingActive(false);
+          speakCardTextRef.current(textToSpeak, undefined, true);
+        }, 250);
+        return () => clearTimeout(timer);
+      }
+    } else if (deckAutoPlay && autoPlayFace === 'back' && currentCard.back) {
+      const backToSpeak = currentCard.back;
       const timer = setTimeout(() => {
-        speakCardText(getInteractiveFrontSpeech(), undefined, true);
-      }, 250);
+        autoPlayedFacesRef.current.add(faceKey);
+        setShadowingActive(false);
+        speakCardTextRef.current(backToSpeak, undefined, true);
+      }, 280);
       return () => clearTimeout(timer);
     }
-  }, [currentCard?.id]);
+  }, [
+    currentCard?.id,
+    currentCard?.back,
+    isFlipped,
+    deckAutoPlay,
+    autoPlayFace,
+    isAudioOnly,
+    isAudioLayerOnly,
+    getInteractiveFrontSpeech,
+  ]);
+
+  // Atalhos dedicados de áudio: R (repetir na velocidade atual) e S (shadowing lento 0.7x)
+  useEffect(() => {
+    const handleAudioKeys = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        setShadowingActive(false);
+        speakCardText(getShortcutSpeechText(), undefined, true);
+      } else if (e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        setShadowingActive(true);
+        speakCardText(
+          getShortcutSpeechText(),
+          undefined,
+          true,
+          SHADOWING_SPEECH_RATE
+        );
+      }
+    };
+    window.addEventListener('keydown', handleAudioKeys);
+    return () => window.removeEventListener('keydown', handleAudioKeys);
+  }, [getShortcutSpeechText, speakCardText]);
 
   if (!reviewQueue.length || !currentCard) return null;
 
@@ -200,73 +381,194 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
     }
   }
 
+  const formatSpeedLabel = (spd: number) => (spd === 1 ? '1.0x' : `${spd}x`);
+
+  const handleSpeedPick = (spd: number) => {
+    if (onSelectSpeechRate) onSelectSpeechRate(spd);
+    else if (onToggleSpeechRate) onToggleSpeechRate();
+    setActiveMenuId(null);
+  };
+
   const renderAudioControls = (
     textToRead: string | undefined,
-    _variant: 'front' | 'back' | 'interactive'
-  ) => (
-    <div
-      className="flex items-center gap-1.5"
-      onClick={(e) => e.stopPropagation()}
-    >
-      {onToggleSpeechRate && (
+    variant: 'front' | 'back' | 'interactive'
+  ) => {
+    const speedMenuKey = `speed_menu_${variant}`;
+    const isSpeedMenuOpen = activeMenuId === speedMenuKey;
+    const isShadowPlaying = isSpeaking && shadowingActive;
+
+    return (
+      <div
+        className="flex items-center gap-1.5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Seletor granular de velocidade no desktop (0.6x / 0.8x / 1.0x / 1.25x) */}
+        {(onSelectSpeechRate || onToggleSpeechRate) && (
+          <>
+            <div
+              className="hidden sm:inline-flex items-center gap-0.5 p-0.5 rounded-lg glass-segment"
+              role="group"
+              aria-label="Velocidade da voz"
+            >
+              {SPEECH_SPEED_OPTIONS.map((spd) => {
+                const active = Math.abs(speechRate - spd) < 0.05;
+                return (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => handleSpeedPick(spd)}
+                    className={`h-7 px-2 rounded-md text-[11px] font-mono font-semibold transition-all tabular-nums ${
+                      active
+                        ? 'glass-segment-active'
+                        : 't-muted app-row-hover border border-transparent'
+                    }`}
+                    title={`Velocidade ${formatSpeedLabel(spd)} (salva neste baralho)`}
+                  >
+                    {formatSpeedLabel(spd)}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Menu compacto de velocidade no mobile */}
+            <div className="relative sm:hidden">
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveMenuId(isSpeedMenuOpen ? null : speedMenuKey)
+                }
+                className={`h-8 px-2 rounded-lg border text-[11px] font-mono font-semibold transition-all tabular-nums ${
+                  speechRate !== 1.0
+                    ? 'glass-segment-active'
+                    : 'app-btn-soft'
+                }`}
+                title="Velocidade da voz"
+              >
+                {formatSpeedLabel(speechRate)}
+              </button>
+              {isSpeedMenuOpen && (
+                <div className="absolute right-0 top-full mt-1.5 w-28 app-menu rounded-xl overflow-hidden z-50 p-1">
+                  {SPEECH_SPEED_OPTIONS.map((spd) => {
+                    const active = Math.abs(speechRate - spd) < 0.05;
+                    return (
+                      <button
+                        key={spd}
+                        type="button"
+                        onClick={() => handleSpeedPick(spd)}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold flex items-center justify-between transition-colors ${
+                          active ? 'glass-segment-active' : 'app-menu-item t-sec'
+                        }`}
+                      >
+                        <span>{formatSpeedLabel(spd)}</span>
+                        {active && <span className="w-1.5 h-1.5 rounded-full bg-current" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {/* Botão rápido de repetição lenta / Shadowing (0.7x) [S] */}
         <button
           type="button"
-          onClick={onToggleSpeechRate}
-          className={`h-8 px-2.5 rounded-lg border text-[11px] font-mono font-semibold transition-all ${
-            speechRate < 1.0
+          onClick={(e) => {
+            setShadowingActive(true);
+            speakCardText(textToRead, e, true, SHADOWING_SPEECH_RATE);
+          }}
+          className={`h-8 px-2 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 transition-all ${
+            isShadowPlaying
               ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
               : 'app-btn-soft'
           }`}
-          title="Alternar velocidade da voz (1.0x Normal / 0.7x Lento)"
+          title="Shadowing lento 0.7x (atalho S)"
         >
-          {speechRate < 1.0 ? '0.7x' : '1.0x'}
+          <Gauge className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden md:inline font-mono">0.7x</span>
         </button>
-      )}
-      <button
-        type="button"
-        onClick={(e) => speakCardText(textToRead, e)}
-        className={`app-icon-btn ${isSpeaking ? 'is-active' : ''}`}
-        style={{ width: 32, height: 32, borderRadius: 9 }}
-        title="Ouvir pronúncia / Ler em voz alta"
-      >
-        {isSpeaking ? (
-          <VolumeX className="w-4 h-4 t-accent-strong" />
-        ) : (
-          <Volume2 className="w-4 h-4" />
-        )}
-      </button>
-    </div>
-  );
 
-  const renderAudioOnlyFrontBlock = () => (
+        {/* Ouvir / Repetir áudio na velocidade atual [R] */}
+        <button
+          type="button"
+          onClick={(e) => {
+            setShadowingActive(false);
+            speakCardText(textToRead, e);
+          }}
+          className={`app-icon-btn ${
+            isSpeaking && !shadowingActive ? 'is-active' : ''
+          }`}
+          style={{ width: 32, height: 32, borderRadius: 9 }}
+          title="Ouvir / Repetir áudio (atalho R)"
+        >
+          {isSpeaking && !shadowingActive ? (
+            <VolumeX className="w-4 h-4 t-accent-strong" />
+          ) : (
+            <Volume2 className="w-4 h-4" />
+          )}
+        </button>
+      </div>
+    );
+  };
+
+  const renderAudioOnlyFrontBlock = (subtitle = 'Modo Escuta · Ouça e tente identificar') => (
     <div
-      className="flex flex-col items-center justify-center gap-4 my-2"
+      className="flex flex-col items-center justify-center gap-4 my-2 animate-in fade-in duration-200"
       onClick={(e) => e.stopPropagation()}
     >
-      <button
-        type="button"
-        onClick={(e) => speakCardText(currentCard.front, e, true)}
-        className={`w-24 h-24 rounded-full flex items-center justify-center border-2 transition-all active:scale-95 shadow-xl ${
-          isSpeaking ? 'animate-pulse' : ''
-        }`}
-        style={{
-          backgroundColor: 'var(--accent-soft)',
-          borderColor: 'var(--accent-border)',
-          color: 'var(--accent-primary)',
-          boxShadow: '0 12px 32px -12px var(--accent-glow)',
-        }}
-        title="Ouvir pronúncia"
-      >
-        <Volume2 className="w-10 h-10" />
-      </button>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={(e) => {
+            setShadowingActive(false);
+            speakCardText(currentCard.front, e, true);
+          }}
+          className={`w-24 h-24 rounded-full flex items-center justify-center border-2 transition-all active:scale-95 shadow-xl ${
+            isSpeaking ? 'animate-pulse' : ''
+          }`}
+          style={{
+            backgroundColor: 'var(--accent-soft)',
+            borderColor: 'var(--accent-border)',
+            color: 'var(--accent-primary)',
+            boxShadow: '0 12px 32px -12px var(--accent-glow)',
+          }}
+          title="Ouvir pronúncia (atalho R)"
+        >
+          <Volume2 className="w-10 h-10" />
+        </button>
+      </div>
       <span className="app-chip app-chip-accent px-3 h-7 rounded-full">
-        Modo Escuta · Ouça e tente identificar
+        {subtitle}
       </span>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={(e) => {
+            setShadowingActive(false);
+            speakCardText(currentCard.front, e, true);
+          }}
+          className="app-btn-soft h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5"
+        >
+          <Volume2 className="w-3 h-3" /> Repetir ({formatSpeedLabel(speechRate)})
+        </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            setShadowingActive(true);
+            speakCardText(currentCard.front, e, true, SHADOWING_SPEECH_RATE);
+          }}
+          className="app-btn-soft h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5"
+        >
+          <Gauge className="w-3 h-3" /> Lento 0.7x
+        </button>
+      </div>
     </div>
   );
 
   const renderFrontAuxiliaries = () => {
-    const hasPhonetic = Boolean(currentCard.phonetic && !isAudioOnly);
+    const hasPhonetic = Boolean(
+      currentCard.phonetic && !isAudioOnly && !isProgressiveActive
+    );
     const hasHint = Boolean(currentCard.hint);
     if (!hasPhonetic && !hasHint) return null;
 
@@ -313,8 +615,15 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
         </div>
 
         {hasPhonetic && showPhonetic && (
-          <div className="px-4 py-2 rounded-xl glass-pill-accent font-mono text-base sm:text-lg text-center animate-in fade-in duration-150">
-            {currentCard.phonetic}
+          <div
+            className={`px-4 py-2 rounded-xl font-mono text-base sm:text-lg text-center animate-in fade-in duration-150 ${
+              colorPinyinTones ? 'app-inset border' : 'glass-pill-accent'
+            }`}
+          >
+            <ColoredPinyin
+              text={currentCard.phonetic}
+              enabled={colorPinyinTones}
+            />
           </div>
         )}
 
@@ -436,7 +745,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                 transformStyle: 'preserve-3d',
                 transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
               }}
-              onClick={() => setIsFlipped((prev) => !prev)}
+              onClick={handlePrimaryCardAdvance}
             >
               {/* FRENTE (PERGUNTA) */}
               <div
@@ -452,6 +761,20 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                       <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60" />
                       Pergunta
                     </span>
+                    {isProgressiveActive && frontStages.length > 0 && (
+                      <span className="app-chip app-chip-accent whitespace-nowrap">
+                        Etapa {safeRevealStep + 1}/{frontStages.length} ·{' '}
+                        {activeStage === 'audio'
+                          ? 'Áudio'
+                          : activeStage === 'text'
+                          ? frontParts.isHanziFront
+                            ? 'Hanzi'
+                            : 'Texto'
+                          : colorPinyinTones || frontParts.isHanziFront
+                          ? 'Pinyin'
+                          : 'Fonética'}
+                      </span>
+                    )}
                     {leech && (
                       <span className="inline-flex items-center gap-1 h-5 px-2 rounded-md text-[10.5px] font-semibold bg-amber-500/15 text-amber-400">
                         <AlertTriangle className="w-3 h-3" /> Sanguessuga
@@ -490,25 +813,78 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                 </div>
 
                 <div className="flex-grow overflow-y-auto custom-scrollbar relative">
-                  <div className="min-h-full flex flex-col justify-center items-center p-7 sm:p-12">
+                  <div className="min-h-full flex flex-col justify-center items-center p-7 sm:p-12 gap-4">
                     {isAudioOnly ? (
                       renderAudioOnlyFrontBlock()
+                    ) : isAudioLayerOnly ? (
+                      renderAudioOnlyFrontBlock(
+                        frontParts.isHanziFront
+                          ? 'Etapa 1 · Ouça antes de revelar o Hanzi'
+                          : 'Etapa 1 · Ouça antes de revelar o texto'
+                      )
                     ) : (
-                      <div
-                        className="w-full max-w-3xl text-[24px] sm:text-[32px] lg:text-[36px] font-medium t-main leading-[1.35] tracking-[-0.015em] text-center anki-content break-words"
-                        dangerouslySetInnerHTML={{ __html: currentCard.front }}
-                      />
+                      <>
+                        <div
+                          className="w-full max-w-3xl text-[24px] sm:text-[32px] lg:text-[36px] font-medium t-main leading-[1.35] tracking-[-0.015em] text-center anki-content break-words animate-in fade-in duration-200"
+                          dangerouslySetInnerHTML={{ __html: renderedFrontHtml }}
+                        />
+                        {isPhoneticLayerRevealed && frontParts.effectivePhonetic && (
+                          <div
+                            className={`px-4 py-2 rounded-xl font-mono text-base sm:text-xl text-center animate-in fade-in duration-200 ${
+                              colorPinyinTones
+                                ? 'app-inset border'
+                                : 'glass-pill-accent'
+                            }`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <ColoredPinyin
+                              text={frontParts.effectivePhonetic}
+                              enabled={colorPinyinTones}
+                            />
+                          </div>
+                        )}
+                      </>
                     )}
                     {renderFrontAuxiliaries()}
                   </div>
                 </div>
 
-                <div className="px-5 py-2.5 border-t app-divider flex items-center justify-center gap-2 text-[11.5px] t-faint">
-                  <span className="sm:hidden">Toque no cartão para ver a resposta</span>
-                  <span className="hidden sm:inline-flex items-center gap-2">
-                    <span>Clique no cartão ou pressione</span>
-                    <kbd className="app-kbd">Espaço</kbd>
-                    <span>para virar</span>
+                <div className="px-5 py-2.5 border-t app-divider flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11.5px] t-faint">
+                  {(() => {
+                    const nextStage =
+                      isProgressiveActive && safeRevealStep < frontStages.length - 1
+                        ? frontStages[safeRevealStep + 1]
+                        : null;
+                    const nextLabel =
+                      nextStage === 'text'
+                        ? frontParts.isHanziFront
+                          ? 'revelar Hanzi'
+                          : 'revelar texto'
+                        : nextStage === 'phonetic'
+                        ? colorPinyinTones || frontParts.isHanziFront
+                          ? 'revelar Pinyin'
+                          : 'revelar fonética'
+                        : 'virar';
+                    return (
+                      <>
+                        <span className="sm:hidden">
+                          Toque no cartão para {nextLabel}
+                        </span>
+                        <span className="hidden sm:inline-flex items-center gap-1.5">
+                          <span>Clique ou pressione</span>
+                          <kbd className="app-kbd">Espaço</kbd>
+                          <span>para {nextLabel}</span>
+                        </span>
+                      </>
+                    );
+                  })()}
+                  <span className="hidden md:inline-flex items-center gap-1.5 opacity-80">
+                    <span>·</span>
+                    <kbd className="app-kbd">R</kbd>
+                    <span>repetir</span>
+                    <span>·</span>
+                    <kbd className="app-kbd">S</kbd>
+                    <span>lento 0.7x</span>
                   </span>
                 </div>
               </div>
@@ -602,22 +978,31 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                         <div
                           className="text-lg sm:text-xl t-main font-semibold anki-content break-words"
                           dangerouslySetInnerHTML={{
-                            __html: currentCard.front,
+                            __html: renderedFrontHtml,
                           }}
                         />
                       </div>
                     )}
 
                     {currentCard.phonetic && (
-                      <div className="px-4 py-1.5 rounded-xl glass-pill-accent font-mono text-base sm:text-lg text-center">
-                        {currentCard.phonetic}
+                      <div
+                        className={`px-4 py-1.5 rounded-xl font-mono text-base sm:text-lg text-center ${
+                          colorPinyinTones
+                            ? 'app-inset border'
+                            : 'glass-pill-accent'
+                        }`}
+                      >
+                        <ColoredPinyin
+                          text={currentCard.phonetic}
+                          enabled={colorPinyinTones}
+                        />
                       </div>
                     )}
 
                     <div
                       className="w-full max-w-3xl text-[24px] sm:text-[32px] lg:text-[36px] font-medium t-main leading-[1.35] tracking-[-0.015em] text-center anki-content break-words"
                       dangerouslySetInnerHTML={{
-                        __html: currentCard.back || '',
+                        __html: renderedBackHtml,
                       }}
                     />
 
@@ -639,7 +1024,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                 </div>
 
                 <div
-                  className="relative z-10 px-5 py-2.5 border-t flex items-center justify-center gap-2 text-[11.5px] t-muted"
+                  className="relative z-10 px-5 py-2.5 border-t flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11.5px] t-muted"
                   style={{ borderColor: 'var(--accent-border)' }}
                 >
                   <span className="sm:hidden">Avalie sua resposta abaixo</span>
@@ -648,6 +1033,14 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                     <kbd className="app-kbd">1</kbd>
                     <span>–</span>
                     <kbd className="app-kbd">4</kbd>
+                  </span>
+                  <span className="hidden md:inline-flex items-center gap-1.5 opacity-80">
+                    <span>·</span>
+                    <kbd className="app-kbd">R</kbd>
+                    <span>repetir</span>
+                    <span>·</span>
+                    <kbd className="app-kbd">S</kbd>
+                    <span>lento 0.7x</span>
                   </span>
                 </div>
               </div>
@@ -717,15 +1110,24 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                 ) : (
                   <div
                     className="text-xl sm:text-[26px] font-medium t-main leading-snug text-center anki-content break-words"
-                    dangerouslySetInnerHTML={{ __html: currentCard.front }}
+                    dangerouslySetInnerHTML={{ __html: renderedFrontHtml }}
                   />
                 )}
                 {!isFlipped ? (
                   renderFrontAuxiliaries()
                 ) : (
                   currentCard.phonetic && (
-                    <div className="mt-3 px-3.5 py-1 rounded-xl glass-pill-accent font-mono text-sm sm:text-base">
-                      {currentCard.phonetic}
+                    <div
+                      className={`mt-3 px-3.5 py-1 rounded-xl font-mono text-sm sm:text-base ${
+                        colorPinyinTones
+                          ? 'app-inset border'
+                          : 'glass-pill-accent'
+                      }`}
+                    >
+                      <ColoredPinyin
+                        text={currentCard.phonetic}
+                        enabled={colorPinyinTones}
+                      />
                     </div>
                   )
                 )}
@@ -894,7 +1296,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                 {currentCard.back && (
                   <div
                     className="anki-content text-[15px] leading-relaxed break-words"
-                    dangerouslySetInnerHTML={{ __html: currentCard.back }}
+                    dangerouslySetInnerHTML={{ __html: renderedBackHtml }}
                   />
                 )}
                 {currentCard.mnemonic && (

@@ -2023,6 +2023,18 @@ export const globalStyles = `
   :is([data-theme="paper"], [data-theme="crystal"], [data-theme="matcha-light"], [data-theme="nord-light"], [data-theme="sand-light"], [data-theme="lavender-light"], [data-theme="rose-light"], [data-theme="mint-light"]) :is(.text-rose-200, .text-rose-300, .text-rose-400) { color: #be123c !important; }
   :is([data-theme="paper"], [data-theme="crystal"], [data-theme="matcha-light"], [data-theme="nord-light"], [data-theme="sand-light"], [data-theme="lavender-light"], [data-theme="rose-light"], [data-theme="mint-light"]) :is(.text-purple-100, .text-purple-200, .text-purple-300, .text-purple-400) { color: #6d28d9 !important; }
 
+  /* Coloração tonal do Pinyin (calibrada em alto contraste para temas escuros e claros) */
+  .pinyin-tone-1 { color: #fb7185; font-weight: 600; }
+  .pinyin-tone-2 { color: #34d399; font-weight: 600; }
+  .pinyin-tone-3 { color: #60a5fa; font-weight: 600; }
+  .pinyin-tone-4 { color: #c084fc; font-weight: 600; }
+  .pinyin-tone-5 { color: var(--text-muted); font-weight: 500; }
+  :is([data-theme="paper"], [data-theme="crystal"], [data-theme="matcha-light"], [data-theme="nord-light"], [data-theme="sand-light"], [data-theme="lavender-light"], [data-theme="rose-light"], [data-theme="mint-light"]) .pinyin-tone-1 { color: #dc2626; }
+  :is([data-theme="paper"], [data-theme="crystal"], [data-theme="matcha-light"], [data-theme="nord-light"], [data-theme="sand-light"], [data-theme="lavender-light"], [data-theme="rose-light"], [data-theme="mint-light"]) .pinyin-tone-2 { color: #059669; }
+  :is([data-theme="paper"], [data-theme="crystal"], [data-theme="matcha-light"], [data-theme="nord-light"], [data-theme="sand-light"], [data-theme="lavender-light"], [data-theme="rose-light"], [data-theme="mint-light"]) .pinyin-tone-3 { color: #2563eb; }
+  :is([data-theme="paper"], [data-theme="crystal"], [data-theme="matcha-light"], [data-theme="nord-light"], [data-theme="sand-light"], [data-theme="lavender-light"], [data-theme="rose-light"], [data-theme="mint-light"]) .pinyin-tone-4 { color: #7c3aed; }
+  :is([data-theme="paper"], [data-theme="crystal"], [data-theme="matcha-light"], [data-theme="nord-light"], [data-theme="sand-light"], [data-theme="lavender-light"], [data-theme="rose-light"], [data-theme="mint-light"]) .pinyin-tone-5 { color: var(--text-muted); }
+
   @keyframes flamePulse {
     0%, 100% { transform: scale(1) rotate(-2deg); filter: drop-shadow(0 0 6px rgba(249, 115, 22, 0.5)); }
     50% { transform: scale(1.08) rotate(2deg); filter: drop-shadow(0 0 10px rgba(251, 146, 60, 0.75)); }

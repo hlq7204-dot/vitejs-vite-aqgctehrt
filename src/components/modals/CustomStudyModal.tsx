@@ -69,14 +69,14 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
     {
       id: 'new_only',
       label: 'Apenas Novos',
-      desc: 'Adianta conteúdo ainda inédito',
+      desc: 'Somente novos já liberados hoje (ignora fila futura)',
       Icon: Plus,
       badgeCls: 'bg-blue-500/15 text-blue-400',
     },
     {
       id: 'unlearned',
       label: 'Em Aprendizagem',
-      desc: 'Reforça cartões ainda instáveis',
+      desc: 'Cartões já iniciados ou liberados hoje',
       Icon: Layers,
       badgeCls: 'bg-violet-500/15 text-violet-400',
     },

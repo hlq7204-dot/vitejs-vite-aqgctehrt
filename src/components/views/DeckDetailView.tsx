@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useDeferredValue } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -22,6 +22,12 @@ import {
   ArrowLeftRight,
   ChevronDown,
   ChevronUp,
+  Clock,
+  Settings2,
+  CalendarDays,
+  Flag,
+  CheckCircle2,
+  TrendingUp,
 } from 'lucide-react';
 import type { Card, CardType, Deck } from '../../types';
 import { DECK_THEMES, CARD_TYPES } from '../../constants/themes';
@@ -37,7 +43,14 @@ import {
   getCardStats,
   calculateTotalDue,
   parseTagsString,
+  WEEKDAY_META,
+  type DeckFractionalStats,
 } from '../../utils/helpers';
+import {
+  calculateHskProjection,
+  shouldShowHskProjectionForDeck,
+  type MilestoneProjection,
+} from '../../utils/hskProjection';
 import { RichTextEditor } from '../RichTextEditor';
 import { GlassSelect } from '../ui/GlassSelect';
 import { DuplicateCardAlert } from '../ui/DuplicateCardAlert';
@@ -46,7 +59,22 @@ import {
   findSimilarCards,
 } from '../../utils/duplicateDetector';
 import { EmojiIcon, TextWithFlags } from '../ui/EmojiIcon';
+import { ColoredPinyin } from '../ui/ColoredPinyin';
+import { shouldColorPinyinTonesForDeck } from '../../utils/speech';
 import { matchesSmartSearch } from '../../utils/smartSearch';
+
+const CARDS_PAGE_SIZE = 50;
+const CARDS_LARGE_STEP = 200;
+
+const getCardStatusCategory = (card: Card) => {
+  if (card.isSuspended) return 'suspended';
+  const cardState =
+    card.state !== undefined ? card.state : card.reviews > 0 ? 2 : 0;
+  if (cardState === 0 || card.reviews === 0) return 'new';
+  if (cardState === 1 || cardState === 3 || card.interval < 1) return 'learning';
+  if (checkCardDue(card)) return 'review';
+  return 'learned';
+};
 
 interface DeckDetailViewProps {
   activeDeck: Deck | undefined;
@@ -115,6 +143,15 @@ interface DeckDetailViewProps {
   onBulkResetCardsProgress?: () => void;
   allDecks?: Deck[];
   onOpenCardFromDeck?: (deckId: string, card: Card) => void;
+  fractionalStats?: DeckFractionalStats | null;
+  globalDailyNewLimit?: number;
+  resolvedDeckForLang?: Deck | null;
+  onOpenDeckSettings?: (
+    deck: Deck,
+    e: React.MouseEvent,
+    section?: 'style' | 'study',
+    focusRhythm?: boolean
+  ) => void;
 }
 
 export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
@@ -177,6 +214,10 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
   onBulkResetCardsProgress,
   allDecks,
   onOpenCardFromDeck,
+  fractionalStats = null,
+  globalDailyNewLimit = 0,
+  resolvedDeckForLang = null,
+  onOpenDeckSettings,
 }) => {
   const [bulkActionPanel, setBulkActionPanel] = useState<
     'none' | 'tag' | 'reset' | 'delete'
@@ -184,6 +225,12 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
   const [bulkTagInput, setBulkTagInput] = useState('');
   const [showExtraFields, setShowExtraFields] = useState(false);
   const [debouncedFront, setDebouncedFront] = useState(newCardFront);
+  const [visibleCardsLimit, setVisibleCardsLimit] = useState(CARDS_PAGE_SIZE);
+  const deferredSearchQuery = useDeferredValue(deckSearchQuery);
+
+  useEffect(() => {
+    setVisibleCardsLimit(CARDS_PAGE_SIZE);
+  }, [activeDeck?.id, deckSearchQuery, deckStatusFilter, deckTypeFilter, deckTagFilter]);
 
   useEffect(() => {
     if (!newCardFront) {
@@ -201,20 +248,23 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
     return activeDeck ? [activeDeck] : [];
   }, [allDecks, activeDeck]);
 
-  const duplicateCardIndex = useMemo(
-    () => buildDuplicateCardIndex(decksForDuplicateCheck),
-    [decksForDuplicateCheck]
-  );
+  const hasFrontInput = debouncedFront.trim().length > 0;
+  const duplicateCardIndex = useMemo(() => {
+    if (!hasFrontInput) return [];
+    return buildDuplicateCardIndex(decksForDuplicateCheck);
+  }, [decksForDuplicateCheck, hasFrontInput]);
 
   const duplicateMatches = useMemo(
     () =>
-      findSimilarCards({
-        frontHtml: debouncedFront,
-        activeDeckId: activeDeck?.id || null,
-        excludeCardId: editingCardId,
-        index: duplicateCardIndex,
-      }),
-    [debouncedFront, activeDeck?.id, editingCardId, duplicateCardIndex]
+      hasFrontInput
+        ? findSimilarCards({
+            frontHtml: debouncedFront,
+            activeDeckId: activeDeck?.id || null,
+            excludeCardId: editingCardId,
+            index: duplicateCardIndex,
+          })
+        : [],
+    [hasFrontInput, debouncedFront, activeDeck?.id, editingCardId, duplicateCardIndex]
   );
 
   useEffect(() => {
@@ -226,63 +276,214 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
     }
   }, [editingCardId, newCardPhonetic, newCardHint, newCardMnemonic]);
 
-  if (!activeDeck) return null;
-  const stats = getCardStats(activeDeck.cards);
-  const due = calculateTotalDue(stats);
-
-  const getCardStatusCategory = (card: Card) => {
-    if (card.isSuspended) return 'suspended';
-    const cardState =
-      card.state !== undefined ? card.state : card.reviews > 0 ? 2 : 0;
-    if (cardState === 0 || card.reviews === 0) return 'new';
-    if (cardState === 1 || cardState === 3 || card.interval < 1)
-      return 'learning';
-    if (checkCardDue(card)) return 'review';
-    return 'learned';
-  };
-
-  const allDeckCards = (activeDeck.cards || []).slice().reverse();
-  const leechCount = allDeckCards.filter((c) => isCardLeech(c)).length;
-  const unlearnedCount = allDeckCards.filter((c) => isCardUnlearned(c)).length;
-  const deckTags = Array.from(
-    new Set(allDeckCards.flatMap((c) => c.tags || []))
-  ).sort();
-
-  const filteredDeckCards = allDeckCards.filter((card) => {
-    if (deckTypeFilter !== 'all' && (card.type || 'standard') !== deckTypeFilter)
-      return false;
-    if (deckTagFilter !== 'all' && !(card.tags || []).includes(deckTagFilter))
-      return false;
-    if (deckStatusFilter !== 'all') {
-      if (deckStatusFilter === 'leech') {
-        if (!isCardLeech(card)) return false;
-      } else if (deckStatusFilter === 'unlearned') {
-        if (!isCardUnlearned(card)) return false;
-      } else if (getCardStatusCategory(card) !== deckStatusFilter) {
-        return false;
-      }
-    }
-    if (deckSearchQuery.trim() !== '') {
-      const matched = matchesSmartSearch(deckSearchQuery, [
-        card.front,
-        card.back,
-        card.phonetic,
-        card.hint,
-        card.mnemonic,
-        card.typeAnswer,
-        card.options,
-        card.tags,
-      ]);
-      if (!matched) {
-        return false;
-      }
-    }
-    return true;
-  });
-
-  const selectedCardsList = allDeckCards.filter((c) =>
-    selectedCardIds.has(c.id)
+  const colorPinyin = useMemo(
+    () => shouldColorPinyinTonesForDeck(activeDeck),
+    [activeDeck]
   );
+
+  const allDeckCards = useMemo(
+    () => (activeDeck?.cards || []).slice().reverse(),
+    [activeDeck?.cards]
+  );
+
+  const leechCount = useMemo(
+    () => allDeckCards.filter((c) => isCardLeech(c)).length,
+    [allDeckCards]
+  );
+
+  const unlearnedCount = useMemo(
+    () => allDeckCards.filter((c) => isCardUnlearned(c)).length,
+    [allDeckCards]
+  );
+
+  const deckTags = useMemo(
+    () => Array.from(new Set(allDeckCards.flatMap((c) => c.tags || []))).sort(),
+    [allDeckCards]
+  );
+
+  const filteredDeckCards = useMemo(() => {
+    const trimmedSearch = deferredSearchQuery.trim();
+    return allDeckCards.filter((card) => {
+      if (deckTypeFilter !== 'all' && (card.type || 'standard') !== deckTypeFilter)
+        return false;
+      if (deckTagFilter !== 'all' && !(card.tags || []).includes(deckTagFilter))
+        return false;
+      if (deckStatusFilter !== 'all') {
+        if (deckStatusFilter === 'leech') {
+          if (!isCardLeech(card)) return false;
+        } else if (deckStatusFilter === 'unlearned') {
+          if (!isCardUnlearned(card)) return false;
+        } else if (getCardStatusCategory(card) !== deckStatusFilter) {
+          return false;
+        }
+      }
+      if (trimmedSearch !== '') {
+        const matched = matchesSmartSearch(trimmedSearch, [
+          card.front,
+          card.back,
+          card.phonetic,
+          card.hint,
+          card.mnemonic,
+          card.typeAnswer,
+          card.options,
+          card.tags,
+        ]);
+        if (!matched) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [
+    allDeckCards,
+    deferredSearchQuery,
+    deckStatusFilter,
+    deckTypeFilter,
+    deckTagFilter,
+  ]);
+
+  const selectedCardsList = useMemo(
+    () => allDeckCards.filter((c) => selectedCardIds.has(c.id)),
+    [allDeckCards, selectedCardIds]
+  );
+
+  const showHskProjection = useMemo(
+    () => shouldShowHskProjectionForDeck(resolvedDeckForLang || activeDeck),
+    [resolvedDeckForLang, activeDeck]
+  );
+
+  const hskProjection = useMemo(() => {
+    if (!showHskProjection || !activeDeck || !fractionalStats) return null;
+    return calculateHskProjection({
+      deck: activeDeck,
+      fractionalStats,
+      globalDailyNewLimit,
+    });
+  }, [showHskProjection, activeDeck, fractionalStats, globalDailyNewLimit]);
+
+  if (!activeDeck) return null;
+  const rawStats = fractionalStats?.rawStats || getCardStats(activeDeck.cards);
+  const stats = fractionalStats?.effectiveStats || rawStats;
+  const waitingNewCount = fractionalStats?.waitingNewCount || 0;
+  const releasedNewIds = fractionalStats?.releasedNewIds || null;
+  const dailyNewCap = fractionalStats?.dailyNewCap ?? null;
+  const newDoneToday = fractionalStats?.newDoneToday ?? 0;
+  const isUsingWeeklySchedule = Boolean(fractionalStats?.isUsingWeeklySchedule);
+  const due = calculateTotalDue(stats);
+  const totalDeckCardsCount = (activeDeck.cards || []).length;
+  const inReviewCount = rawStats.learning + rawStats.review;
+  const masteryPct =
+    totalDeckCardsCount > 0
+      ? Math.round((rawStats.learned / totalDeckCardsCount) * 100)
+      : 0;
+
+  const weeklyScheduleTooltip =
+    isUsingWeeklySchedule && activeDeck.weeklyNewLimits
+      ? `Agenda semanal: ${WEEKDAY_META.map(
+          (w) => `${w.short} ${activeDeck.weeklyNewLimits?.[w.index] ?? 0}`
+        ).join(' · ')} — clique para editar`
+      : 'Clique para configurar o ritmo diário ou por dia da semana';
+
+  const renderProjectionCard = (
+    title: string,
+    subtitle: string,
+    milestone: MilestoneProjection,
+    isFullDeckEmpty = false
+  ) => (
+    <div className="app-surface border rounded-2xl px-4 py-3 flex flex-col gap-2 min-w-0">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-[12.5px] font-semibold t-main flex items-center gap-1.5 leading-snug">
+            {milestone.status === 'reached' && !isFullDeckEmpty ? (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            ) : (
+              <Flag className="w-3.5 h-3.5 t-accent-strong shrink-0" />
+            )}
+            <span className="truncate">{title}</span>
+          </div>
+          <p className="text-[11px] t-muted truncate mt-0.5">{subtitle}</p>
+        </div>
+
+        {isFullDeckEmpty ? (
+          <span className="app-chip shrink-0">Sem cartões</span>
+        ) : milestone.status === 'reached' ? (
+          <span className="inline-flex items-center gap-1 h-6 px-2.5 rounded-md text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 shrink-0">
+            <CheckCircle2 className="w-3 h-3" />
+            Marco atingido
+          </span>
+        ) : milestone.status === 'projected' && milestone.formattedDate ? (
+          <span
+            className="app-chip app-chip-accent whitespace-nowrap shrink-0 tabular-nums font-semibold"
+            title={milestone.formattedFullDate || undefined}
+          >
+            <CalendarDays className="w-3 h-3 mr-1 inline" />
+            {milestone.formattedDate}
+          </span>
+        ) : milestone.status === 'paused' ? (
+          <span className="inline-flex items-center h-6 px-2 rounded-md text-[11px] font-semibold bg-amber-500/15 text-amber-400 shrink-0">
+            Pausado (0/dia)
+          </span>
+        ) : milestone.status === 'unlimited' ? (
+          <span className="app-chip shrink-0">Sem limite</span>
+        ) : (
+          <span className="app-chip shrink-0">&gt; 50 anos</span>
+        )}
+      </div>
+
+      {!isFullDeckEmpty && (
+        <>
+          <div className="flex flex-wrap items-baseline justify-between gap-2 text-[11.5px] tabular-nums">
+            {milestone.status === 'reached' ? (
+              <span className="text-emerald-400 font-medium">
+                100% alcançado ({milestone.targetCards.toLocaleString('pt-BR')} cartões)
+              </span>
+            ) : milestone.status === 'projected' && milestone.formattedDuration ? (
+              <>
+                <span className="t-main font-semibold">
+                  {milestone.formattedDuration}
+                </span>
+                <span className="t-muted">
+                  faltam{' '}
+                  <strong className="t-sec font-semibold">
+                    {milestone.remainingCards.toLocaleString('pt-BR')}
+                  </strong>{' '}
+                  cartões (~{milestone.remainingWords.toLocaleString('pt-BR')} palavras)
+                </span>
+              </>
+            ) : (
+              <span className="t-muted">
+                {milestone.status === 'paused'
+                  ? 'Defina ao menos 1 dia com meta > 0 para calcular a data.'
+                  : milestone.status === 'unlimited'
+                  ? 'Defina um ritmo diário para projetar a data exata.'
+                  : 'Aumente o ritmo diário para estimar a conclusão.'}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2.5 text-[10.5px] t-muted tabular-nums">
+            <div className="app-progress flex-1" style={{ height: 4 }}>
+              <div
+                className="app-progress-bar transition-all duration-300"
+                style={{ width: `${milestone.progressPct}%` }}
+              />
+            </div>
+            <span className="shrink-0 font-medium">
+              {milestone.currentCards.toLocaleString('pt-BR')} /{' '}
+              {milestone.targetCards.toLocaleString('pt-BR')} ({milestone.progressPct}%)
+            </span>
+          </div>
+
+          {milestone.deckBelowMilestone && milestone.status !== 'reached' && (
+            <p className="text-[10.5px] t-faint leading-snug">
+              Baralho atual com {totalDeckCardsCount.toLocaleString('pt-BR')} cartões · cálculo sobre a referência de 2.540 cartões.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+
   const anySelectedActive = selectedCardsList.some((c) => !c.isSuspended);
 
   const clearSelectionState = () => {
@@ -343,6 +544,25 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                     <EyeOff className="w-3 h-3" /> Ignorado
                   </span>
                 )}
+                {onOpenDeckSettings && (
+                  <button
+                    type="button"
+                    onClick={(e) => onOpenDeckSettings(activeDeck, e, 'study', true)}
+                    className="app-chip gap-1.5 hover:opacity-90 transition-all cursor-pointer tabular-nums"
+                    title={weeklyScheduleTooltip}
+                  >
+                    <Settings2 className="w-3 h-3 t-accent-strong" />
+                    {isUsingWeeklySchedule
+                      ? dailyNewCap === 0
+                        ? 'Folga hoje (0/dia) · Semanal'
+                        : `Ritmo hoje: ${dailyNewCap}/dia · Semanal`
+                      : dailyNewCap === 0
+                      ? 'Ritmo: 0/dia (Pausado)'
+                      : dailyNewCap !== null
+                      ? `Ritmo: ${dailyNewCap} novos/dia`
+                      : 'Ajustar ritmo'}
+                  </button>
+                )}
               </div>
               {activeDeck.description && (
                 <p className="text-[13px] t-muted mt-1 line-clamp-2">
@@ -396,40 +616,147 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
           </div>
         </div>
 
-        {/* Grade de 4 métricas do baralho */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-5 border-t app-divider">
-          <div className="app-inset border rounded-2xl px-4 py-3.5 flex flex-col gap-1.5">
-            <span className="inline-flex items-center gap-1.5 app-eyebrow">
-              <span className="w-1.5 h-1.5 rounded-full dot-new" /> Novos
-            </span>
-            <span className="app-display text-[28px] sm:text-[32px]">
-              {stats.new}
-            </span>
+        {/* Resumo do progresso do nível: Dominados · Em revisão · Liberados hoje · Na fila de espera */}
+        <div className="pt-5 border-t app-divider space-y-3.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="app-inset border rounded-2xl px-4 py-3.5 flex flex-col gap-1.5">
+              <span className="inline-flex items-center gap-1.5 app-eyebrow">
+                <span
+                  className="w-1.5 h-1.5 rounded-full"
+                  style={{ backgroundColor: 'var(--accent-primary)' }}
+                />{' '}
+                Dominados
+              </span>
+              <div className="flex items-baseline gap-2">
+                <span className="app-display text-[28px] sm:text-[32px]">
+                  {rawStats.learned}
+                </span>
+                {totalDeckCardsCount > 0 && (
+                  <span className="text-xs font-medium t-muted tabular-nums">
+                    ({masteryPct}%)
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="app-inset border rounded-2xl px-4 py-3.5 flex flex-col gap-1.5">
+              <span className="inline-flex items-center gap-1.5 app-eyebrow">
+                <span className="w-1.5 h-1.5 rounded-full dot-review" /> Em revisão
+              </span>
+              <div className="flex items-baseline gap-2">
+                <span className="app-display text-[28px] sm:text-[32px]">
+                  {inReviewCount}
+                </span>
+                {rawStats.learning > 0 && (
+                  <span className="text-[11px] font-medium t-muted tabular-nums">
+                    ({rawStats.learning} aprend.)
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="app-inset border rounded-2xl px-4 py-3.5 flex flex-col gap-1.5">
+              <span className="inline-flex items-center gap-1.5 app-eyebrow">
+                <span className="w-1.5 h-1.5 rounded-full dot-new" /> Liberados hoje
+              </span>
+              <div className="flex items-baseline gap-2 flex-wrap">
+                <span className="app-display text-[28px] sm:text-[32px]">
+                  {stats.new}
+                </span>
+                {dailyNewCap !== null && (
+                  <span className="text-[11px] font-medium t-muted tabular-nums">
+                    {newDoneToday > 0
+                      ? `${newDoneToday}/${dailyNewCap} feitos hoje`
+                      : dailyNewCap === 0 && isUsingWeeklySchedule
+                      ? 'folga hoje'
+                      : `limite ${dailyNewCap}/dia`}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="app-inset border rounded-2xl px-4 py-3.5 flex flex-col gap-1.5">
+              <span className="inline-flex items-center gap-1.5 app-eyebrow">
+                <Clock className="w-3 h-3 t-faint" /> Na fila de espera
+              </span>
+              <div className="flex items-baseline gap-2">
+                <span className="app-display text-[28px] sm:text-[32px]">
+                  {waitingNewCount}
+                </span>
+                <span className="text-[11px] font-medium t-muted">
+                  próximos dias
+                </span>
+              </div>
+            </div>
           </div>
-          <div className="app-inset border rounded-2xl px-4 py-3.5 flex flex-col gap-1.5">
-            <span className="inline-flex items-center gap-1.5 app-eyebrow">
-              <span className="w-1.5 h-1.5 rounded-full dot-learn" /> Aprender
-            </span>
-            <span className="app-display text-[28px] sm:text-[32px]">
-              {stats.learning}
-            </span>
-          </div>
-          <div className="app-inset border rounded-2xl px-4 py-3.5 flex flex-col gap-1.5">
-            <span className="inline-flex items-center gap-1.5 app-eyebrow">
-              <span className="w-1.5 h-1.5 rounded-full dot-review" /> Revisar
-            </span>
-            <span className="app-display text-[28px] sm:text-[32px]">
-              {stats.review}
-            </span>
-          </div>
-          <div className="app-inset border rounded-2xl px-4 py-3.5 flex flex-col gap-1.5">
-            <span className="inline-flex items-center gap-1.5 app-eyebrow">
-              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent-primary)' }} /> Aprendidos
-            </span>
-            <span className="app-display text-[28px] sm:text-[32px]">
-              {stats.learned}
-            </span>
-          </div>
+
+          {totalDeckCardsCount > 0 && (
+            <div className="flex items-center gap-3 text-[11.5px] t-muted">
+              <div className="app-progress flex-1" style={{ height: 5 }}>
+                <div
+                  className="app-progress-bar"
+                  style={{ width: `${masteryPct}%` }}
+                />
+              </div>
+              <span className="font-medium tabular-nums shrink-0">
+                {rawStats.learned} de {totalDeckCardsCount} dominados
+              </span>
+            </div>
+          )}
+
+          {/* Painel exclusivo de Previsão de Progresso (somente Mandarim / flag showHskProjection) */}
+          {hskProjection && (
+            <div className="app-inset border rounded-2xl p-3.5 sm:p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <TrendingUp className="w-3.5 h-3.5 t-accent-strong shrink-0" />
+                  <span className="app-eyebrow">Previsão de Progresso · Mandarim HSK</span>
+                  <span className="app-chip tabular-nums">
+                    {hskProjection.avgDailyNewCards === null
+                      ? 'Sem limite'
+                      : hskProjection.weeklyTotalNewCards === 0
+                      ? 'Pausado (0/sem)'
+                      : hskProjection.isUsingWeeklySchedule
+                      ? `${hskProjection.weeklyTotalNewCards}/sem (~${hskProjection.avgDailyNewCards
+                          .toFixed(1)
+                          .replace('.', ',')}/dia)`
+                      : `${hskProjection.todayLimit ?? 0}/dia`}
+                  </span>
+                </div>
+
+                {onOpenDeckSettings && (
+                  <button
+                    type="button"
+                    onClick={(e) => onOpenDeckSettings(activeDeck, e, 'study', true)}
+                    className="text-[11px] font-semibold t-accent hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Settings2 className="w-3 h-3" />
+                    Ajustar ritmo
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {renderProjectionCard(
+                  'Marco HSK 4 (Exame UFMG)',
+                  '2.540 cartões (~1.270 palavras · ref. 1.200 oficiais)',
+                  hskProjection.hsk4
+                )}
+                {renderProjectionCard(
+                  'Conclusão Total (Trilha HSK 1–4)',
+                  hskProjection.totalActiveCards > 0
+                    ? `Zerar 100% da fila (${hskProjection.totalActiveCards.toLocaleString(
+                        'pt-BR'
+                      )} cartões · ~${hskProjection.totalActiveWords.toLocaleString(
+                        'pt-BR'
+                      )} palavras)`
+                    : 'Adicione cartões para projetar a conclusão',
+                  hskProjection.fullDeck,
+                  hskProjection.totalActiveCards === 0
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -653,6 +980,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                       className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border text-left transition-all ${
                         createReversedCard ? 'glass-segment-active' : 'app-btn-soft'
                       }`}
+                      title="Cria Frente → Verso e Verso → Frente vinculados: ao revisar um lado, o irmão é enterrado automaticamente até amanhã."
                     >
                       <span className="flex items-center gap-2 text-xs font-medium">
                         <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
@@ -971,7 +1299,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
           )}
 
           <div className="space-y-3">
-            {filteredDeckCards.map((card) => {
+            {filteredDeckCards.slice(0, visibleCardsLimit).map((card) => {
               const cardState =
                 card.state !== undefined ? card.state : card.reviews > 0 ? 2 : 0;
               let statusLabel = '';
@@ -983,8 +1311,17 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                 statusLabel = 'Enterrado até amanhã';
                 statusChipClass = 'app-chip app-chip-accent';
               } else if (cardState === 0 || card.reviews === 0) {
-                statusLabel = 'Novo';
-                statusChipClass = 'app-chip chip-new';
+                if (
+                  waitingNewCount > 0 &&
+                  releasedNewIds &&
+                  !releasedNewIds.has(card.id)
+                ) {
+                  statusLabel = 'Fila de espera';
+                  statusChipClass = 'app-chip';
+                } else {
+                  statusLabel = 'Novo';
+                  statusChipClass = 'app-chip chip-new';
+                }
               } else if (cardState === 1 || cardState === 3 || card.interval < 1) {
                 statusLabel = 'Aprender';
                 statusChipClass = 'app-chip chip-learn';
@@ -1047,6 +1384,14 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                           <TypeIconComp className="w-3 h-3" /> {typeObj.label}
                         </span>
                         <span className={statusChipClass}>{statusLabel}</span>
+                        {card.siblingGroupId && (
+                          <span
+                            className="app-chip gap-1"
+                            title="Par reversível vinculado: ao revisar este cartão, o irmão é enterrado até amanhã"
+                          >
+                            <ArrowLeftRight className="w-3 h-3" /> Par reversível
+                          </span>
+                        )}
                         {isAudioOnly && (
                           <span className="inline-flex items-center gap-1 h-5 px-2 rounded-md text-[10.5px] font-semibold bg-cyan-500/15 text-cyan-400">
                             <Volume2 className="w-3 h-3" /> Apenas Áudio
@@ -1087,7 +1432,10 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                       />
                       {card.phonetic && (
                         <div className="text-xs font-mono t-accent mt-1.5">
-                          {card.phonetic}
+                          <ColoredPinyin
+                            text={card.phonetic}
+                            enabled={colorPinyin}
+                          />
                         </div>
                       )}
                     </div>
@@ -1175,6 +1523,52 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                 </div>
               );
             })}
+
+            {filteredDeckCards.length > visibleCardsLimit && (() => {
+              const remainingCount = filteredDeckCards.length - visibleCardsLimit;
+              const nextStep = Math.min(CARDS_PAGE_SIZE, remainingCount);
+              const largeStep = Math.min(CARDS_LARGE_STEP, remainingCount);
+              return (
+                <div className="flex flex-col items-center gap-2 pt-3">
+                  <span className="text-xs t-muted tabular-nums">
+                    Exibindo {visibleCardsLimit} de {filteredDeckCards.length} cartões
+                  </span>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setVisibleCardsLimit((prev) => prev + CARDS_PAGE_SIZE)
+                      }
+                      className="app-btn-secondary h-9 px-4 rounded-xl text-xs font-semibold tabular-nums"
+                    >
+                      Carregar mais (+{nextStep})
+                    </button>
+                    {remainingCount > CARDS_PAGE_SIZE &&
+                      (filteredDeckCards.length <= 300 ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVisibleCardsLimit(filteredDeckCards.length)
+                          }
+                          className="app-btn-soft h-9 px-3 rounded-xl text-xs font-medium tabular-nums"
+                        >
+                          Exibir todos ({filteredDeckCards.length})
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setVisibleCardsLimit((prev) => prev + CARDS_LARGE_STEP)
+                          }
+                          className="app-btn-soft h-9 px-3 rounded-xl text-xs font-medium tabular-nums"
+                        >
+                          Carregar +{largeStep}
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {allDeckCards.length > 0 && filteredDeckCards.length === 0 && (

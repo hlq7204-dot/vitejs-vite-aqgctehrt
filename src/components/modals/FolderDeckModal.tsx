@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Palette,
   Folder,
@@ -15,12 +15,22 @@ import {
   Search,
   Layers,
   Tag,
+  Target,
+  CalendarDays,
+  Gauge,
 } from 'lucide-react';
 import type {
   CardVisualStyle,
   DeckCardOrder,
   FolderPathOption,
+  ProgressiveRevealMode,
+  WeekdayIndex,
+  WeeklyNewLimitsMap,
 } from '../../types';
+import {
+  WEEKDAY_META,
+  createDefaultWeeklyNewLimits,
+} from '../../utils/helpers';
 import {
   FOLDER_THEMES,
   DECK_THEMES,
@@ -43,6 +53,7 @@ import {
 import {
   inferVoiceLangFromDeckName,
   speakSmartCardText,
+  SPEECH_SPEED_OPTIONS,
 } from '../../utils/speech';
 import { GlassSelect } from '../ui/GlassSelect';
 import {
@@ -79,10 +90,27 @@ interface FolderDeckModalProps {
   setNewItemVoiceLang?: (val: string) => void;
   newItemAutoPlay?: boolean;
   setNewItemAutoPlay?: (val: boolean) => void;
+  newItemSpeechRate?: number;
+  setNewItemSpeechRate?: (val: number) => void;
+  newItemColorPinyinTones?: boolean;
+  setNewItemColorPinyinTones?: (val: boolean) => void;
+  newItemProgressiveReveal?: ProgressiveRevealMode;
+  setNewItemProgressiveReveal?: (val: ProgressiveRevealMode) => void;
   newItemCardOrder?: DeckCardOrder;
   setNewItemCardOrder?: (val: DeckCardOrder) => void;
   newItemDailyLimitOverride?: number | '';
   setNewItemDailyLimitOverride?: (val: number | '') => void;
+  newItemWeeklyLimitsEnabled?: boolean;
+  setNewItemWeeklyLimitsEnabled?: (val: boolean) => void;
+  newItemWeeklyLimits?: WeeklyNewLimitsMap;
+  setNewItemWeeklyLimits?: (val: WeeklyNewLimitsMap) => void;
+  newItemWeeklyNewGoal?: number | '';
+  setNewItemWeeklyNewGoal?: (val: number | '') => void;
+  newItemShowHskProjection?: boolean;
+  setNewItemShowHskProjection?: (val: boolean) => void;
+  isMandarinDeckEditing?: boolean;
+  initialSection?: 'style' | 'study';
+  focusRhythmOnOpen?: boolean;
   onSubmit: (e: React.FormEvent) => void;
 }
 
@@ -149,32 +177,85 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
   setNewItemVoiceLang,
   newItemAutoPlay = false,
   setNewItemAutoPlay,
+  newItemSpeechRate = 1.0,
+  setNewItemSpeechRate,
+  newItemColorPinyinTones = false,
+  setNewItemColorPinyinTones,
+  newItemProgressiveReveal = 'off',
+  setNewItemProgressiveReveal,
   newItemCardOrder = 'random',
   setNewItemCardOrder,
   newItemDailyLimitOverride = '',
   setNewItemDailyLimitOverride,
+  newItemWeeklyLimitsEnabled = false,
+  setNewItemWeeklyLimitsEnabled,
+  newItemWeeklyLimits,
+  setNewItemWeeklyLimits,
+  newItemWeeklyNewGoal = '',
+  setNewItemWeeklyNewGoal,
+  newItemShowHskProjection = false,
+  setNewItemShowHskProjection,
+  isMandarinDeckEditing = false,
+  initialSection = 'style',
+  focusRhythmOnOpen = false,
   onSubmit,
 }) => {
   const [hasTouchedVoiceLang, setHasTouchedVoiceLang] = useState(false);
   const [hasTouchedIcon, setHasTouchedIcon] = useState(false);
+  const [hasTouchedToneSetting, setHasTouchedToneSetting] = useState(false);
   const [activeSection, setActiveSection] = useState<'style' | 'study'>('style');
   const [pickerTab, setPickerTab] = useState<'emojis' | 'icons'>('emojis');
   const [emojiCategory, setEmojiCategory] = useState<'all' | EmojiCategoryId>('all');
   const [iconCategory, setIconCategory] = useState<'all' | IconCategoryId>('all');
   const [iconQuery, setIconQuery] = useState('');
+  const [weekdayDrafts, setWeekdayDrafts] = useState<Record<WeekdayIndex, string>>({
+    0: '10',
+    1: '10',
+    2: '10',
+    3: '10',
+    4: '10',
+    5: '10',
+    6: '10',
+  });
+  const rhythmSectionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
       setHasTouchedVoiceLang(false);
       setHasTouchedIcon(false);
+      setHasTouchedToneSetting(false);
       setActiveSection('style');
       setEmojiCategory('all');
       setIconCategory('all');
       setIconQuery('');
     } else {
       setPickerTab(isCuratedIconKey(newItemIcon) ? 'icons' : 'emojis');
+      const targetSection = modalType === 'deck' ? initialSection : 'style';
+      setActiveSection(targetSection);
+      const safeLimits =
+        newItemWeeklyLimits ||
+        createDefaultWeeklyNewLimits(
+          newItemDailyLimitOverride === '' ? 10 : Number(newItemDailyLimitOverride)
+        );
+      setWeekdayDrafts({
+        0: String(safeLimits[0] ?? 0),
+        1: String(safeLimits[1] ?? 0),
+        2: String(safeLimits[2] ?? 0),
+        3: String(safeLimits[3] ?? 0),
+        4: String(safeLimits[4] ?? 0),
+        5: String(safeLimits[5] ?? 0),
+        6: String(safeLimits[6] ?? 0),
+      });
+      if (modalType === 'deck' && targetSection === 'study' && focusRhythmOnOpen) {
+        requestAnimationFrame(() => {
+          rhythmSectionRef.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+          });
+        });
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, modalType, initialSection, focusRhythmOnOpen]);
 
   const emojiQueryMatches = useMemo(() => {
     const tokens = normalizeSearch(iconQuery).split(/\s+/).filter(Boolean);
@@ -227,7 +308,17 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
     if (modalMode === 'create') {
       if (modalType === 'deck' && !hasTouchedVoiceLang && setNewItemVoiceLang) {
         const inferred = inferVoiceLangFromDeckName(val);
-        if (inferred) setNewItemVoiceLang(inferred);
+        if (inferred) {
+          setNewItemVoiceLang(inferred);
+          if (
+            inferred.toLowerCase().startsWith('zh') &&
+            !hasTouchedToneSetting &&
+            setNewItemColorPinyinTones
+          ) {
+            setNewItemColorPinyinTones(true);
+            setNewItemShowHskProjection?.(true);
+          }
+        }
       }
       if (!hasTouchedIcon && setNewItemIcon) {
         const iconGuess = inferIconFromName(val);
@@ -251,6 +342,7 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
         voiceLang: langCode,
         cards: [],
       },
+      rate: newItemSpeechRate,
       forcePlay: true,
     });
   };
@@ -262,6 +354,91 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
   const previewCardProps = getCardStyleProps(newItemCardStyle, newItemColor);
   const accentRgb = extractItemAccentRgb(newItemColor);
   const cleanPreviewBadge = newItemBadge.trim();
+  const previewWeeklyGoal =
+    newItemWeeklyNewGoal !== '' && Number(newItemWeeklyNewGoal) > 0
+      ? Math.round(Number(newItemWeeklyNewGoal))
+      : 0;
+  const previewWeeklySample = previewWeeklyGoal
+    ? Math.min(previewWeeklyGoal, Math.max(1, Math.round(previewWeeklyGoal * 0.6)))
+    : 0;
+
+  const renderWeeklyGoalBlock = () => {
+    if (!setNewItemWeeklyNewGoal) return null;
+    return (
+      <div className="p-3.5 sm:p-4 rounded-2xl app-inset border space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <label className="text-[12px] font-semibold t-sec flex items-center gap-1.5">
+            <Target className="w-3.5 h-3.5 t-accent-strong" />
+            Meta semanal de cartões novos
+          </label>
+          <span
+            className={`app-chip whitespace-nowrap shrink-0 ${
+              previewWeeklyGoal > 0 ? 'chip-new' : ''
+            }`}
+          >
+            {previewWeeklyGoal > 0 ? `${previewWeeklyGoal} novas/sem` : 'Opcional'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { label: 'Sem meta', val: '' as const },
+            { label: '15', val: 15 },
+            { label: '25', val: 25 },
+            { label: '30', val: 30 },
+            { label: '40', val: 40 },
+            { label: '50', val: 50 },
+          ].map((preset) => {
+            const active =
+              preset.val === ''
+                ? previewWeeklyGoal === 0
+                : previewWeeklyGoal === preset.val;
+            return (
+              <button
+                key={String(preset.val)}
+                type="button"
+                onClick={() => setNewItemWeeklyNewGoal(preset.val)}
+                className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-all tabular-nums ${
+                  active
+                    ? 'app-btn-primary border-transparent'
+                    : 'app-btn-secondary'
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+          <input
+            type="number"
+            min={0}
+            max={9999}
+            inputMode="numeric"
+            value={newItemWeeklyNewGoal === '' ? '' : newItemWeeklyNewGoal}
+            onChange={(e) => {
+              const raw = e.target.value;
+              if (raw === '') {
+                setNewItemWeeklyNewGoal('');
+                return;
+              }
+              const parsed = parseInt(raw, 10);
+              if (!Number.isFinite(parsed) || parsed <= 0) {
+                setNewItemWeeklyNewGoal('');
+              } else {
+                setNewItemWeeklyNewGoal(Math.min(9999, parsed));
+              }
+            }}
+            placeholder="Outro..."
+            aria-label="Meta semanal personalizada de cartões novos"
+            className="app-input w-24 h-8 rounded-lg px-2.5 text-xs tabular-nums"
+          />
+        </div>
+
+        <p className="text-[11px] t-muted leading-snug">
+          Acompanha os cartões novos estudados de segunda a domingo, independente do limite diário.
+        </p>
+      </div>
+    );
+  };
 
   const orderOptions: { id: DeckCardOrder; label: string; desc: string }[] = [
     {
@@ -449,6 +626,11 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                     {newItemPinned && (
                       <Star className="w-3.5 h-3.5 text-amber-400 fill-current" />
                     )}
+                    {previewWeeklyGoal > 0 && (
+                      <span className="app-chip chip-new md:hidden whitespace-nowrap">
+                        {previewWeeklyGoal}/sem
+                      </span>
+                    )}
                     <span className="app-chip chip-new">12</span>
                     <span className="app-chip chip-review">8</span>
                   </div>
@@ -485,7 +667,7 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                   </p>
                 </div>
 
-                {/* Barra de domínio e rodapé (compacta no mobile, completa no desktop) */}
+                {/* Barra de domínio, meta semanal e rodapé (compacta no mobile, completa no desktop) */}
                 <div className="hidden md:flex flex-col gap-2.5">
                   <div className="flex items-center gap-2">
                     <div className="app-progress flex-1" style={{ height: 4 }}>
@@ -495,6 +677,43 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                       78%
                     </span>
                   </div>
+                  {previewWeeklyGoal > 0 && (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-1.5 text-[10.5px] t-muted tabular-nums">
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <Target
+                            className="w-2.5 h-2.5 shrink-0"
+                            style={{ color: 'var(--chip-new-fg)' }}
+                          />
+                          <strong className="font-semibold t-sec">
+                            {previewWeeklySample}/{previewWeeklyGoal}
+                          </strong>{' '}
+                          novas esta semana
+                        </span>
+                      </div>
+                      <div
+                        className="w-full rounded-full overflow-hidden"
+                        style={{
+                          height: 3,
+                          backgroundColor: 'var(--bg-inset)',
+                          boxShadow: 'inset 0 0 0 1px var(--border-subtle)',
+                        }}
+                      >
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.round(
+                                (previewWeeklySample / previewWeeklyGoal) * 100
+                              )
+                            )}%`,
+                            backgroundColor: 'var(--chip-new-fg)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
                   <div className="pt-2.5 border-t app-divider flex items-center justify-between gap-2 text-[11.5px] t-muted">
                     <span>
                       {modalType === 'folder' ? '3 baralhos' : '42 cartões'}
@@ -517,6 +736,11 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                 {selectedIconMeta && (
                   <span className="app-chip app-chip-accent">
                     {selectedIconMeta.label}
+                  </span>
+                )}
+                {previewWeeklyGoal > 0 && (
+                  <span className="app-chip chip-new">
+                    {previewWeeklyGoal}/sem
                   </span>
                 )}
               </div>
@@ -549,7 +773,7 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                   }`}
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  Voz & Regras FSRS
+                  Voz & Metas FSRS
                 </button>
               </div>
             )}
@@ -621,6 +845,9 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                     className="app-input-inset w-full rounded-xl p-3 text-[13.5px] resize-none h-14 custom-scrollbar"
                   />
                 </div>
+
+                {/* Meta semanal de cartões novos para coleções */}
+                {modalType === 'folder' && renderWeeklyGoalBlock()}
 
                 {/* Acervo de Emojis + Ícones Vetoriais com Abas, Categorias e Busca */}
                 {setNewItemIcon && (
@@ -1046,6 +1273,13 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                       onChange={(val) => {
                         setHasTouchedVoiceLang(true);
                         setNewItemVoiceLang(val);
+                        if (
+                          val.toLowerCase().startsWith('zh') &&
+                          !hasTouchedToneSetting &&
+                          setNewItemColorPinyinTones
+                        ) {
+                          setNewItemColorPinyinTones(true);
+                        }
                       }}
                       variant="surface"
                       size="lg"
@@ -1060,15 +1294,47 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                       })}
                     />
 
+                    {setNewItemSpeechRate && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span className="text-xs font-medium t-sec">
+                          Velocidade padrão da voz
+                        </span>
+                        <div className="inline-flex items-center gap-1 p-0.5 rounded-lg glass-segment">
+                          {SPEECH_SPEED_OPTIONS.map((spd) => {
+                            const active = Math.abs(newItemSpeechRate - spd) < 0.05;
+                            return (
+                              <button
+                                key={spd}
+                                type="button"
+                                onClick={() => setNewItemSpeechRate(spd)}
+                                className={`h-7 px-2.5 rounded-md text-[11.5px] font-mono font-semibold transition-all tabular-nums ${
+                                  active
+                                    ? 'glass-segment-active'
+                                    : 't-muted app-row-hover border border-transparent'
+                                }`}
+                              >
+                                {spd === 1 ? '1.0x' : `${spd}x`}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     {setNewItemAutoPlay && (
                       <button
                         type="button"
                         onClick={() => setNewItemAutoPlay(!newItemAutoPlay)}
-                        className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl app-btn-secondary text-left"
+                        className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl app-btn-secondary text-left"
                       >
-                        <span className="text-xs sm:text-[13px] font-medium t-main">
-                          Reproduzir áudio automaticamente ao abrir cartão
-                        </span>
+                        <div className="min-w-0">
+                          <span className="text-xs sm:text-[13px] font-medium t-main block">
+                            Reproduzir áudio automaticamente
+                          </span>
+                          <span className="text-[11px] t-muted block mt-0.5">
+                            Detecta frente/verso no idioma-alvo (toca no verso em cartões PT → idioma)
+                          </span>
+                        </div>
                         <div
                           className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 transition-colors ${
                             newItemAutoPlay
@@ -1080,6 +1346,140 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                         </div>
                       </button>
                     )}
+                  </div>
+                )}
+
+                {(setNewItemColorPinyinTones || setNewItemProgressiveReveal) && (
+                  <div className="p-4 rounded-2xl app-inset border space-y-3">
+                    <label className="text-[12px] font-semibold t-sec flex items-center gap-2">
+                      <Layers className="w-3.5 h-3.5 t-accent-strong" />
+                      Modo Idiomas & Mandarim
+                    </label>
+
+                    {setNewItemColorPinyinTones && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHasTouchedToneSetting(true);
+                          setNewItemColorPinyinTones(!newItemColorPinyinTones);
+                        }}
+                        className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl app-btn-secondary text-left"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-xs sm:text-[13px] font-medium t-main block">
+                            Colorir tons do Pinyin
+                          </span>
+                          <span className="text-[11.5px] font-mono block mt-0.5 space-x-1.5">
+                            <span className="pinyin-tone-1">mā</span>
+                            <span className="pinyin-tone-2">má</span>
+                            <span className="pinyin-tone-3">mǎ</span>
+                            <span className="pinyin-tone-4">mà</span>
+                            <span className="pinyin-tone-5">ma</span>
+                          </span>
+                        </div>
+                        <div
+                          className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 transition-colors ${
+                            newItemColorPinyinTones
+                              ? 'app-btn-primary border-transparent'
+                              : 'app-checkbox-empty'
+                          }`}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </div>
+                      </button>
+                    )}
+
+                    {setNewItemProgressiveReveal && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium t-sec">
+                            Revelação Progressiva na Frente
+                          </span>
+                          <span className="app-chip whitespace-nowrap shrink-0">
+                            {newItemProgressiveReveal === 'audio_first'
+                              ? 'Em 3 etapas'
+                              : newItemProgressiveReveal === 'hanzi_first'
+                              ? 'Em 2 etapas'
+                              : 'Padrão'}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {(
+                            [
+                              {
+                                id: 'off' as const,
+                                label: 'Padrão',
+                                desc: 'Frente completa e vira direto',
+                              },
+                              {
+                                id: 'audio_first' as const,
+                                label: 'Áudio → Hanzi → Pinyin',
+                                desc: 'Escuta ativa, depois texto e Pinyin',
+                              },
+                              {
+                                id: 'hanzi_first' as const,
+                                label: 'Hanzi → Pinyin',
+                                desc: 'Reconhecimento visual antes do Pinyin',
+                              },
+                            ] as const
+                          ).map((opt) => {
+                            const active = newItemProgressiveReveal === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setNewItemProgressiveReveal(opt.id)}
+                                className={`p-2.5 rounded-xl border text-left transition-all ${
+                                  active ? 'glass-segment-active' : 'app-btn-secondary'
+                                }`}
+                              >
+                                <div className="text-xs font-semibold t-main leading-snug">
+                                  {opt.label}
+                                </div>
+                                <div className="text-[10.5px] t-muted mt-0.5 leading-snug">
+                                  {opt.desc}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {setNewItemShowHskProjection &&
+                      (isMandarinDeckEditing ||
+                        newItemVoiceLang.toLowerCase().startsWith('zh') ||
+                        Boolean(
+                          inferVoiceLangFromDeckName(newItemName)
+                            ?.toLowerCase()
+                            .startsWith('zh')
+                        )) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewItemShowHskProjection(!newItemShowHskProjection)
+                          }
+                          className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl app-btn-secondary text-left"
+                        >
+                          <div className="min-w-0">
+                            <span className="text-xs sm:text-[13px] font-medium t-main block">
+                              Exibir previsão de datas HSK 4 (UFMG) e conclusão
+                            </span>
+                            <span className="text-[11px] t-muted block mt-0.5">
+                              Mostra o painel exclusivo de projeção no topo deste baralho de Mandarim
+                            </span>
+                          </div>
+                          <div
+                            className={`w-5 h-5 rounded-md flex items-center justify-center border shrink-0 transition-colors ${
+                              newItemShowHskProjection
+                                ? 'app-btn-primary border-transparent'
+                                : 'app-checkbox-empty'
+                            }`}
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </div>
+                        </button>
+                      )}
                   </div>
                 )}
 
@@ -1112,43 +1512,301 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                   </div>
                 )}
 
-                {setNewItemDailyLimitOverride && (
-                  <div className="p-4 rounded-2xl app-inset border space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[12px] font-semibold t-sec">
-                        Meta Própria de Novos / Dia
-                      </label>
-                      <span className="app-chip chip-review">
-                        {newItemDailyLimitOverride === ''
-                          ? 'Padrão Global'
-                          : `${newItemDailyLimitOverride} novos/dia`}
-                      </span>
+                {setNewItemDailyLimitOverride && (() => {
+                  const todayWeekday = new Date().getDay() as WeekdayIndex;
+                  const todayMeta =
+                    WEEKDAY_META.find((w) => w.index === todayWeekday) ||
+                    WEEKDAY_META[0];
+                  const activeWeeklyMap =
+                    newItemWeeklyLimits ||
+                    createDefaultWeeklyNewLimits(
+                      newItemDailyLimitOverride === ''
+                        ? 10
+                        : Number(newItemDailyLimitOverride)
+                    );
+                  const weeklyTotal = WEEKDAY_META.reduce(
+                    (sum, w) => sum + (activeWeeklyMap[w.index] ?? 0),
+                    0
+                  );
+                  const weeklyAvg = (weeklyTotal / 7).toFixed(1).replace('.', ',');
+                  const todayWeeklyVal = activeWeeklyMap[todayWeekday] ?? 0;
+
+                  const syncWeeklyMap = (nextMap: WeeklyNewLimitsMap) => {
+                    setNewItemWeeklyLimits?.(nextMap);
+                    setWeekdayDrafts({
+                      0: String(nextMap[0]),
+                      1: String(nextMap[1]),
+                      2: String(nextMap[2]),
+                      3: String(nextMap[3]),
+                      4: String(nextMap[4]),
+                      5: String(nextMap[5]),
+                      6: String(nextMap[6]),
+                    });
+                  };
+
+                  return (
+                    <div
+                      ref={rhythmSectionRef}
+                      className="p-4 rounded-2xl app-inset border space-y-3"
+                      style={
+                        focusRhythmOnOpen
+                          ? { borderColor: 'var(--accent-border)' }
+                          : undefined
+                      }
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-[12px] font-semibold t-sec flex items-center gap-1.5">
+                          <Gauge className="w-3.5 h-3.5 t-accent-strong" />
+                          Ritmo diário de cartões novos no baralho
+                        </label>
+                        <span className="app-chip chip-review whitespace-nowrap shrink-0 tabular-nums">
+                          {newItemWeeklyLimitsEnabled
+                            ? `Hoje (${todayMeta.short}): ${todayWeeklyVal}/dia`
+                            : newItemDailyLimitOverride === ''
+                            ? 'Padrão Global'
+                            : newItemDailyLimitOverride === 0
+                            ? '0/dia (Pausado)'
+                            : `${newItemDailyLimitOverride} novos/dia`}
+                        </span>
+                      </div>
+
+                      {!newItemWeeklyLimitsEnabled && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {[
+                            { label: 'Padrão', val: '' as const },
+                            { label: '0', val: 0 },
+                            { label: '5', val: 5 },
+                            { label: '8', val: 8 },
+                            { label: '10', val: 10 },
+                            { label: '15', val: 15 },
+                            { label: '20', val: 20 },
+                            { label: '30', val: 30 },
+                          ].map((p) => (
+                            <button
+                              key={String(p.val)}
+                              type="button"
+                              onClick={() => setNewItemDailyLimitOverride(p.val)}
+                              className={`h-8 px-2.5 rounded-lg text-xs font-semibold border transition-all tabular-nums ${
+                                newItemDailyLimitOverride === p.val
+                                  ? 'app-btn-primary border-transparent'
+                                  : 'app-btn-secondary'
+                              }`}
+                            >
+                              {p.label}
+                            </button>
+                          ))}
+                          <input
+                            type="number"
+                            min={0}
+                            step={1}
+                            inputMode="numeric"
+                            value={
+                              newItemDailyLimitOverride === ''
+                                ? ''
+                                : newItemDailyLimitOverride
+                            }
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              if (raw === '') {
+                                setNewItemDailyLimitOverride('');
+                                return;
+                              }
+                              const parsed = parseInt(raw, 10);
+                              if (!Number.isFinite(parsed) || parsed < 0) {
+                                return;
+                              }
+                              setNewItemDailyLimitOverride(parsed);
+                            }}
+                            placeholder="Qualquer nº..."
+                            aria-label="Limite diário personalizado de cartões novos"
+                            className="app-input w-28 h-8 rounded-lg px-2.5 text-xs tabular-nums"
+                          />
+                        </div>
+                      )}
+
+                      {setNewItemWeeklyLimitsEnabled && setNewItemWeeklyLimits && (
+                        <div className="pt-2 border-t app-divider space-y-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextEnabled = !newItemWeeklyLimitsEnabled;
+                              if (nextEnabled && !newItemWeeklyLimits) {
+                                const seed =
+                                  newItemDailyLimitOverride === ''
+                                    ? 10
+                                    : Number(newItemDailyLimitOverride);
+                                syncWeeklyMap(createDefaultWeeklyNewLimits(seed));
+                              }
+                              setNewItemWeeklyLimitsEnabled(nextEnabled);
+                            }}
+                            className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl border text-left transition-all ${
+                              newItemWeeklyLimitsEnabled
+                                ? 'glass-segment-active'
+                                : 'app-btn-secondary'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 text-xs font-medium t-main">
+                              <CalendarDays className="w-3.5 h-3.5 t-accent-strong shrink-0" />
+                              Configurar por dia da semana
+                            </span>
+                            <div
+                              className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
+                                newItemWeeklyLimitsEnabled
+                                  ? 'app-btn-primary border-transparent'
+                                  : 'app-checkbox-empty'
+                              }`}
+                            >
+                              <Check className="w-3 h-3" />
+                            </div>
+                          </button>
+
+                          {newItemWeeklyLimitsEnabled && (
+                            <div className="space-y-2.5 animate-in fade-in duration-150">
+                              <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+                                {WEEKDAY_META.map((day) => {
+                                  const isToday = day.index === todayWeekday;
+                                  const numVal = activeWeeklyMap[day.index] ?? 0;
+                                  return (
+                                    <div
+                                      key={day.index}
+                                      className={`p-2 rounded-xl border flex flex-col items-center gap-1 transition-all ${
+                                        isToday ? 'app-surface' : 'app-btn-soft'
+                                      }`}
+                                      style={
+                                        isToday
+                                          ? { borderColor: 'var(--accent-primary)' }
+                                          : undefined
+                                      }
+                                    >
+                                      <span
+                                        className={`text-[11px] font-semibold leading-none ${
+                                          isToday ? 't-accent-strong' : 't-sec'
+                                        }`}
+                                      >
+                                        {day.short}
+                                      </span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        step={1}
+                                        inputMode="numeric"
+                                        aria-label={`Limite de cartões novos para ${day.label}`}
+                                        value={weekdayDrafts[day.index] ?? String(numVal)}
+                                        onChange={(e) => {
+                                          const raw = e.target.value;
+                                          setWeekdayDrafts((prev) => ({
+                                            ...prev,
+                                            [day.index]: raw,
+                                          }));
+                                          if (raw === '') {
+                                            setNewItemWeeklyLimits({
+                                              ...activeWeeklyMap,
+                                              [day.index]: 0,
+                                            });
+                                            return;
+                                          }
+                                          const parsed = parseInt(raw, 10);
+                                          if (Number.isFinite(parsed) && parsed >= 0) {
+                                            setNewItemWeeklyLimits({
+                                              ...activeWeeklyMap,
+                                              [day.index]: parsed,
+                                            });
+                                          }
+                                        }}
+                                        onBlur={() => {
+                                          setWeekdayDrafts((prev) => ({
+                                            ...prev,
+                                            [day.index]: String(
+                                              activeWeeklyMap[day.index] ?? 0
+                                            ),
+                                          }));
+                                        }}
+                                        className="app-input w-full h-8 rounded-lg px-1 text-center text-xs font-semibold tabular-nums"
+                                      />
+                                      <span className="text-[9.5px] t-muted leading-none">
+                                        {numVal === 0
+                                          ? 'Folga'
+                                          : isToday
+                                          ? 'Hoje'
+                                          : 'novos'}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <span className="t-sec font-medium tabular-nums">
+                                  Total: <strong>{weeklyTotal}</strong> novos/sem · Média:{' '}
+                                  <strong>{weeklyAvg}</strong>/dia
+                                </span>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const base =
+                                        todayWeeklyVal > 0
+                                          ? todayWeeklyVal
+                                          : newItemDailyLimitOverride === ''
+                                          ? 10
+                                          : Math.max(
+                                              0,
+                                              Number(newItemDailyLimitOverride)
+                                            );
+                                      syncWeeklyMap(
+                                        createDefaultWeeklyNewLimits(base)
+                                      );
+                                    }}
+                                    className="text-[11px] font-semibold t-accent hover:underline"
+                                  >
+                                    Igualar todos ({todayWeeklyVal})
+                                  </button>
+                                  <span className="t-faint">·</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const weekdayBase =
+                                        activeWeeklyMap[1] > 0
+                                          ? activeWeeklyMap[1]
+                                          : newItemDailyLimitOverride === ''
+                                          ? 10
+                                          : Math.max(
+                                              1,
+                                              Number(newItemDailyLimitOverride)
+                                            );
+                                      syncWeeklyMap({
+                                        0: 0,
+                                        1: weekdayBase,
+                                        2: weekdayBase,
+                                        3: weekdayBase,
+                                        4: weekdayBase,
+                                        5: weekdayBase,
+                                        6: 0,
+                                      });
+                                    }}
+                                    className="text-[11px] font-semibold t-accent hover:underline"
+                                  >
+                                    Seg–Sex (folga sáb/dom)
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <p className="text-[11px] t-muted leading-snug">
+                        Sem acúmulo entre dias: libera sempre{' '}
+                        <code className="font-mono text-[10.5px]">
+                          limite de hoje − novos já estudados hoje
+                        </code>
+                        , sem repetir irmãos invertidos no mesmo dia.
+                      </p>
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {[
-                        { label: 'Padrão', val: '' as const },
-                        { label: '5', val: 5 },
-                        { label: '10', val: 10 },
-                        { label: '20', val: 20 },
-                        { label: '30', val: 30 },
-                        { label: '50', val: 50 },
-                      ].map((p) => (
-                        <button
-                          key={String(p.val)}
-                          type="button"
-                          onClick={() => setNewItemDailyLimitOverride(p.val)}
-                          className={`h-8 px-3 rounded-lg text-xs font-semibold border transition-all tabular-nums ${
-                            newItemDailyLimitOverride === p.val
-                              ? 'app-btn-primary border-transparent'
-                              : 'app-btn-secondary'
-                          }`}
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
+
+                {renderWeeklyGoalBlock()}
               </div>
             )}
             </div>

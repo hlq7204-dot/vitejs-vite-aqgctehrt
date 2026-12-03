@@ -473,6 +473,57 @@ const UNTONED_MANDARIN_WORDS: Record<string, string> = {
   heshui: '喝水',
 };
 
+export const SPEECH_SPEED_OPTIONS = [0.6, 0.8, 1.0, 1.25] as const;
+export const SHADOWING_SPEECH_RATE = 0.7;
+
+export const normalizeSpeechRate = (rate?: number | null): number => {
+  if (typeof rate !== 'number' || !Number.isFinite(rate)) return 1.0;
+  let closest: number = 1.0;
+  let bestDiff = Infinity;
+  for (const opt of SPEECH_SPEED_OPTIONS) {
+    const diff = Math.abs(rate - opt);
+    if (diff <= bestDiff) {
+      bestDiff = diff;
+      closest = opt;
+    }
+  }
+  return closest;
+};
+
+export interface PinyinToneSegment {
+  text: string;
+  tone: 0 | 1 | 2 | 3 | 4 | 5;
+}
+
+export interface FrontProgressiveParts {
+  cleanFrontHtml: string;
+  effectivePhonetic: string;
+  hasPhoneticLayer: boolean;
+  isHanziFront: boolean;
+}
+
+const ENGLISH_COMMON_WORDS = new Set([
+  'the', 'be', 'to', 'of', 'and', 'a', 'in', 'that', 'have', 'i', 'it', 'for',
+  'not', 'on', 'with', 'he', 'as', 'you', 'do', 'at', 'this', 'but', 'his', 'by',
+  'from', 'they', 'we', 'say', 'her', 'she', 'or', 'an', 'will', 'my', 'one', 'all',
+  'would', 'there', 'their', 'what', 'so', 'up', 'out', 'if', 'about', 'who', 'get',
+  'which', 'go', 'me', 'when', 'make', 'can', 'like', 'time', 'just', 'him', 'know',
+  'take', 'people', 'into', 'year', 'your', 'good', 'some', 'could', 'them', 'see',
+  'other', 'than', 'then', 'now', 'look', 'only', 'come', 'its', 'over', 'think',
+  'also', 'back', 'after', 'use', 'two', 'how', 'our', 'work', 'first', 'well',
+  'way', 'even', 'new', 'want', 'because', 'any', 'these', 'give', 'day', 'most',
+  'us', 'is', 'are', 'am', 'was', 'were', 'been', 'has', 'had', 'does', 'did',
+  'should', 'must', 'might', 'may', 'hello', 'hi', 'bye', 'goodbye', 'please',
+  'thank', 'thanks', 'sorry', 'morning', 'afternoon', 'evening', 'night', 'today',
+  'tomorrow', 'yesterday', 'always', 'never', 'really', 'very', 'much', 'many',
+  'more', 'here', 'where', 'why', 'while', 'though', 'although', 'before', 'through',
+  'every', 'still', 'already', 'yet', 'again', 'house', 'home', 'water', 'food',
+  'book', 'friend', 'family', 'study', 'learn', 'speak', 'talk', 'read', 'write',
+  'listen', 'eat', 'drink', 'sleep', 'love', 'need', 'feel', 'tell', 'ask', 'apple',
+  'dog', 'cat', 'world', 'life', 'thing', 'things', 'man', 'woman', 'child',
+  'big', 'small', 'bad', 'old', 'nice', 'happy', 'sorry', 'welcome', 'yes',
+]);
+
 // Palavras/padrões comuns em Português para nunca confundir traduções em PT-BR com Pinyin sem acento
 const PORTUGUESE_COMMON_WORDS = new Set([
   'o', 'a', 'os', 'as', 'um', 'uma', 'uns', 'umas', 'de', 'do', 'da', 'dos', 'das',
@@ -626,6 +677,153 @@ export const resolveEffectiveDeckLang = (deck?: Deck | null): string => {
   if (inferred) return inferred;
   if (configured && configured !== 'auto') return configured;
   return 'pt-BR';
+};
+
+export const isMandarinDeckContext = (deck?: Deck | null): boolean => {
+  if (!deck) return false;
+  const effectiveLang = resolveEffectiveDeckLang(deck).toLowerCase();
+  if (effectiveLang.startsWith('zh')) return true;
+  return (deck.cards || []).some(
+    (c) =>
+      HANZI_REGEX.test(c.front || '') ||
+      HANZI_REGEX.test(c.back || '') ||
+      PINYIN_EXCLUSIVE_DIACRITIC_REGEX.test(c.phonetic || '')
+  );
+};
+
+export const shouldColorPinyinTonesForDeck = (deck?: Deck | null): boolean => {
+  if (!deck) return false;
+  if (typeof deck.colorPinyinTones === 'boolean') return deck.colorPinyinTones;
+  return isMandarinDeckContext(deck);
+};
+
+const scoreTextAsPortuguese = (text: string): number => {
+  if (!text || HANZI_REGEX.test(text) || KANA_REGEX.test(text) || HANGUL_REGEX.test(text)) {
+    return 0;
+  }
+  if (SPANISH_EXCLUSIVE_CHAR_REGEX.test(text)) return 0;
+
+  let score = 0;
+  if (PORTUGUESE_EXCLUSIVE_DIACRITIC_REGEX.test(text)) score += 7;
+  if (/[áéíóúàÁÉÍÓÚÀ]/.test(text) && !PINYIN_EXCLUSIVE_DIACRITIC_REGEX.test(text)) {
+    score += 4;
+  }
+  if (/(?:ção|ções|dade|mente|lh|nh)/i.test(text)) score += 3;
+
+  const words = text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z'\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+  for (const w of words) {
+    if (PORTUGUESE_STRONG_WORDS.has(w)) score += 4;
+    else if (PORTUGUESE_COMMON_WORDS.has(w)) score += 2.5;
+  }
+  return score;
+};
+
+const scoreTextAsEnglish = (text: string): number => {
+  if (!text || HANZI_REGEX.test(text) || KANA_REGEX.test(text) || HANGUL_REGEX.test(text)) {
+    return 0;
+  }
+  let score = 0;
+  if (PORTUGUESE_EXCLUSIVE_DIACRITIC_REGEX.test(text)) score -= 5;
+  if (
+    /\b(?:i'm|you're|he's|she's|it's|we're|they're|don't|doesn't|didn't|won't|wouldn't|can't|couldn't|shouldn't|isn't|aren't|wasn't|weren't|haven't|hasn't|hadn't|let's|that's|what's|there's)\b/i.test(
+      text
+    )
+  ) {
+    score += 4;
+  }
+  if (/\b\w*(?:th|wh|sh|ck|ght|ing|ness|less|ould)\w*\b/i.test(text)) {
+    score += 2;
+  }
+
+  const words = text
+    .toLowerCase()
+    .replace(/[^a-z'\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+  for (const w of words) {
+    const cleanW = w.replace(/^'+|'+$/g, '');
+    if (ENGLISH_COMMON_WORDS.has(cleanW)) score += 3;
+  }
+  return score;
+};
+
+/**
+ * Detecta automaticamente qual face do cartão contém o idioma-alvo (Inglês, Mandarim, etc.)
+ * para que o auto-play em cartões reversíveis (ex: PT -> EN ou PT -> ZH) toque no verso.
+ */
+export const resolveAutoPlayFace = (
+  card?: Card | null,
+  deck?: Deck | null
+): 'front' | 'back' => {
+  if (!card) return 'front';
+  if (card.audioOnly || card.audioOnlyFront) return 'front';
+
+  const frontText = cleanHtmlForSpeech(card.front);
+  const backText = cleanHtmlForSpeech(card.back);
+  if (!backText) return 'front';
+  if (!frontText) return 'back';
+
+  const effectiveLang = resolveEffectiveDeckLang(deck);
+  const baseLang = effectiveLang.toLowerCase().split('-')[0];
+
+  // 1. Mandarim (Hanzi ou Pinyin): funciona inclusive em baralhos mistos ou 'auto'
+  const frontHasHanzi = HANZI_REGEX.test(frontText);
+  const backHasHanzi = HANZI_REGEX.test(backText);
+  if (frontHasHanzi && !backHasHanzi) return 'front';
+  if (!frontHasHanzi && backHasHanzi) return 'back';
+
+  if (KANA_REGEX.test(frontText) && !KANA_REGEX.test(backText)) return 'front';
+  if (!KANA_REGEX.test(frontText) && KANA_REGEX.test(backText)) return 'back';
+
+  if (HANGUL_REGEX.test(frontText) && !HANGUL_REGEX.test(backText)) return 'front';
+  if (!HANGUL_REGEX.test(frontText) && HANGUL_REGEX.test(backText)) return 'back';
+
+  const frontHasPinyin =
+    PINYIN_EXCLUSIVE_DIACRITIC_REGEX.test(frontText) ||
+    (baseLang === 'zh' && Boolean(tryConvertPinyinToHanzi(frontText, true, card)));
+  const backHasPinyin =
+    PINYIN_EXCLUSIVE_DIACRITIC_REGEX.test(backText) ||
+    (baseLang === 'zh' && Boolean(tryConvertPinyinToHanzi(backText, true, card)));
+  if (frontHasPinyin && !backHasPinyin) return 'front';
+  if (!frontHasPinyin && backHasPinyin) return 'back';
+
+  // 2. Baralho em Português: mantém comportamento padrão na frente
+  if (baseLang === 'pt') return 'front';
+
+  // 3. Comparação bilíngue (PT <-> EN/ES/FR/DE)
+  const stripParens = (s: string) =>
+    s.replace(/\([^()\n]*\)|\[[^\]\n]*\]/g, ' ').replace(/\s+/g, ' ').trim() || s;
+  const frontCore = stripParens(frontText);
+  const backCore = stripParens(backText);
+
+  const frontPt = scoreTextAsPortuguese(frontCore);
+  const backPt = scoreTextAsPortuguese(backCore);
+
+  if (baseLang === 'en') {
+    const frontEn = scoreTextAsEnglish(frontCore);
+    const backEn = scoreTextAsEnglish(backCore);
+    const frontNet = frontEn - frontPt;
+    const backNet = backEn - backPt;
+    if (backNet > frontNet && (frontPt >= 2.5 || backNet >= 2)) {
+      return 'back';
+    }
+    return 'front';
+  }
+
+  // Demais idiomas ocidentais (ES, FR, DE): se a frente é claramente PT e o verso não
+  if (frontPt >= 4 && backPt < frontPt) {
+    return 'back';
+  }
+
+  return 'front';
 };
 
 /**
@@ -1034,6 +1232,291 @@ export const tryConvertPinyinToHanzi = (
 };
 
 /**
+ * Quebra uma palavra Pinyin em sílabas preservando exatamente os caracteres originais
+ * e identificando o tom de cada sílaba (1..4 ou 5 neutro) via PINYIN_SYLLABLE_CHARS.
+ */
+const parsePinyinWordToToneSegments = (
+  rawWord: string
+): PinyinToneSegment[] | null => {
+  const display = normalizePinyinUnicode(rawWord);
+  if (!display) return null;
+
+  if (/['’-]/.test(display)) {
+    const parts = display.split(/(['’-]+)/);
+    const segments: PinyinToneSegment[] = [];
+    let matchedAny = false;
+    for (const part of parts) {
+      if (!part) continue;
+      if (/^['’-]+$/.test(part)) {
+        segments.push({ text: part, tone: 0 });
+        continue;
+      }
+      const parsed = parsePinyinWordToToneSegments(part);
+      if (!parsed) return null;
+      matchedAny = true;
+      segments.push(...parsed);
+    }
+    return matchedAny ? segments : null;
+  }
+
+  let baseStr = '';
+  const charToneAt: number[] = [];
+  for (let i = 0; i < display.length; i++) {
+    const ch = display[i].toLowerCase().replace('v', 'ü');
+    const mapped = TONE_VOWEL_MAP[ch];
+    if (mapped) {
+      baseStr += mapped.base;
+      charToneAt.push(mapped.tone);
+    } else if ((ch >= 'a' && ch <= 'z') || ch === 'ü' || (ch >= '1' && ch <= '5')) {
+      baseStr += ch;
+      charToneAt.push(0);
+    } else {
+      return null;
+    }
+  }
+
+  const memo = new Map<number, PinyinToneSegment[] | null>();
+
+  const dfs = (pos: number): PinyinToneSegment[] | null => {
+    if (pos === baseStr.length) return [];
+    if (memo.has(pos)) return memo.get(pos)!;
+
+    for (const syl of SORTED_SYLLABLES) {
+      if (!baseStr.startsWith(syl, pos)) continue;
+
+      let endPos = pos + syl.length;
+      const tonesInSlice = charToneAt
+        .slice(pos, endPos)
+        .filter((t) => t >= 1 && t <= 4);
+      if (tonesInSlice.length > 1) continue;
+
+      let tone: 1 | 2 | 3 | 4 | 5 =
+        tonesInSlice.length === 1 ? (tonesInSlice[0] as 1 | 2 | 3 | 4) : 5;
+
+      if (endPos < baseStr.length && baseStr[endPos] >= '1' && baseStr[endPos] <= '5') {
+        tone = parseInt(baseStr[endPos], 10) as 1 | 2 | 3 | 4 | 5;
+        endPos += 1;
+      }
+
+      // Erhua (ex: zhèr, nàr, yīdiǎnr)
+      if (
+        syl !== 'er' &&
+        endPos === baseStr.length - 1 &&
+        baseStr[endPos] === 'r'
+      ) {
+        endPos += 1;
+      }
+
+      const rest = dfs(endPos);
+      if (rest !== null) {
+        const solved: PinyinToneSegment[] = [
+          { text: display.slice(pos, endPos), tone },
+          ...rest,
+        ];
+        memo.set(pos, solved);
+        return solved;
+      }
+    }
+
+    memo.set(pos, null);
+    return null;
+  };
+
+  return dfs(0);
+};
+
+/**
+ * Tokeniza qualquer texto Pinyin (com acentos tonais ou números 1-5) em segmentos
+ * rotulados com o tom de cada sílaba (1º, 2º, 3º, 4º, 5º neutro ou 0 texto comum).
+ */
+export const tokenizeColoredPinyin = (
+  input?: string | null,
+  forceMandarinContext = false
+): PinyinToneSegment[] => {
+  if (!input) return [];
+  if (IPA_SYMBOLS_REGEX.test(input)) return [{ text: input, tone: 0 }];
+
+  const normalized = normalizePinyinUnicode(input);
+  const hasExclusivePinyin = PINYIN_EXCLUSIVE_DIACRITIC_REGEX.test(normalized);
+  const hasAnyToneVowel = PINYIN_ANY_TONE_VOWEL_REGEX.test(normalized);
+  const hasNumberedPinyin = /\b[a-züv]{1,6}[1-5]\b/i.test(normalized);
+  const hasPinyinSignal = hasExclusivePinyin || hasAnyToneVowel || hasNumberedPinyin;
+
+  if (!forceMandarinContext && !hasPinyinSignal) {
+    return [{ text: input, tone: 0 }];
+  }
+
+  const rawTokens = normalized.split(
+    /([A-Za-zÀ-ÿĀ-žǍ-ǜǖǘǚǜüÜ1-5'’-]+)/g
+  );
+
+  const output: PinyinToneSegment[] = [];
+  const pushPlain = (text: string) => {
+    if (!text) return;
+    const prev = output[output.length - 1];
+    if (prev && prev.tone === 0) prev.text += text;
+    else output.push({ text, tone: 0 });
+  };
+
+  for (const token of rawTokens) {
+    if (!token) continue;
+    if (
+      !/[A-Za-zÀ-ÿĀ-žǍ-ǜǖǘǚǜüÜ]/.test(token) ||
+      PORTUGUESE_EXCLUSIVE_DIACRITIC_REGEX.test(token) ||
+      SPANISH_EXCLUSIVE_CHAR_REGEX.test(token)
+    ) {
+      pushPlain(token);
+      continue;
+    }
+
+    const tokenHasExclusive = PINYIN_EXCLUSIVE_DIACRITIC_REGEX.test(token);
+    const tokenHasToneVowel = PINYIN_ANY_TONE_VOWEL_REGEX.test(token);
+    const tokenHasNumbered = /[a-züv][1-5]/i.test(token);
+    const asciiLower = token
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z]/g, '');
+
+    if (
+      !tokenHasExclusive &&
+      !tokenHasNumbered &&
+      (PORTUGUESE_STRONG_WORDS.has(asciiLower) ||
+        (!forceMandarinContext && PORTUGUESE_COMMON_WORDS.has(asciiLower)))
+    ) {
+      pushPlain(token);
+      continue;
+    }
+
+    if (!forceMandarinContext && !tokenHasToneVowel && !tokenHasNumbered && !hasExclusivePinyin && !hasNumberedPinyin) {
+      pushPlain(token);
+      continue;
+    }
+
+    const parsed = parsePinyinWordToToneSegments(token);
+    if (!parsed) {
+      pushPlain(token);
+      continue;
+    }
+
+    for (const seg of parsed) {
+      if (seg.tone === 0) pushPlain(seg.text);
+      else output.push(seg);
+    }
+  }
+
+  return output;
+};
+
+/**
+ * Aplica classes `.pinyin-tone-1..5` sobre trechos Pinyin inline dentro de HTML de cartões
+ * sem alterar tags HTML, Hanzi nem traduções em Português.
+ */
+export const colorizePinyinInHtml = (html?: string): string => {
+  if (!html || typeof document === 'undefined') return html || '';
+  const plain = cleanHtmlForSpeech(html);
+  const hasCandidate =
+    PINYIN_EXCLUSIVE_DIACRITIC_REGEX.test(plain) ||
+    /\b[a-züv]{1,6}[1-5]\b/i.test(plain) ||
+    (HANZI_REGEX.test(plain) && PINYIN_ANY_TONE_VOWEL_REGEX.test(plain));
+  if (!hasCandidate) return html;
+
+  const container = document.createElement('div');
+  container.innerHTML = html;
+
+  const textNodes: Text[] = [];
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  let curr = walker.nextNode();
+  while (curr) {
+    const parentEl = curr.parentElement;
+    if (
+      curr.nodeValue &&
+      (!parentEl || !parentEl.className.includes('pinyin-tone-'))
+    ) {
+      textNodes.push(curr as Text);
+    }
+    curr = walker.nextNode();
+  }
+
+  for (const node of textNodes) {
+    const raw = node.nodeValue || '';
+    const segments = tokenizeColoredPinyin(raw, false);
+    if (!segments.some((s) => s.tone > 0)) continue;
+
+    const frag = document.createDocumentFragment();
+    for (const seg of segments) {
+      if (seg.tone === 0) {
+        frag.appendChild(document.createTextNode(seg.text));
+      } else {
+        const span = document.createElement('span');
+        span.className = `pinyin-tone-${seg.tone}`;
+        span.textContent = seg.text;
+        frag.appendChild(span);
+      }
+    }
+    node.parentNode?.replaceChild(frag, node);
+  }
+
+  return container.innerHTML;
+};
+
+/**
+ * Para Revelação Progressiva na frente: separa Hanzi/texto limpo e Pinyin/fonética
+ * (suportando tanto `card.phonetic` quanto Pinyin inline entre parênteses como "你好 (Nǐ hǎo)").
+ */
+export const extractFrontProgressiveParts = (
+  frontHtml?: string,
+  cardPhonetic?: string
+): FrontProgressiveParts => {
+  const rawHtml = frontHtml || '';
+  const plainFront = cleanHtmlForSpeech(rawHtml);
+  const isHanziFront = HANZI_REGEX.test(plainFront);
+  const explicitPhonetic = (cardPhonetic || '').trim();
+
+  let extractedInlinePinyin = '';
+  let cleanFrontHtml = rawHtml;
+
+  if (isHanziFront) {
+    const inlineMatches: string[] = [];
+    const stripParentheticalPinyin = (input: string) =>
+      input.replace(/\s*(?:\(([^()<>]+)\)|（([^（）<>]+)）|\[([^\[\]<>]+)\])/g, (full, g1, g2, g3) => {
+        const inner = String(g1 || g2 || g3 || '').trim();
+        if (!inner || HANZI_REGEX.test(inner)) return full;
+        const segs = tokenizeColoredPinyin(inner, true);
+        const coloredChars = segs
+          .filter((s) => s.tone > 0)
+          .reduce((acc, s) => acc + s.text.length, 0);
+        const alphaChars = (inner.match(/[A-Za-zÀ-ÿĀ-žǍ-ǜüÜ]/g) || []).length;
+        const looksLikePinyin =
+          alphaChars > 0 &&
+          coloredChars >= alphaChars * 0.7 &&
+          (PINYIN_ANY_TONE_VOWEL_REGEX.test(inner) ||
+            /\b[a-züv]{1,6}[1-5]\b/i.test(inner) ||
+            segs.some((s) => s.tone >= 1 && s.tone <= 5));
+        if (looksLikePinyin) {
+          inlineMatches.push(inner);
+          return '';
+        }
+        return full;
+      });
+
+    const stripped = stripParentheticalPinyin(rawHtml).replace(/\s{2,}/g, ' ').trim();
+    if (inlineMatches.length > 0 && cleanHtmlForSpeech(stripped)) {
+      extractedInlinePinyin = inlineMatches.join(' · ');
+      cleanFrontHtml = stripped;
+    }
+  }
+
+  const effectivePhonetic = explicitPhonetic || extractedInlinePinyin;
+  return {
+    cleanFrontHtml: cleanFrontHtml || rawHtml,
+    effectivePhonetic,
+    hasPhoneticLayer: Boolean(effectivePhonetic),
+    isHanziFront,
+  };
+};
+
+/**
  * Resolve o texto e mantém o idioma ESTRITAMENTE consistente com o baralho do usuário,
  * evitando trocas aleatórias de voz de um flashcard para outro.
  */
@@ -1092,6 +1575,12 @@ export const resolveSpeechPayload = (
       .replace(/\s+/g, ' ')
       .trim() || plainText;
 
+  const isFrontSideOfCard = Boolean(
+    card &&
+      card.front &&
+      cleanHtmlForSpeech(card.front) === plainText &&
+      cleanHtmlForSpeech(card.back) !== plainText
+  );
   const isBackSideOfCard = Boolean(
     card &&
       card.back &&
@@ -1099,12 +1588,24 @@ export const resolveSpeechPayload = (
       cleanHtmlForSpeech(card.front) !== plainText
   );
 
-  if (
-    deckBaseLang !== 'pt' &&
-    (PORTUGUESE_EXCLUSIVE_DIACRITIC_REGEX.test(mainTextWithoutParens) ||
-      (isBackSideOfCard && isUnmistakablyPortugueseTranslation(mainTextWithoutParens)))
-  ) {
-    return { text: enhanceTextForNaturalIntonation(plainText, 'pt-BR'), lang: 'pt-BR' };
+  if (deckBaseLang !== 'pt') {
+    const targetFace = card ? resolveAutoPlayFace(card, deck) : 'front';
+    const isPortuguesePromptSide =
+      (isFrontSideOfCard && targetFace === 'back') ||
+      (isBackSideOfCard &&
+        targetFace === 'front' &&
+        (isUnmistakablyPortugueseTranslation(mainTextWithoutParens) ||
+          (deckBaseLang === 'en' &&
+            scoreTextAsPortuguese(mainTextWithoutParens) >
+              scoreTextAsEnglish(mainTextWithoutParens) &&
+            scoreTextAsPortuguese(mainTextWithoutParens) >= 2.5)));
+
+    if (
+      PORTUGUESE_EXCLUSIVE_DIACRITIC_REGEX.test(mainTextWithoutParens) ||
+      isPortuguesePromptSide
+    ) {
+      return { text: enhanceTextForNaturalIntonation(plainText, 'pt-BR'), lang: 'pt-BR' };
+    }
   }
 
   return {
