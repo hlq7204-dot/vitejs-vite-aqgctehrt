@@ -22,16 +22,9 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!--
-      Pareamento tipográfico:
-      • Plus Jakarta Sans → display (títulos, métricas e números de destaque)
-      • Inter (eixo óptico) → UI e leitura
-      • Noto Sans SC → fallback CJK para Hanzi (baixado sob demanda via unicode-range)
-      • JetBrains Mono → valores técnicos (velocidade de voz, digitação)
-    -->
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Plus+Jakarta+Sans:wght@500..800&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+SC:wght@400;500;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
     />
 
     <script>
@@ -124,21 +117,11 @@
     </script>
 
     <style>
-      :root {
-        --font-ui: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif;
-        --font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        --font-cjk: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Inter', sans-serif;
-        --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-      }
       html, body {
         margin: 0;
         padding: 0;
         background-color: var(--splash-bg, #0a0e14);
-        font-family: var(--font-ui);
-        font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
-        -webkit-font-smoothing: antialiased;
-        -moz-osx-font-smoothing: grayscale;
-        text-rendering: optimizeLegibility;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       }
       .app-boot-splash {
         min-height: 100vh;
@@ -147,17 +130,16 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 16px;
+        gap: 14px;
         background-color: var(--splash-bg, #0a0e14);
         color: var(--splash-muted, #8a93a5);
       }
       .app-boot-badge {
-        width: 52px;
-        height: 52px;
+        width: 48px;
+        height: 48px;
         border-radius: 16px;
         background: var(--splash-surface, rgba(255, 255, 255, 0.045));
         border: 1px solid var(--splash-border, rgba(255, 255, 255, 0.09));
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px -18px rgba(0, 0, 0, 0.6);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -173,7 +155,7 @@
       .app-boot-label {
         font-size: 12.5px;
         font-weight: 500;
-        letter-spacing: 0.005em;
+        letter-spacing: 0.01em;
         color: var(--splash-muted, #8a93a5);
       }
       @keyframes appBootSpin {
@@ -182,8 +164,8 @@
     </style>
 
     <script id="tailwind-cdn" src="https://cdn.tailwindcss.com"></script>
-    <script type="module" crossorigin src="/assets/index-C7Xr5OhZ.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-DqeeokKX.css">
+    <script type="module" crossorigin src="/assets/index-DMZwX1Nl.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BnnlNk-Z.css">
   </head>
   <body>
     <div id="root">

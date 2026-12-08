@@ -823,7 +823,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
             <form onSubmit={handleSaveCard} className="space-y-4">
               <RichTextEditor
                 label="Frente"
-                placeholder="Pergunta, palavra ou conceito..."
+                placeholder="Conteúdo da frente do cartão..."
                 value={newCardFront}
                 onChange={setNewCardFront}
               />
@@ -939,7 +939,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
               <div className="pt-3 border-t app-divider">
                 <RichTextEditor
                   label="Verso"
-                  placeholder="Resposta, tradução ou explicação..."
+                  placeholder="Conteúdo do verso do cartão..."
                   value={newCardBack}
                   onChange={setNewCardBack}
                 />
@@ -1223,7 +1223,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                     type="text"
                     value={deckSearchQuery}
                     onChange={(e) => setDeckSearchQuery(e.target.value)}
-                    placeholder="Buscar frente, verso, fonética ou gabarito..."
+                    placeholder="Buscar por termo ou título..."
                     className="app-input-inset w-full h-10 text-[13px] rounded-xl pl-10 pr-9"
                   />
                   {deckSearchQuery && (

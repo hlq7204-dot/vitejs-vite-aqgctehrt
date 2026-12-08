@@ -631,7 +631,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         type="text"
                         value={filterQuery}
                         onChange={(e) => setFilterQuery(e.target.value)}
-                        placeholder="Buscar baralho, coleção ou #tag..."
+                        placeholder="Buscar por termo ou título..."
                         className="app-input w-full h-9 text-xs sm:text-[13px] rounded-xl pl-9 pr-8"
                       />
                       {filterQuery && (

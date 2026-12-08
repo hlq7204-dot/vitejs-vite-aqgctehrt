@@ -200,7 +200,7 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
           >
             <RichTextEditor
               label="Frente"
-              placeholder=""
+              placeholder="Conteúdo da frente do cartão..."
               value={newCardFront}
               onChange={setNewCardFront}
             />
@@ -307,7 +307,7 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
             <div className="pt-3 border-t app-divider">
               <RichTextEditor
                 label="Verso"
-                placeholder=""
+                placeholder="Conteúdo do verso do cartão..."
                 value={newCardBack}
                 onChange={setNewCardBack}
               />

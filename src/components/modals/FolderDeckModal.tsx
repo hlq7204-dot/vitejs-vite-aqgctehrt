@@ -796,11 +796,7 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                       required
                       value={newItemName}
                       onChange={(e) => handleNameChange(e.target.value)}
-                      placeholder={
-                        modalType === 'folder'
-                          ? 'Ex: Mandarim HSK, Concurso, Faculdade...'
-                          : 'Ex: Vocabulário Mandarim, Frases...'
-                      }
+                      placeholder="Digite o nome da pasta ou baralho..."
                       className="app-input-inset w-full h-10 rounded-xl px-3.5 text-[13.5px]"
                     />
                   </div>
@@ -916,8 +912,8 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                         onChange={(e) => setIconQuery(e.target.value)}
                         placeholder={
                           pickerTab === 'emojis'
-                            ? 'Buscar emoji (ex: brasil, mandarim, direito, livro, foco)...'
-                            : 'Buscar ícone (ex: xadrez, direito, código, caligrafia, prisma)...'
+                            ? 'Buscar emoji por nome ou tema...'
+                            : 'Buscar ícone por nome ou tema...'
                         }
                         className="app-input w-full h-9 rounded-xl pl-8 pr-8 text-xs"
                       />
@@ -1175,7 +1171,7 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                         maxLength={20}
                         value={newItemBadge}
                         onChange={(e) => setNewItemBadge(e.target.value)}
-                        placeholder="Ex: Edital 2026, HSK 3, C1..."
+                        placeholder="Digite uma etiqueta curta opcional..."
                         className="app-input w-full h-9 rounded-xl px-3 text-xs"
                       />
                       <div className="flex flex-wrap gap-1">

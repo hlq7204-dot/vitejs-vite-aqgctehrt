@@ -303,7 +303,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="text"
                   value={learningStepsInput}
                   onChange={(e) => setLearningStepsInput(e.target.value)}
-                  placeholder="Ex: 1, 10"
+                  placeholder="Etapas em minutos separadas por vírgula..."
                   className="app-input w-full h-9 rounded-xl px-3 text-xs sm:text-sm font-mono"
                 />
               </div>
