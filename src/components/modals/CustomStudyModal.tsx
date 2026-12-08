@@ -124,20 +124,24 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
       onClick={onClose}
     >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Estudo Personalizado"
-        className="app-modal app-card-sheen rounded-[22px] w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
+        className="app-modal app-card-sheen rounded-[22px] w-full max-w-2xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto custom-scrollbar"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Cabeçalho fixo */}
-        <div className="shrink-0 px-5 sm:px-6 pt-5 sm:pt-6 pb-4 border-b app-divider flex items-start justify-between gap-4">
+        {/* Cabeçalho */}
+        <div className="flex items-start justify-between gap-4 mb-5">
           <div className="flex items-center gap-3">
-            <div className="app-icon-badge w-10 h-10">
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent-primary)',
+                borderColor: 'var(--accent-border)',
+              }}
+            >
               <SlidersHorizontal className="w-[18px] h-[18px]" />
             </div>
             <div>
-              <h3 className="app-modal-title text-[18px] sm:text-[20px]">
+              <h3 className="text-[19px] sm:text-[21px] font-semibold t-main tracking-[-0.02em] leading-tight">
                 Estudo Personalizado
               </h3>
               <p className="text-xs t-muted mt-0.5">
@@ -156,8 +160,7 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={onStart} className="flex flex-col flex-1 min-h-0">
-          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-5 sm:px-6 py-4 space-y-5">
+        <form onSubmit={onStart} className="space-y-5">
           {/* 1. Modos de Treino */}
           <div>
             <div className="app-eyebrow mb-2.5">Objetivo da Sessão</div>
@@ -183,7 +186,7 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
                       <div className="text-[13px] font-semibold t-main truncate">
                         {p.label}
                       </div>
-                      <div className="text-[11.5px] t-muted leading-snug line-clamp-2 mt-0.5">
+                      <div className="text-[11.5px] t-muted truncate">
                         {p.desc}
                       </div>
                     </div>
@@ -342,16 +345,14 @@ export const CustomStudyModal: React.FC<CustomStudyModalProps> = ({
             </div>
           </div>
 
-          </div>
-
-          {/* Rodapé fixo com Contador + Ações */}
-          <div className="shrink-0 px-5 sm:px-6 py-4 border-t app-divider flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          {/* Rodapé com Contador + Ações */}
+          <div className="pt-4 border-t app-divider flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div className="px-3 py-2 rounded-xl app-inset border flex items-center justify-between sm:justify-start gap-2.5">
               <span className="text-xs font-medium t-muted">
                 Disponíveis:
               </span>
               <span
-                className={`app-chip tabular-nums ${
+                className={`app-chip ${
                   matchedCardsCount > 0 ? 'chip-review' : 'chip-learn'
                 }`}
               >

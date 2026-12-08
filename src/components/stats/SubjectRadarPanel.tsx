@@ -260,7 +260,7 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
               </button>
             )}
             <div className="min-w-0">
-              <h3 className="dash-section-title flex items-center gap-2">
+              <h3 className="t-main font-semibold text-[16px] tracking-[-0.015em] flex items-center gap-2">
                 <Compass className="w-4 h-4 shrink-0 t-accent-strong" />
                 <span className="truncate">Raio-X por Disciplina</span>
               </h3>

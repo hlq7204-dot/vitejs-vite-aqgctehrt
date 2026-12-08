@@ -516,11 +516,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <div className="relative z-30 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-[12.5px] font-medium t-muted tabular-nums">
+            <p className="text-[13px] font-medium t-muted">
               Análise FSRS · {targetCards.length}{' '}
               {targetCards.length === 1 ? 'cartão' : 'cartões'} no escopo
             </p>
-            <h1 className="dash-greeting mt-1 text-[28px] sm:text-[34px] flex items-center gap-2.5">
+            <h1 className="mt-1 text-[30px] sm:text-[34px] font-semibold t-main tracking-[-0.03em] leading-[1.1] flex items-center gap-2.5">
               Desempenho
             </h1>
           </div>
@@ -1072,7 +1072,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
         <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col justify-between gap-5 animate-pop delay-300">
           <div className="flex justify-between items-center gap-2">
-            <h3 className="dash-section-title flex items-center gap-2">
+            <h3 className="t-main font-semibold flex items-center gap-2 text-[16px] tracking-[-0.015em]">
               <BarChart2 className="w-4 h-4 text-purple-400" /> Dificuldade
             </h3>
             <div className="flex items-center gap-2">
@@ -1127,10 +1127,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       </span>
                     </div>
                   </div>
-                  <div
-                    className="w-full h-1.5 rounded-full overflow-hidden"
-                    style={{ backgroundColor: 'var(--ring-track)' }}
-                  >
+                  <div className="w-full h-2 app-inset rounded-full overflow-hidden border app-divider">
                     <div
                       className={`h-full ${b.color} rounded-full transition-all duration-700`}
                       style={{
@@ -1146,7 +1143,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
         <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col justify-between gap-5 animate-pop delay-300">
           <div className="flex justify-between items-center gap-2">
-            <h3 className="dash-section-title flex items-center gap-2">
+            <h3 className="t-main font-semibold flex items-center gap-2 text-[16px] tracking-[-0.015em]">
               <Target className="w-4 h-4 text-rose-400" /> Respostas
             </h3>
             <span className="text-xs font-medium t-muted tabular-nums">
@@ -1263,7 +1260,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       {/* BASE: HISTÓRICO DE VOLUME & SAÚDE DA MEMÓRIA */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
         <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col min-h-[320px] animate-pop delay-400">
-          <h3 className="dash-section-title flex items-center gap-2 mb-4">
+          <h3 className="t-main font-semibold flex items-center gap-2 text-[16px] tracking-[-0.015em] mb-4">
             <CalendarDays className="w-4 h-4 t-muted" /> Histórico de Volume
           </h3>
 
@@ -1387,7 +1384,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
         <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col justify-between min-h-[320px] animate-pop delay-400">
           <div className="flex justify-between items-center mb-4">
-            <h3 className="dash-section-title flex items-center gap-2">
+            <h3 className="t-main font-semibold flex items-center gap-2 text-[16px] tracking-[-0.015em]">
               <PieChart className="w-4 h-4 text-emerald-400" /> Saúde da Memória
             </h3>
             <span className="text-xs font-medium t-muted tabular-nums">
@@ -1436,10 +1433,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       </span>
                     </div>
                   </div>
-                  <div
-                    className="w-full h-1.5 rounded-full overflow-hidden"
-                    style={{ backgroundColor: 'var(--ring-track)' }}
-                  >
+                  <div className="w-full h-2 app-inset rounded-full overflow-hidden border app-divider">
                     <div
                       className={`h-full ${tier.color} rounded-full transition-all duration-1000`}
                       style={{

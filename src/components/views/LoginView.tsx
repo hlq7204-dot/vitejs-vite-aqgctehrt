@@ -97,10 +97,19 @@ export const LoginView: React.FC<LoginViewProps> = ({
       {/* Barra superior discreta */}
       <header className="relative z-20 w-full max-w-[1040px] mx-auto px-5 sm:px-8 pt-5 sm:pt-7 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <span className="app-brand-mark" style={{ width: 34, height: 34 }}>
+          <div
+            className="w-9 h-9 rounded-xl flex items-center justify-center border shrink-0"
+            style={{
+              backgroundColor: 'var(--accent-soft)',
+              color: 'var(--accent-primary)',
+              borderColor: 'var(--accent-border)',
+            }}
+          >
             <BrainCircuit className="w-[18px] h-[18px]" />
+          </div>
+          <span className="text-[14.5px] font-semibold t-main tracking-[-0.015em]">
+            Painel de Estudos
           </span>
-          <span className="app-brand-name">Painel de Estudos</span>
         </div>
 
         <div ref={themeMenuRef} className="relative">
@@ -111,12 +120,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
             aria-expanded={isThemeOpen}
             title="Escolher aparência"
           >
+            <Palette className="w-3.5 h-3.5 t-muted" />
             <span
-              className="app-theme-swatch"
-              style={{ width: 16, height: 16, borderRadius: 5, background: currentThemeObj.swatch }}
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: currentThemeObj.dotColor }}
             />
             <span className="hidden sm:inline t-sec">{currentThemeObj.label}</span>
-            <Palette className="w-3.5 h-3.5 t-muted" />
           </button>
 
           {isThemeOpen && (
@@ -169,10 +178,17 @@ export const LoginView: React.FC<LoginViewProps> = ({
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-10">
         <div className="w-full max-w-[432px] vivid-card app-hero-card app-card-sheen rounded-[24px] p-6 sm:p-8 border space-y-6 animate-pop">
           <div className="space-y-2.5 text-center">
-            <div className="app-icon-badge w-12 h-12 rounded-2xl mx-auto">
+            <div
+              className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center border"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent-primary)',
+                borderColor: 'var(--accent-border)',
+              }}
+            >
               <BrainCircuit className="w-6 h-6" />
             </div>
-            <h1 className="app-page-title text-[24px] sm:text-[26px]">
+            <h1 className="text-[24px] sm:text-[26px] font-semibold t-main tracking-[-0.025em] leading-tight">
               Bem-vindo de volta
             </h1>
             <p className="text-[13.5px] t-muted leading-relaxed">

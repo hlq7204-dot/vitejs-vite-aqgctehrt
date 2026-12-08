@@ -37,28 +37,6 @@ import {
 } from '../../utils/speech';
 import { ColoredPinyin } from '../ui/ColoredPinyin';
 
-const getReviewTextClass = (html?: string): string => {
-  if (!html) return 'review-text';
-  const plain = html
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const hasCjk = /[\u3400-\u4dbf\u4e00-\u9fff]/.test(plain);
-  const hasLongLatin = /[a-zA-ZÀ-ÿ]{14,}/.test(plain);
-  const hasRichBlocks = /<(ul|ol|li|table|pre)\b/i.test(html);
-  if (hasCjk && !hasRichBlocks && !hasLongLatin && plain.length <= 12) {
-    return 'review-text is-hanzi';
-  }
-  if (plain.length > 145 || hasRichBlocks) {
-    return 'review-text is-dense';
-  }
-  if (plain.length > 52) {
-    return 'review-text is-long';
-  }
-  return 'review-text';
-};
-
 interface FinishedViewProps {
   reviewedCount: number;
   onFinish: () => void;
@@ -74,10 +52,12 @@ export const FinishedView: React.FC<FinishedViewProps> = ({
         <Sparkles className="w-8 h-8" />
       </div>
       <span className="app-eyebrow mb-2">Sessão finalizada</span>
-      <h1 className="app-page-title text-[26px] mb-2">Sessão Concluída!</h1>
+      <h1 className="text-[26px] font-semibold t-main tracking-[-0.025em] mb-2">
+        Sessão Concluída!
+      </h1>
       <p className="text-sm t-muted mb-8">
         Você revisou{' '}
-        <span className="app-num font-semibold t-main">{reviewedCount}</span>{' '}
+        <span className="font-semibold t-main tabular-nums">{reviewedCount}</span>{' '}
         {reviewedCount === 1 ? 'cartão' : 'cartões'} nesta sessão.
       </p>
       <button
@@ -453,14 +433,14 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
 
     return (
       <div
-        className="audio-cluster shrink-0"
+        className="flex items-center gap-1.5"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Seletor granular de velocidade no desktop (0.6x / 0.8x / 1.0x / 1.25x) */}
         {(onSelectSpeechRate || onToggleSpeechRate) && (
           <>
             <div
-              className="hidden sm:inline-flex items-center gap-0.5"
+              className="hidden sm:inline-flex items-center gap-0.5 p-0.5 rounded-lg glass-segment"
               role="group"
               aria-label="Velocidade da voz"
             >
@@ -471,7 +451,11 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                     key={spd}
                     type="button"
                     onClick={() => handleSpeedPick(spd)}
-                    className={`audio-seg-btn ${active ? 'is-active' : ''}`}
+                    className={`h-7 px-2 rounded-md text-[11px] font-mono font-semibold transition-all tabular-nums ${
+                      active
+                        ? 'glass-segment-active'
+                        : 't-muted app-row-hover border border-transparent'
+                    }`}
                     title={`Velocidade ${formatSpeedLabel(spd)} (salva neste baralho)`}
                   >
                     {formatSpeedLabel(spd)}
@@ -487,13 +471,17 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                 onClick={() =>
                   setActiveMenuId(isSpeedMenuOpen ? null : speedMenuKey)
                 }
-                className={`audio-seg-btn ${speechRate !== 1.0 ? 'is-active' : ''}`}
+                className={`h-8 px-2 rounded-lg border text-[11px] font-mono font-semibold transition-all tabular-nums ${
+                  speechRate !== 1.0
+                    ? 'glass-segment-active'
+                    : 'app-btn-soft'
+                }`}
                 title="Velocidade da voz"
               >
                 {formatSpeedLabel(speechRate)}
               </button>
               {isSpeedMenuOpen && (
-                <div className="absolute right-0 top-full mt-2 w-28 app-menu rounded-xl overflow-hidden z-50 p-1">
+                <div className="absolute right-0 top-full mt-1.5 w-28 app-menu rounded-xl overflow-hidden z-50 p-1">
                   {SPEECH_SPEED_OPTIONS.map((spd) => {
                     const active = Math.abs(speechRate - spd) < 0.05;
                     return (
@@ -501,7 +489,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                         key={spd}
                         type="button"
                         onClick={() => handleSpeedPick(spd)}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold flex items-center justify-between transition-colors tabular-nums ${
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold flex items-center justify-between transition-colors ${
                           active ? 'glass-segment-active' : 'app-menu-item t-sec'
                         }`}
                       >
@@ -513,8 +501,6 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                 </div>
               )}
             </div>
-
-            <span className="audio-divider" aria-hidden="true" />
           </>
         )}
 
@@ -525,11 +511,15 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             setShadowingActive(true);
             speakCardText(textToRead, e, true, SHADOWING_SPEECH_RATE, face);
           }}
-          className={`audio-seg-btn ${isShadowPlaying ? 'is-shadowing' : ''}`}
+          className={`h-8 px-2 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 transition-all ${
+            isShadowPlaying
+              ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
+              : 'app-btn-soft'
+          }`}
           title="Shadowing lento 0.7x (atalho S)"
         >
           <Gauge className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden md:inline">0.7x</span>
+          <span className="hidden md:inline font-mono">0.7x</span>
         </button>
 
         {/* Ouvir / Repetir áudio na velocidade atual [R] */}
@@ -539,9 +529,10 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             setShadowingActive(false);
             speakCardText(textToRead, e, false, null, face);
           }}
-          className={`audio-play-btn ${
-            isSpeaking && !shadowingActive ? 'is-playing' : ''
+          className={`app-icon-btn ${
+            isSpeaking && !shadowingActive ? 'is-active' : ''
           }`}
+          style={{ width: 32, height: 32, borderRadius: 9 }}
           title={
             face === 'back'
               ? 'Ouvir áudio do verso (atalho R)'
@@ -549,7 +540,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
           }
         >
           {isSpeaking && !shadowingActive ? (
-            <VolumeX className="w-4 h-4" />
+            <VolumeX className="w-4 h-4 t-accent-strong" />
           ) : (
             <Volume2 className="w-4 h-4" />
           )}
@@ -563,17 +554,27 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
       className="flex flex-col items-center justify-center gap-4 my-2 animate-in fade-in duration-200"
       onClick={(e) => e.stopPropagation()}
     >
-      <button
-        type="button"
-        onClick={(e) => {
-          setShadowingActive(false);
-          speakCardText(currentCard.front, e, true, null, 'front');
-        }}
-        className={`review-listen-btn ${isSpeaking ? 'is-speaking' : ''}`}
-        title="Ouvir pronúncia (atalho R)"
-      >
-        <Volume2 className="w-9 h-9" />
-      </button>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={(e) => {
+            setShadowingActive(false);
+            speakCardText(currentCard.front, e, true, null, 'front');
+          }}
+          className={`w-24 h-24 rounded-full flex items-center justify-center border-2 transition-all active:scale-95 shadow-xl ${
+            isSpeaking ? 'animate-pulse' : ''
+          }`}
+          style={{
+            backgroundColor: 'var(--accent-soft)',
+            borderColor: 'var(--accent-border)',
+            color: 'var(--accent-primary)',
+            boxShadow: '0 12px 32px -12px var(--accent-glow)',
+          }}
+          title="Ouvir pronúncia (atalho R)"
+        >
+          <Volume2 className="w-10 h-10" />
+        </button>
+      </div>
       <span className="app-chip app-chip-accent px-3 h-7 rounded-full">
         {subtitle}
       </span>
@@ -584,9 +585,9 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             setShadowingActive(false);
             speakCardText(currentCard.front, e, true, null, 'front');
           }}
-          className="review-toggle tabular-nums"
+          className="app-btn-soft h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5"
         >
-          <Volume2 className="w-3.5 h-3.5" /> Repetir ({formatSpeedLabel(speechRate)})
+          <Volume2 className="w-3 h-3" /> Repetir ({formatSpeedLabel(speechRate)})
         </button>
         <button
           type="button"
@@ -594,9 +595,9 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             setShadowingActive(true);
             speakCardText(currentCard.front, e, true, SHADOWING_SPEECH_RATE, 'front');
           }}
-          className="review-toggle"
+          className="app-btn-soft h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5"
         >
-          <Gauge className="w-3.5 h-3.5" /> Lento 0.7x
+          <Gauge className="w-3 h-3" /> Lento 0.7x
         </button>
       </div>
     </div>
@@ -611,7 +612,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
 
     return (
       <div
-        className="flex flex-col items-center gap-3 mt-2"
+        className="flex flex-col items-center gap-2.5 mt-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex flex-wrap items-center justify-center gap-2">
@@ -619,7 +620,9 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             <button
               type="button"
               onClick={() => setShowPhonetic((prev) => !prev)}
-              className={`review-toggle ${showPhonetic ? 'is-on' : ''}`}
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold border transition-all ${
+                showPhonetic ? 'glass-segment-active' : 'app-btn-soft'
+              }`}
             >
               {showPhonetic ? (
                 <>
@@ -637,7 +640,11 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             <button
               type="button"
               onClick={() => setShowHint((prev) => !prev)}
-              className={`review-toggle ${showHint ? 'is-hint-on' : ''}`}
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold border transition-all ${
+                showHint
+                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
+                  : 'app-btn-soft'
+              }`}
             >
               <HelpCircle className="w-3.5 h-3.5" />
               {showHint ? 'Ocultar Dica' : 'Ver Dica'}
@@ -647,8 +654,8 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
 
         {hasPhonetic && showPhonetic && (
           <div
-            className={`review-phonetic animate-in fade-in duration-150 ${
-              colorPinyinTones ? 'is-toned' : ''
+            className={`px-4 py-2 rounded-xl font-mono text-base sm:text-lg text-center animate-in fade-in duration-150 ${
+              colorPinyinTones ? 'app-inset border' : 'glass-pill-accent'
             }`}
           >
             <ColoredPinyin
@@ -659,9 +666,11 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
         )}
 
         {hasHint && showHint && (
-          <div className="review-note animate-in fade-in duration-150 text-center">
-            <span className="review-note-label justify-center">Dica</span>
-            <p className="t-main">{currentCard.hint}</p>
+          <div className="max-w-xl px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs sm:text-[13px] t-main text-center animate-in fade-in duration-150">
+            <strong className="uppercase text-[10px] tracking-wider text-amber-400 block mb-0.5">
+              Dica
+            </strong>
+            {currentCard.hint}
           </div>
         )}
       </div>
@@ -724,12 +733,12 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
 
   return (
     <div
-      className="w-full max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8 min-h-screen flex flex-col pt-3 sm:pt-5 pb-4 sm:pb-6"
+      className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 min-h-screen flex flex-col pt-3 sm:pt-5 pb-4 sm:pb-5"
       onClick={() => setActiveMenuId(null)}
     >
       {/* ===================== BARRA SUPERIOR DE PROGRESSO ===================== */}
-      <div className="review-column flex items-center justify-between mb-3.5 sm:mb-4 gap-3 sm:gap-4 shrink-0">
-        <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center justify-between mb-3 sm:mb-4 gap-3 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={onExit}
@@ -742,7 +751,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             type="button"
             onClick={handleUndo}
             disabled={!canUndo}
-            className={`h-8 px-2.5 rounded-[10px] transition-all flex items-center gap-1.5 text-xs font-semibold ${
+            className={`h-9 px-2.5 rounded-[10px] transition-all flex items-center gap-1.5 text-xs font-semibold ${
               canUndo
                 ? 'app-btn-soft t-accent'
                 : 'opacity-40 cursor-not-allowed t-faint'
@@ -754,8 +763,8 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
           </button>
         </div>
 
-        <div className="flex-grow max-w-xl">
-          <div className="app-progress" style={{ height: 5 }}>
+        <div className="flex-grow max-w-2xl">
+          <div className="app-progress" style={{ height: 6 }}>
             <div
               className="app-progress-bar"
               style={{ width: `${progress}%` }}
@@ -763,22 +772,22 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
           </div>
         </div>
 
-        <span className="review-counter shrink-0">
+        <span className="app-chip shrink-0">
           {currentCardIndex + 1} / {reviewQueue.length}
         </span>
       </div>
 
       {/* ===================== PALCO DO FLASHCARD ===================== */}
-      <div className="flex-grow flex flex-col justify-center items-center w-full">
+      <div
+        className="flex-grow flex flex-col justify-center items-center w-full"
+        style={{ perspective: '1400px' }}
+      >
         {type === 'standard' && (
-          <div
-            key={currentCard.id}
-            className="review-column animate-slide-right"
-            style={{ perspective: '1400px' }}
-          >
+          <div key={currentCard.id} className="w-full animate-slide-right">
             <div
-              className="review-flipper h-[clamp(390px,64vh,640px)] sm:h-[clamp(440px,66vh,680px)] cursor-pointer"
+              className="relative w-full h-[64vh] sm:h-[68vh] min-h-[380px] max-h-[700px] cursor-pointer transition-transform duration-500"
               style={{
+                transformStyle: 'preserve-3d',
                 transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
               }}
               onClick={handlePrimaryCardAdvance}
@@ -786,15 +795,17 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
               {/* FRENTE (PERGUNTA) */}
               <div
                 aria-hidden={isFlipped}
-                className="review-face"
+                className="absolute inset-0 w-full h-full vivid-card app-card-sheen rounded-[24px] border flex flex-col"
                 style={{
+                  backfaceVisibility: 'hidden',
+                  WebkitBackfaceVisibility: 'hidden',
                   pointerEvents: isFlipped ? 'none' : 'auto',
                   zIndex: isFlipped ? 0 : 2,
                 }}
               >
-                <div className="review-face-head">
-                  <div className="review-chip-row">
-                    <span className="review-face-pill">
+                <div className="px-5 sm:px-6 py-3.5 border-b app-divider flex justify-between items-center gap-3">
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
+                    <span className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full app-inset border text-[10.5px] font-semibold uppercase tracking-[0.08em] t-muted">
                       <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60" />
                       Pergunta
                     </span>
@@ -823,7 +834,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                       </span>
                     ))}
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     {renderAudioControls(currentCard.front || '', 'front', 'front')}
                     <div
                       className="relative"
@@ -849,8 +860,8 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                   </div>
                 </div>
 
-                <div className="review-face-body custom-scrollbar">
-                  <div className="review-face-body-inner">
+                <div className="flex-grow overflow-y-auto custom-scrollbar relative">
+                  <div className="min-h-full flex flex-col justify-center items-center p-7 sm:p-12 gap-4">
                     {isAudioOnly ? (
                       renderAudioOnlyFrontBlock()
                     ) : isAudioLayerOnly ? (
@@ -862,13 +873,15 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                     ) : (
                       <>
                         <div
-                          className={`${getReviewTextClass(renderedFrontHtml)} anki-content animate-in fade-in duration-200`}
+                          className="w-full max-w-3xl text-[24px] sm:text-[32px] lg:text-[36px] font-medium t-main leading-[1.35] tracking-[-0.015em] text-center anki-content break-words animate-in fade-in duration-200"
                           dangerouslySetInnerHTML={{ __html: renderedFrontHtml }}
                         />
                         {isPhoneticLayerRevealed && frontParts.effectivePhonetic && (
                           <div
-                            className={`review-phonetic animate-in fade-in duration-200 ${
-                              colorPinyinTones ? 'is-toned' : ''
+                            className={`px-4 py-2 rounded-xl font-mono text-base sm:text-xl text-center animate-in fade-in duration-200 ${
+                              colorPinyinTones
+                                ? 'app-inset border'
+                                : 'glass-pill-accent'
                             }`}
                             onClick={(e) => e.stopPropagation()}
                           >
@@ -884,7 +897,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                   </div>
                 </div>
 
-                <div className="review-face-foot">
+                <div className="px-5 py-2.5 border-t app-divider flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11.5px] t-faint">
                   {(() => {
                     const nextStage =
                       isProgressiveActive && safeRevealStep < frontStages.length - 1
@@ -924,29 +937,49 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                 </div>
               </div>
 
-              {/* VERSO (RESPOSTA — alinhamento geométrico idêntico à frente) */}
+              {/* VERSO (RESPOSTA — com diferenciação visual sutil por acento) */}
               <div
                 aria-hidden={!isFlipped}
-                className="review-face review-face-back"
+                className="absolute inset-0 w-full h-full vivid-card rounded-[24px] border flex flex-col"
                 style={{
+                  backfaceVisibility: 'hidden',
+                  WebkitBackfaceVisibility: 'hidden',
+                  transform: 'rotateY(180deg)',
                   pointerEvents: isFlipped ? 'auto' : 'none',
                   zIndex: isFlipped ? 2 : 0,
+                  borderColor: 'var(--accent-border)',
+                  boxShadow:
+                    'inset 0 2px 0 var(--accent-primary), var(--card-shadow)',
                 }}
               >
-                <div className="review-face-head">
-                  <div className="review-chip-row">
-                    <span className="review-face-pill is-answer">
-                      <span
-                        className="w-1.5 h-1.5 rounded-full"
-                        style={{
-                          backgroundColor: 'var(--accent-primary)',
-                          boxShadow: '0 0 8px var(--accent-glow)',
-                        }}
-                      />
-                      Resposta
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                <div
+                  className="pointer-events-none absolute inset-0 rounded-[24px] overflow-hidden"
+                  aria-hidden="true"
+                >
+                  <div
+                    className="w-full h-full"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, var(--accent-soft) 0%, transparent 32%), radial-gradient(520px circle at 100% 0%, var(--accent-soft) 0%, transparent 62%)',
+                    }}
+                  />
+                </div>
+
+                <div
+                  className="relative z-10 px-5 sm:px-6 py-3.5 border-b flex justify-between items-center gap-3"
+                  style={{ borderColor: 'var(--accent-border)' }}
+                >
+                  <span className="glass-pill-accent inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[10.5px] font-semibold uppercase tracking-[0.08em]">
+                    <span
+                      className="w-1.5 h-1.5 rounded-full"
+                      style={{
+                        backgroundColor: 'var(--accent-primary)',
+                        boxShadow: '0 0 8px var(--accent-glow)',
+                      }}
+                    />
+                    Resposta
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
                     {renderAudioControls(currentCard.back || '', 'back', 'back')}
                     <div
                       className="relative"
@@ -986,15 +1019,15 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                   </div>
                 </div>
 
-                <div className="review-face-body custom-scrollbar">
-                  <div className="review-face-body-inner">
+                <div className="relative z-0 flex-grow overflow-y-auto custom-scrollbar">
+                  <div className="min-h-full flex flex-col justify-center items-center p-7 sm:p-12 gap-5">
                     {isAudioOnly && (
                       <div className="w-full max-w-2xl app-inset border rounded-2xl px-4 py-3 text-center">
-                        <span className="app-eyebrow block mb-1.5">
+                        <span className="app-eyebrow block mb-1">
                           Texto do Áudio
                         </span>
                         <div
-                          className="text-lg sm:text-xl t-main font-semibold anki-content break-words font-cjk"
+                          className="text-lg sm:text-xl t-main font-semibold anki-content break-words"
                           dangerouslySetInnerHTML={{
                             __html: renderedFrontHtml,
                           }}
@@ -1004,10 +1037,11 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
 
                     {currentCard.phonetic && (
                       <div
-                        className={`review-phonetic ${
-                          colorPinyinTones ? 'is-toned' : ''
+                        className={`px-4 py-1.5 rounded-xl font-mono text-base sm:text-lg text-center ${
+                          colorPinyinTones
+                            ? 'app-inset border'
+                            : 'glass-pill-accent'
                         }`}
-                        onClick={(e) => e.stopPropagation()}
                       >
                         <ColoredPinyin
                           text={currentCard.phonetic}
@@ -1017,7 +1051,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                     )}
 
                     <div
-                      className={`${getReviewTextClass(renderedBackHtml)} anki-content`}
+                      className="w-full max-w-3xl text-[24px] sm:text-[32px] lg:text-[36px] font-medium t-main leading-[1.35] tracking-[-0.015em] text-center anki-content break-words"
                       dangerouslySetInnerHTML={{
                         __html: renderedBackHtml,
                       }}
@@ -1025,14 +1059,14 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
 
                     {currentCard.mnemonic && (
                       <div
-                        className="review-note mt-1"
+                        className="w-full max-w-2xl mt-2 px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 t-main text-xs sm:text-[13px] text-left"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <div className="review-note-label">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-400 mb-1">
                           <Lightbulb className="w-3.5 h-3.5" /> Mnemônico /
                           Observação
                         </div>
-                        <p className="whitespace-pre-line">
+                        <p className="whitespace-pre-line leading-relaxed t-sec">
                           {currentCard.mnemonic}
                         </p>
                       </div>
@@ -1040,7 +1074,10 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                   </div>
                 </div>
 
-                <div className="review-face-foot">
+                <div
+                  className="relative z-10 px-5 py-2.5 border-t flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11.5px] t-muted"
+                  style={{ borderColor: 'var(--accent-border)' }}
+                >
                   <span className="sm:hidden">Avalie sua resposta abaixo</span>
                   <span className="hidden sm:inline-flex items-center gap-1.5">
                     <span>Avalie abaixo ou pressione</span>
@@ -1066,14 +1103,14 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
         {type !== 'standard' && (
           <div
             key={currentCard.id}
-            className="review-column vivid-card app-card-sheen rounded-[24px] border flex flex-col min-h-[420px] sm:min-h-[500px] max-h-[74vh] animate-slide-right relative"
+            className="w-full vivid-card app-card-sheen rounded-[24px] border flex flex-col min-h-[440px] sm:min-h-[520px] max-h-[76vh] animate-slide-right relative"
           >
             <div
-              className="review-face-head"
+              className="flex items-center justify-between px-5 sm:px-6 py-4 border-b app-divider gap-3"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="review-chip-row">
-                <span className="review-face-pill">
+              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                <span className="app-eyebrow">
                   {type === 'choice'
                     ? 'Múltipla Escolha'
                     : type === 'tf'
@@ -1091,7 +1128,7 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                   </span>
                 ))}
               </div>
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 {(() => {
                   const visibleSpeech = getVisibleSideSpeech();
                   return renderAudioControls(
@@ -1122,12 +1159,12 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
             </div>
 
             <div className="overflow-y-auto custom-scrollbar flex-grow flex flex-col">
-              <div className="p-6 sm:p-8 border-b app-divider shrink-0 flex flex-col items-center gap-3">
+              <div className="p-6 sm:p-8 border-b app-divider shrink-0 flex flex-col items-center">
                 {isAudioOnly && !isFlipped ? (
                   renderAudioOnlyFrontBlock()
                 ) : (
                   <div
-                    className="review-text review-text-sm anki-content"
+                    className="text-xl sm:text-[26px] font-medium t-main leading-snug text-center anki-content break-words"
                     dangerouslySetInnerHTML={{ __html: renderedFrontHtml }}
                   />
                 )}
@@ -1136,8 +1173,10 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                 ) : (
                   currentCard.phonetic && (
                     <div
-                      className={`review-phonetic is-sm ${
-                        colorPinyinTones ? 'is-toned' : ''
+                      className={`mt-3 px-3.5 py-1 rounded-xl font-mono text-sm sm:text-base ${
+                        colorPinyinTones
+                          ? 'app-inset border'
+                          : 'glass-pill-accent'
                       }`}
                     >
                       <ColoredPinyin
@@ -1316,12 +1355,12 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
                   />
                 )}
                 {currentCard.mnemonic && (
-                  <div className="review-note max-w-none">
-                    <div className="review-note-label">
+                  <div className="px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs sm:text-[13px]">
+                    <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-amber-400 mb-0.5">
                       <Lightbulb className="w-3.5 h-3.5" /> Mnemônico /
                       Observação
                     </div>
-                    <p className="whitespace-pre-line">
+                    <p className="whitespace-pre-line t-sec">
                       {currentCard.mnemonic}
                     </p>
                   </div>
@@ -1333,48 +1372,76 @@ export const ReviewView: React.FC<ReviewViewProps> = ({
       </div>
 
       {/* ===================== RODAPÉ RESERVADO INTEGRADO (ALTURA FIXA: ZERO DESLOCAMENTO) ===================== */}
-      <div className="mt-3.5 sm:mt-4 w-full max-w-[700px] mx-auto h-[64px] sm:h-[68px] shrink-0 flex items-center justify-center">
+      <div className="mt-3 sm:mt-4 w-full max-w-[720px] mx-auto h-[60px] sm:h-[64px] shrink-0 flex items-center justify-center">
         {isFlipped ? (
           <div className="w-full grid grid-cols-4 gap-2 sm:gap-2.5 animate-in fade-in duration-200">
             <button
               type="button"
               onClick={() => handleAnswer(0)}
-              className={`rate-btn rate-again ${
-                interactiveSuggestedGrade === 0 ? 'is-suggested' : ''
+              className={`group/rate h-[56px] sm:h-[60px] px-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border rounded-[14px] font-semibold relative transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] flex flex-col items-center justify-center ${
+                interactiveSuggestedGrade === 0
+                  ? 'border-rose-400 ring-2 ring-rose-500/35'
+                  : 'border-rose-500/25 hover:border-rose-400/45'
               }`}
             >
-              <span className="rate-label">Errei</span>
-              <span className="rate-interval">{intervalLabels[0]}</span>
-              <kbd className="app-kbd rate-kbd hidden sm:inline-flex">1</kbd>
+              <span className="text-[13.5px] sm:text-[14.5px] leading-tight">
+                Errei
+              </span>
+              <span className="text-[11px] opacity-75 font-medium tabular-nums mt-0.5">
+                {intervalLabels[0]}
+              </span>
+              <kbd className="app-kbd absolute top-1.5 right-1.5 hidden sm:inline-flex opacity-75 group-hover/rate:opacity-100">
+                1
+              </kbd>
             </button>
             <button
               type="button"
               onClick={() => handleAnswer(1)}
-              className="rate-btn rate-hard"
+              className="group/rate h-[56px] sm:h-[60px] px-2.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/25 hover:border-amber-400/45 rounded-[14px] font-semibold relative transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] flex flex-col items-center justify-center"
             >
-              <span className="rate-label">Difícil</span>
-              <span className="rate-interval">{intervalLabels[1]}</span>
-              <kbd className="app-kbd rate-kbd hidden sm:inline-flex">2</kbd>
+              <span className="text-[13.5px] sm:text-[14.5px] leading-tight">
+                Difícil
+              </span>
+              <span className="text-[11px] opacity-75 font-medium tabular-nums mt-0.5">
+                {intervalLabels[1]}
+              </span>
+              <kbd className="app-kbd absolute top-1.5 right-1.5 hidden sm:inline-flex opacity-75 group-hover/rate:opacity-100">
+                2
+              </kbd>
             </button>
             <button
               type="button"
               onClick={() => handleAnswer(2)}
-              className={`rate-btn rate-good ${
-                interactiveSuggestedGrade === 2 ? 'is-suggested' : ''
+              className={`group/rate h-[56px] sm:h-[60px] px-2.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border rounded-[14px] font-semibold relative transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] flex flex-col items-center justify-center ${
+                interactiveSuggestedGrade === 2
+                  ? 'border-emerald-400 ring-2 ring-emerald-500/35'
+                  : 'border-emerald-500/25 hover:border-emerald-400/45'
               }`}
             >
-              <span className="rate-label">Bom</span>
-              <span className="rate-interval">{intervalLabels[2]}</span>
-              <kbd className="app-kbd rate-kbd hidden sm:inline-flex">3</kbd>
+              <span className="text-[13.5px] sm:text-[14.5px] leading-tight">
+                Bom
+              </span>
+              <span className="text-[11px] opacity-75 font-medium tabular-nums mt-0.5">
+                {intervalLabels[2]}
+              </span>
+              <kbd className="app-kbd absolute top-1.5 right-1.5 hidden sm:inline-flex opacity-75 group-hover/rate:opacity-100">
+                3
+              </kbd>
             </button>
             <button
               type="button"
               onClick={() => handleAnswer(3)}
-              className="rate-btn rate-easy"
+              className="group/rate h-[56px] sm:h-[60px] px-2.5 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/25 hover:border-sky-400/45 rounded-[14px] font-semibold relative transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] flex flex-col items-center justify-center"
             >
-              <span className="rate-label">Fácil</span>
-              <span className="rate-interval">{intervalLabels[3]}</span>
-              <kbd className="app-kbd rate-kbd hidden sm:inline-flex">4</kbd>
+              <span className="text-[13.5px] sm:text-[14.5px] leading-tight">
+                Fácil
+              </span>
+              <span className="text-[11px] opacity-75 font-medium tabular-nums mt-0.5">
+                {intervalLabels[3]}
+              </span>
+              <kbd className="app-kbd absolute top-1.5 right-1.5 hidden sm:inline-flex opacity-75 group-hover/rate:opacity-100">
+                4
+              </kbd>
             </button>
           </div>
         ) : type !== 'standard' ? (

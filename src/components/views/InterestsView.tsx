@@ -287,7 +287,7 @@ export const InterestsView: React.FC<InterestsViewProps> = ({
           <span className="app-eyebrow inline-flex items-center gap-1.5 mb-1.5">
             <Bookmark className="w-3.5 h-3.5 t-accent-strong" /> Lista pessoal
           </span>
-          <h1 className="dash-greeting text-[28px] sm:text-[34px]">
+          <h1 className="text-[24px] sm:text-[28px] font-semibold t-main tracking-[-0.025em] leading-tight">
             Interesses
           </h1>
           <p className="text-[13px] t-muted mt-1">
@@ -639,8 +639,8 @@ export const InterestsView: React.FC<InterestsViewProps> = ({
                   </div>
 
                   <h3
-                    className={`dash-item-title break-words ${
-                      isCompleted ? 't-muted line-through' : ''
+                    className={`text-[15px] font-semibold leading-snug break-words ${
+                      isCompleted ? 't-muted line-through' : 't-main'
                     }`}
                   >
                     {item.title}

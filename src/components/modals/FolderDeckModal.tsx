@@ -464,9 +464,6 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
       onClick={onClose}
     >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={modalType === 'folder' ? 'Coleção' : 'Baralho'}
         className="app-modal app-card-sheen rounded-[22px] w-full max-w-[920px] max-h-[92vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -474,7 +471,14 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
         <div className="shrink-0 px-5 sm:px-6 pt-4 sm:pt-5 pb-3 border-b app-divider flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="app-icon-badge w-9 h-9 sm:w-10 sm:h-10">
+              <div
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 border"
+                style={{
+                  backgroundColor: 'var(--accent-soft)',
+                  color: 'var(--accent-primary)',
+                  borderColor: 'var(--accent-border)',
+                }}
+              >
                 {modalType === 'folder' ? (
                   <FolderPlus className="w-[18px] h-[18px]" />
                 ) : (
@@ -482,7 +486,7 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                 )}
               </div>
               <div className="min-w-0">
-                <h3 className="app-modal-title text-[18px] sm:text-[20px] truncate">
+                <h3 className="text-[18px] sm:text-[20px] font-semibold t-main tracking-[-0.02em] leading-tight truncate">
                   {modalMode === 'edit' ? 'Personalizar ' : 'Criar '}
                   {modalType === 'folder' ? 'Coleção' : 'Baralho'}
                 </h3>
@@ -634,7 +638,7 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="dash-item-title truncate">
+                    <span className="font-semibold t-main text-[14.5px] md:text-[15px] leading-snug truncate">
                       <TextWithFlags
                         text={
                           newItemName.trim() ||
@@ -665,14 +669,13 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
 
                 {/* Barra de domínio, meta semanal e rodapé (compacta no mobile, completa no desktop) */}
                 <div className="hidden md:flex flex-col gap-2.5">
-                  <div className="space-y-1.5">
-                    <div className="dash-meter-label">
-                      <span>Domínio</span>
-                      <span className="dash-meter-value">78%</span>
-                    </div>
-                    <div className="app-progress app-progress-sm">
+                  <div className="flex items-center gap-2">
+                    <div className="app-progress flex-1" style={{ height: 4 }}>
                       <div className="app-progress-bar" style={{ width: '78%' }} />
                     </div>
+                    <span className="text-[10.5px] font-semibold t-sec tabular-nums">
+                      78%
+                    </span>
                   </div>
                   {previewWeeklyGoal > 0 && (
                     <div className="space-y-1">
@@ -692,7 +695,8 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                         className="w-full rounded-full overflow-hidden"
                         style={{
                           height: 3,
-                          backgroundColor: 'var(--ring-track)',
+                          backgroundColor: 'var(--bg-inset)',
+                          boxShadow: 'inset 0 0 0 1px var(--border-subtle)',
                         }}
                       >
                         <div
@@ -710,11 +714,11 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                       </div>
                     </div>
                   )}
-                  <div className="pt-2.5 border-t app-divider flex items-center justify-between gap-2">
-                    <span className="dash-item-meta">
+                  <div className="pt-2.5 border-t app-divider flex items-center justify-between gap-2 text-[11.5px] t-muted">
+                    <span>
                       {modalType === 'folder' ? '3 baralhos' : '42 cartões'}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold t-sec">
+                    <span className="inline-flex items-center gap-1 font-semibold t-sec">
                       <Play className="w-2.5 h-2.5 fill-current t-accent-strong" />
                       Estudar
                     </span>
@@ -1365,7 +1369,7 @@ export const FolderDeckModal: React.FC<FolderDeckModalProps> = ({
                           <span className="text-xs sm:text-[13px] font-medium t-main block">
                             Colorir tons do Pinyin
                           </span>
-                          <span className="text-[12px] block mt-0.5 space-x-1.5 tracking-[0.01em]">
+                          <span className="text-[11.5px] font-mono block mt-0.5 space-x-1.5">
                             <span className="pinyin-tone-1">mā</span>
                             <span className="pinyin-tone-2">má</span>
                             <span className="pinyin-tone-3">mǎ</span>

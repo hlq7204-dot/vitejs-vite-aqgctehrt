@@ -22,8 +22,6 @@ import {
   Check,
   Bookmark,
   Download,
-  Layers,
-  ChevronRight,
 } from 'lucide-react';
 import type { Folder } from '../types';
 import { AMBIENT_THEMES } from '../constants/themes';
@@ -51,7 +49,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       className="md:hidden fixed inset-x-0 bottom-0 z-[60] px-3 pointer-events-none"
       aria-label="Navegação principal"
     >
-      <div className="app-mobile-dock mb-safe mx-auto max-w-md rounded-[20px] p-1.5 flex items-center gap-1 pointer-events-auto">
+      <div className="app-mobile-dock mb-safe mx-auto max-w-md rounded-2xl p-1.5 flex items-center gap-1 pointer-events-auto">
         {tabs.map((tab) => {
           const IconComp = tab.Icon;
           const active = mainTab === tab.id;
@@ -61,19 +59,15 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               type="button"
               onClick={() => onSelectTab(tab.id)}
               aria-current={active ? 'page' : undefined}
-              className={`app-dock-item flex-1 flex flex-col items-center justify-center gap-1 py-2 rounded-[14px] ${
+              className={`app-dock-item flex-1 flex flex-col items-center justify-center gap-1 py-2 rounded-xl ${
                 active ? 'is-active' : ''
               }`}
             >
               <IconComp
-                className="w-[19px] h-[19px]"
-                strokeWidth={active ? 2.2 : 1.75}
+                className="w-5 h-5"
+                strokeWidth={active ? 2.2 : 1.8}
               />
-              <span
-                className={`text-[10.5px] leading-none tracking-[0.01em] ${
-                  active ? 'font-semibold' : 'font-medium'
-                }`}
-              >
+              <span className="text-[10.5px] font-semibold tracking-wide leading-none">
                 {tab.label}
               </span>
             </button>
@@ -122,7 +116,6 @@ export const Header: React.FC<HeaderProps> = ({
   currentView,
   mainTab,
   onSelectTab,
-  onHomeClick,
   folders = [],
   currentFolderId = null,
   onOpenFolder,
@@ -320,15 +313,13 @@ export const Header: React.FC<HeaderProps> = ({
         aria-label="Escolher tema"
       >
         {/* Cabeçalho fixo + filtro rápido */}
-        <div className="shrink-0 p-3 pb-2.5 border-b app-divider space-y-2.5">
-          <div className="flex items-center justify-between gap-2 px-0.5">
+        <div className="shrink-0 p-2.5 pb-2 border-b app-divider space-y-2">
+          <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2 min-w-0">
-              <Palette className="w-4 h-4 t-accent-strong shrink-0" />
-              <span className="font-display text-[14px] font-bold t-main tracking-[-0.02em]">
-                Aparência
-              </span>
+              <Palette className="w-4 h-4 t-muted shrink-0" />
+              <span className="text-[13px] font-semibold t-main">Aparência</span>
             </div>
-            <span className="app-chip app-chip-accent truncate max-w-[168px]">
+            <span className="app-chip app-chip-accent truncate max-w-[160px]">
               {currentThemeObj.label}
             </span>
           </div>
@@ -343,7 +334,7 @@ export const Header: React.FC<HeaderProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setThemeModeFilter(tab.id)}
-                className={`h-7 px-2 rounded-[6px] text-[11px] font-semibold transition-all whitespace-nowrap tabular-nums ${
+                className={`h-7 px-2 rounded-[6px] text-[11px] font-semibold transition-all whitespace-nowrap ${
                   themeModeFilter === tab.id
                     ? 'glass-segment-active'
                     : 't-muted app-row-hover border border-transparent'
@@ -443,43 +434,27 @@ export const Header: React.FC<HeaderProps> = ({
       />
 
       {/* ===================== BARRA SUPERIOR (CELULAR) ===================== */}
-      <header className="md:hidden sticky top-0 z-40 w-full app-topbar">
+      <header className="md:hidden sticky top-0 z-40 w-full app-sidebar border-b">
         <div className="h-14 px-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={onHomeClick}
-              className="flex items-center gap-2 rounded-xl pr-1 py-0.5 transition-opacity active:opacity-80 min-w-0"
-              title="Voltar para Biblioteca"
-            >
-              <span className="app-brand-mark">
-                <Layers className="w-4 h-4" />
-              </span>
-              <span className="app-brand-name hidden sm:inline truncate">
-                Estudos
-              </span>
-            </button>
+          <button
+            type="button"
+            onClick={() => onSelectTab('stats')}
+            className={`streak-chip h-9 pl-1 pr-3 ${isFlameLit ? 'is-lit' : ''}`}
+            title={streakTitle}
+          >
+            <span className="streak-flame w-7 h-7">
+              <Flame
+                className={`w-4 h-4 ${
+                  isFlameLit ? 'fill-current streak-flame-alive' : 'opacity-60'
+                }`}
+              />
+            </span>
+            <span className="tabular-nums text-[15px] font-semibold leading-none">
+              {displayStreak}
+            </span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => onSelectTab('stats')}
-              className={`streak-chip h-8 pl-1 pr-2.5 shrink-0 ${isFlameLit ? 'is-lit' : ''}`}
-              title={streakTitle}
-            >
-              <span className="streak-flame w-6 h-6">
-                <Flame
-                  className={`w-3.5 h-3.5 ${
-                    isFlameLit ? 'fill-current streak-flame-alive' : 'opacity-60'
-                  }`}
-                />
-              </span>
-              <span className="tabular-nums text-[13.5px] font-semibold leading-none">
-                {displayStreak}
-              </span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-0.5 shrink-0">
+          <div className="flex items-center gap-0.5">
             {canInstallPwa && onInstallPwa && (
               <button
                 type="button"
@@ -488,7 +463,7 @@ export const Header: React.FC<HeaderProps> = ({
                 title="Instalar App no dispositivo"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden xs:inline sm:inline">Instalar</span>
+                <span>Instalar App</span>
               </button>
             )}
 
@@ -497,58 +472,48 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={() => onCreateCollection(currentFolderId)}
                 className="app-icon-btn"
-                style={{ width: 34, height: 34 }}
                 title="Nova Coleção"
               >
-                <FolderPlus className="w-[16px] h-[16px]" />
+                <FolderPlus className="w-[17px] h-[17px]" />
               </button>
             )}
 
             {onSelectAmbientTheme && (
               <div ref={mobileThemeRef} className="relative">
-                {renderThemeTrigger('w-[34px] h-[34px]')}
+                {renderThemeTrigger()}
                 {renderThemePopover('fixed inset-x-3 top-16 mx-auto', true)}
               </div>
             )}
-
-            <span className="w-px h-4 app-divider-bg mx-1" aria-hidden="true" />
 
             <button
               type="button"
               onClick={onOpenCustomStudy}
               className="app-icon-btn"
-              style={{ width: 34, height: 34 }}
               title="Estudo Personalizado"
             >
-              <SlidersHorizontal className="w-[16px] h-[16px]" />
+              <SlidersHorizontal className="w-[17px] h-[17px]" />
             </button>
             {isImporting ? (
-              <span
-                className="app-icon-btn"
-                style={{ width: 34, height: 34, color: '#34d399' }}
-                title={importProgress || 'Importando...'}
-              >
-                <Loader2 className="w-[16px] h-[16px] animate-spin" />
+              <span className="app-icon-btn" style={{ color: '#34d399' }} title={importProgress || 'Importando...'}>
+                <Loader2 className="w-[17px] h-[17px] animate-spin" />
               </span>
             ) : (
               <button
                 type="button"
                 onClick={onTriggerFileImport}
                 className="app-icon-btn"
-                style={{ width: 34, height: 34 }}
                 title="Importar"
               >
-                <Upload className="w-[16px] h-[16px]" />
+                <Upload className="w-[17px] h-[17px]" />
               </button>
             )}
             <button
               type="button"
               onClick={onOpenSettings}
               className="app-icon-btn"
-              style={{ width: 34, height: 34 }}
               title="Configurações"
             >
-              <Settings className="w-[16px] h-[16px]" />
+              <Settings className="w-[17px] h-[17px]" />
             </button>
           </div>
         </div>
@@ -561,9 +526,9 @@ export const Header: React.FC<HeaderProps> = ({
         }`}
         aria-label="Barra lateral"
       >
-        {/* Topo: Identidade + Ofensiva + Recolher + Estudar */}
+        {/* Topo: Ofensiva + Recolher + Estudar */}
         {collapsed ? (
-          <div className="pt-3.5 pb-3 px-3 flex flex-col items-center gap-2.5">
+          <div className="pt-4 pb-3 px-3 flex flex-col items-center gap-2.5">
             <button
               type="button"
               onClick={() => setCollapsed(false)}
@@ -582,9 +547,9 @@ export const Header: React.FC<HeaderProps> = ({
               style={{ gap: 4 }}
               title={streakTitle}
             >
-              <span className="streak-flame w-6 h-6">
+              <span className="streak-flame w-7 h-7">
                 <Flame
-                  className={`w-3.5 h-3.5 ${
+                  className={`w-4 h-4 ${
                     isFlameLit ? 'fill-current streak-flame-alive' : 'opacity-60'
                   }`}
                 />
@@ -622,56 +587,41 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           </div>
         ) : (
-          <div className="pt-3.5 pb-3 px-3.5 space-y-3">
+          <div className="pt-4 pb-3 px-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={onHomeClick}
-                className="flex items-center gap-2.5 min-w-0 rounded-xl pr-1.5 py-0.5 transition-opacity hover:opacity-90"
-                title="Voltar para Biblioteca"
+                onClick={() => onSelectTab('stats')}
+                className={`streak-chip h-9 pl-1 pr-3 ${isFlameLit ? 'is-lit' : ''}`}
+                title={streakTitle}
               >
-                <span className="app-brand-mark">
-                  <Layers className="w-4 h-4" />
+                <span className="streak-flame w-7 h-7">
+                  <Flame
+                    className={`w-4 h-4 ${
+                      isFlameLit ? 'fill-current streak-flame-alive' : 'opacity-60'
+                    }`}
+                  />
                 </span>
-                <span className="app-brand-name truncate">Estudos</span>
+                <span className="tabular-nums text-[15px] font-semibold leading-none">
+                  {displayStreak}
+                </span>
               </button>
 
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onSelectTab('stats')}
-                  className={`streak-chip h-8 pl-1 pr-2.5 ${isFlameLit ? 'is-lit' : ''}`}
-                  title={streakTitle}
-                >
-                  <span className="streak-flame w-6 h-6">
-                    <Flame
-                      className={`w-3.5 h-3.5 ${
-                        isFlameLit ? 'fill-current streak-flame-alive' : 'opacity-60'
-                      }`}
-                    />
-                  </span>
-                  <span className="tabular-nums text-[13.5px] font-semibold leading-none">
-                    {displayStreak}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCollapsed(true)}
-                  className="app-icon-btn"
-                  style={{ width: 32, height: 32 }}
-                  title="Recolher barra lateral"
-                >
-                  <PanelLeftClose className="w-[16px] h-[16px]" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setCollapsed(true)}
+                className="app-icon-btn"
+                title="Recolher barra lateral"
+              >
+                <PanelLeftClose className="w-[17px] h-[17px]" />
+              </button>
             </div>
 
             <button
               type="button"
               disabled={totalGlobalDue === 0}
               onClick={onStartGlobalReview}
-              className={`w-full h-10 pl-3.5 pr-2.5 rounded-xl text-[13px] font-semibold flex items-center justify-between gap-2 ${
+              className={`w-full h-10 pl-3.5 pr-2 rounded-xl text-[13px] font-semibold flex items-center justify-between gap-2 ${
                 totalGlobalDue > 0 ? 'app-btn-primary' : 'app-btn-disabled'
               }`}
             >
@@ -684,7 +634,9 @@ export const Header: React.FC<HeaderProps> = ({
                 {totalGlobalDue > 0 ? 'Estudar agora' : 'Tudo em dia'}
               </span>
               {totalGlobalDue > 0 && (
-                <span className="app-cta-count">{totalGlobalDue}</span>
+                <span className="min-w-[28px] h-6 px-2 rounded-lg bg-white/20 text-[11px] font-bold text-white flex items-center justify-center tabular-nums">
+                  {totalGlobalDue}
+                </span>
               )}
             </button>
           </div>
@@ -692,9 +644,6 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Navegação principal */}
         <nav className="px-3 space-y-0.5" aria-label="Seções">
-          {!collapsed && (
-            <div className="app-sidebar-label px-2.5 pt-1 pb-1.5">Menu</div>
-          )}
           {navItems.map((item) => {
             const IconComp = item.Icon;
             const isActive =
@@ -709,15 +658,12 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={() => onSelectTab(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 className={`app-nav-item ${isActive ? 'is-active' : ''} w-full h-9 flex items-center rounded-[10px] text-[13px] font-medium ${
-                  collapsed ? 'justify-center' : 'justify-between px-2.5'
+                  collapsed ? 'justify-center' : 'justify-between px-3'
                 }`}
                 title={collapsed ? item.label : undefined}
               >
-                <span className="relative flex items-center gap-2.5 min-w-0">
-                  <IconComp
-                    className="app-nav-icon w-[16px] h-[16px] shrink-0 transition-colors"
-                    strokeWidth={isActive ? 2.1 : 1.8}
-                  />
+                <span className="relative flex items-center gap-3 min-w-0">
+                  <IconComp className="app-nav-icon w-[17px] h-[17px] shrink-0 transition-colors" />
                   {!collapsed && <span className="truncate">{item.label}</span>}
                   {collapsed && item.badge !== null && (
                     <span
@@ -727,9 +673,7 @@ export const Header: React.FC<HeaderProps> = ({
                   )}
                 </span>
                 {!collapsed && item.badge !== null && (
-                  <span className="app-chip app-chip-accent tabular-nums">
-                    {item.badge}
-                  </span>
+                  <span className="app-chip app-chip-accent">{item.badge}</span>
                 )}
               </button>
             );
@@ -738,9 +682,9 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Coleções (árvore) */}
         {!collapsed ? (
-          <div className="mt-5 flex-1 min-h-0 flex flex-col">
+          <div className="mt-6 flex-1 min-h-0 flex flex-col">
             <div className="px-5 pr-3.5 mb-1.5 flex items-center justify-between gap-2">
-              <span className="app-sidebar-label">Coleções</span>
+              <span className="app-eyebrow">Coleções</span>
               {onCreateCollection && (
                 <button
                   type="button"
@@ -869,60 +813,24 @@ export const Header: React.FC<HeaderProps> = ({
         )}
 
         {/* Rodapé de ferramentas + Seletor de temas */}
-        <div
-          className={`mt-auto border-t app-divider ${
-            collapsed ? 'px-2 py-3' : 'px-3 py-3 space-y-2'
-          }`}
-        >
+        <div className={`mt-auto border-t app-divider ${collapsed ? 'px-2 py-3' : 'px-3 py-2.5'}`}>
           {canInstallPwa && onInstallPwa && !collapsed && (
             <button
               type="button"
               onClick={onInstallPwa}
-              className="w-full h-8 px-3 rounded-lg app-btn-soft border text-[12px] font-semibold t-accent-strong flex items-center justify-center gap-2 transition-all"
+              className="w-full mb-2 h-8 px-3 rounded-lg app-btn-soft border text-[12px] font-semibold t-accent-strong flex items-center justify-center gap-2 transition-all"
               title="Instalar Painel de Estudos como aplicativo"
             >
               <Download className="w-3.5 h-3.5 shrink-0" />
               <span>Instalar App</span>
             </button>
           )}
-
-          {!collapsed && onSelectAmbientTheme && (
-            <div ref={desktopThemeRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setIsThemeMenuOpen((prev) => !prev)}
-                className={`app-theme-row ${isThemeMenuOpen ? 'is-active' : ''}`}
-                title={`Mudar tema (${currentThemeObj.label})`}
-                aria-expanded={isThemeMenuOpen}
-              >
-                <span
-                  className="app-theme-swatch"
-                  style={{ background: currentThemeObj.swatch }}
-                />
-                <span className="min-w-0 flex-1 flex flex-col">
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.08em] t-faint leading-none">
-                    Tema
-                  </span>
-                  <span className="text-[12px] font-medium t-main truncate leading-tight mt-0.5">
-                    {currentThemeObj.label}
-                  </span>
-                </span>
-                <ChevronRight
-                  className={`w-3.5 h-3.5 t-faint shrink-0 transition-transform duration-150 ${
-                    isThemeMenuOpen ? '-rotate-90 t-accent-strong' : ''
-                  }`}
-                />
-              </button>
-              {renderThemePopover('absolute left-0 bottom-full mb-2.5 app-menu-up')}
-            </div>
-          )}
-
           <div
-            className={
+            className={`flex ${
               collapsed
-                ? 'flex flex-col items-center gap-1'
-                : 'app-quick-actions pt-1.5 border-t app-divider'
-            }
+                ? 'flex-col items-center gap-1'
+                : 'items-center justify-between'
+            }`}
           >
             {canInstallPwa && onInstallPwa && collapsed && (
               <button
@@ -934,10 +842,14 @@ export const Header: React.FC<HeaderProps> = ({
                 <Download className="w-[17px] h-[17px]" />
               </button>
             )}
-            {collapsed && onSelectAmbientTheme && (
+            {onSelectAmbientTheme && (
               <div ref={desktopThemeRef} className="relative">
                 {renderThemeTrigger()}
-                {renderThemePopover('fixed left-[80px] bottom-3 app-menu-up')}
+                {renderThemePopover(
+                  collapsed
+                    ? 'fixed left-[80px] bottom-3 app-menu-up'
+                    : 'absolute left-0 bottom-full mb-2.5 app-menu-up'
+                )}
               </div>
             )}
 
@@ -945,32 +857,27 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onOpenCustomStudy}
               className="app-icon-btn"
-              style={collapsed ? undefined : { width: 34, height: 34 }}
               title="Estudo Personalizado / Simulado"
             >
-              <SlidersHorizontal className="w-[16px] h-[16px]" />
+              <SlidersHorizontal className="w-[17px] h-[17px]" />
             </button>
 
             {isImporting ? (
               <span
                 className="app-icon-btn"
-                style={{
-                  ...(collapsed ? {} : { width: 34, height: 34 }),
-                  color: '#34d399',
-                }}
+                style={{ color: '#34d399' }}
                 title={importProgress || 'Importando...'}
               >
-                <Loader2 className="w-[16px] h-[16px] animate-spin" />
+                <Loader2 className="w-[17px] h-[17px] animate-spin" />
               </span>
             ) : (
               <button
                 type="button"
                 onClick={onTriggerFileImport}
                 className="app-icon-btn"
-                style={collapsed ? undefined : { width: 34, height: 34 }}
                 title={importProgress || 'Importar Anki (.apkg) ou CSV/TXT'}
               >
-                <Upload className="w-[16px] h-[16px]" />
+                <Upload className="w-[17px] h-[17px]" />
               </button>
             )}
 
@@ -978,23 +885,21 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onOpenSettings}
               className="app-icon-btn"
-              style={collapsed ? undefined : { width: 34, height: 34 }}
               title="Configurações e Backup"
             >
-              <Settings className="w-[16px] h-[16px]" />
+              <Settings className="w-[17px] h-[17px]" />
             </button>
 
             <button
               type="button"
               onClick={onToggleFullscreen}
               className="app-icon-btn"
-              style={collapsed ? undefined : { width: 34, height: 34 }}
               title="Tela Cheia"
             >
               {isFullscreen ? (
-                <Minimize className="w-[16px] h-[16px]" />
+                <Minimize className="w-[17px] h-[17px]" />
               ) : (
-                <Maximize className="w-[16px] h-[16px]" />
+                <Maximize className="w-[17px] h-[17px]" />
               )}
             </button>
 
@@ -1004,10 +909,9 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={onSignInGoogle}
                   className="app-icon-btn"
-                  style={collapsed ? undefined : { width: 34, height: 34 }}
                   title="Sincronizar na nuvem com Google (opcional)"
                 >
-                  <Cloud className="w-[16px] h-[16px]" />
+                  <Cloud className="w-[17px] h-[17px]" />
                 </button>
               )
             ) : (
@@ -1015,10 +919,9 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={onLogout}
                 className="app-icon-btn is-danger"
-                style={collapsed ? undefined : { width: 34, height: 34 }}
                 title="Desconectar sincronização Google"
               >
-                <LogOut className="w-[16px] h-[16px]" />
+                <LogOut className="w-[17px] h-[17px]" />
               </button>
             )}
           </div>

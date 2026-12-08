@@ -128,7 +128,7 @@ const AnnualHeatmapCard = React.memo(
     return (
       <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="dash-section-title flex items-center gap-2">
+          <h3 className="text-[16px] font-semibold t-main tracking-[-0.015em] flex items-center gap-2">
             <Trophy className="w-4 h-4 text-amber-400" /> Constância Anual
           </h3>
           <div className="flex flex-wrap items-center gap-2">
@@ -1170,7 +1170,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
       );
       const examsCount = dayItems.filter((i) => i.type === 'exam').length;
 
-      let cellClasses = 'app-inset border t-sec hover:opacity-95';
+      let cellClasses = 'app-inset border text-slate-200 hover:opacity-95';
       if (isCompleted) {
         if (count === 0 && isRecovered) {
           cellClasses = 'glass-pill-accent';
@@ -1193,7 +1193,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
       } else if (examsCount > 0) {
         cellClasses = 'bg-purple-500/15 border-purple-400/40 text-purple-300';
       } else if (hasHighPriorityPending) {
-        cellClasses = 'bg-rose-500/10 border-rose-400/40 t-main';
+        cellClasses = 'bg-rose-500/10 border-rose-400/40 text-slate-100';
       }
 
       return (
@@ -1222,7 +1222,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
           <div className="flex items-center justify-between gap-1 w-full">
             <span
               className={`text-xs sm:text-[13px] font-semibold leading-none tabular-nums ${
-                isToday ? 't-accent-strong font-bold' : 't-main'
+                isToday ? 't-accent-strong font-bold' : 'text-slate-100'
               }`}
             >
               {dayNum}
@@ -1248,7 +1248,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   <div
                     key={`${ev.originDate}-${ev.id}`}
                     className={`text-[10px] font-semibold px-1.5 py-0.5 rounded app-inset border ${pMeta.stripeCls} truncate ${
-                      ev.isCompletedOnDate ? 'line-through opacity-50' : 't-main'
+                      ev.isCompletedOnDate ? 'line-through opacity-50' : 'text-slate-100'
                     }`}
                   >
                     {ev.title}
@@ -1264,7 +1264,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 {count}r
               </span>
             ) : isFuture && forecastCount > 0 ? (
-              <span className="text-[10px] font-medium t-muted leading-none tabular-nums">
+              <span className="text-[10px] font-medium text-slate-400 leading-none tabular-nums">
                 +{forecastCount}
               </span>
             ) : (
@@ -1351,7 +1351,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
         {/* ===================== BARRA SUPERIOR UNIFICADA ===================== */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 pb-4 border-b app-divider">
           <div className="min-w-0">
-            <h3 className="dash-section-title">Calendário & Rotina</h3>
+            <h3 className="text-[17px] font-semibold t-main tracking-[-0.015em]">
+              Calendário & Rotina
+            </h3>
             <p className="text-xs t-muted mt-0.5">
               Organize revisões previstas, tarefas e provas em um só lugar
             </p>
@@ -2301,10 +2303,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
     return (
       <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col h-full justify-between">
         <div className="flex justify-between items-center mb-4">
-          <h3 className="dash-section-title flex items-center gap-2">
+          <h3 className="text-[16px] font-semibold t-main tracking-[-0.015em] flex items-center gap-2">
             <PieChart className="w-4 h-4 text-cyan-400" /> Domínio Global
           </h3>
-          <span className="app-chip px-2.5 h-6 tabular-nums">{gCardsCount} cartões</span>
+          <span className="app-chip px-2.5 h-6">{gCardsCount} cartões</span>
         </div>
 
         <div className="flex items-center gap-5 my-2">
@@ -2487,7 +2489,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
     return (
       <div className="vivid-card app-card-sheen rounded-[20px] p-5 sm:p-6 border flex flex-col h-full">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
-          <h3 className="dash-section-title flex items-center gap-2">
+          <h3 className="text-[16px] font-semibold t-main tracking-[-0.015em] flex items-center gap-2">
             <BarChart2 className="w-4 h-4 t-accent-strong" /> Previsão de Carga
           </h3>
 
@@ -2637,10 +2639,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
   return (
     <div className="space-y-6 sm:space-y-8 pb-6 animate-in fade-in duration-300">
       <div>
-        <p className="text-[12.5px] font-medium t-muted">
+        <p className="text-[13px] font-medium t-muted">
           Rotina, metas e constância anual
         </p>
-        <h1 className="dash-greeting mt-1 text-[28px] sm:text-[34px]">
+        <h1 className="mt-1 text-[30px] sm:text-[34px] font-semibold t-main tracking-[-0.03em] leading-[1.1]">
           Calendário
         </h1>
       </div>

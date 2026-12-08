@@ -133,19 +133,23 @@ export const CardEditModal: React.FC<CardEditModalProps> = ({
       onClick={onClose}
     >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Editar Cartão"
         className="app-modal app-card-sheen rounded-[22px] w-full max-w-2xl p-5 sm:p-6 max-h-[92vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 mb-5 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="app-icon-badge w-10 h-10">
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent-primary)',
+                borderColor: 'var(--accent-border)',
+              }}
+            >
               <Pencil className="w-[18px] h-[18px]" />
             </div>
             <div>
-              <h3 className="app-modal-title text-[18px] sm:text-[20px]">
+              <h3 className="text-[19px] font-semibold t-main tracking-[-0.02em]">
                 Editar Cartão
               </h3>
               <p className="text-xs t-muted mt-0.5">
