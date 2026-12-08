@@ -31,6 +31,7 @@ import {
   ArrowUpDown,
   Clock,
   Target,
+  Flame,
 } from 'lucide-react';
 import type {
   ActivityMap,
@@ -41,6 +42,9 @@ import type {
   Deck,
   EventPriority,
   Folder,
+  InterestCategory,
+  InterestItem,
+  InterestStatus,
   ItemToDelete,
   ItemToMove,
 } from '../../types';
@@ -64,6 +68,7 @@ import {
 import { MobileBottomNav } from '../Header';
 import { StatsView } from '../stats/StatsWidgets';
 import { ReportsView } from './ReportsView';
+import { InterestsView } from './InterestsView';
 import { GlassSelect } from '../ui/GlassSelect';
 import { EmojiIcon, TextWithFlags } from '../ui/EmojiIcon';
 import { scoreSmartSearch } from '../../utils/smartSearch';
@@ -146,6 +151,16 @@ interface DashboardViewProps {
   onUpdateCalendarEvents?: (newEvents: Record<string, CalendarEventItem[]>) => void;
   sortMode?: SortMode;
   setSortMode?: (mode: SortMode) => void;
+  interests?: InterestItem[];
+  onAddInterest?: (payload: {
+    title: string;
+    category: InterestCategory;
+    status?: InterestStatus;
+    notes?: string;
+    url?: string;
+  }) => void;
+  onUpdateInterest?: (item: InterestItem) => void;
+  onDeleteInterest?: (id: string) => void;
 }
 
 export type SortMode = 'featured' | 'due' | 'name' | 'mastery';
@@ -235,6 +250,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onUpdateCalendarEvents,
   sortMode: controlledSortMode,
   setSortMode: controlledSetSortMode,
+  interests = [],
+  onAddInterest,
+  onUpdateInterest,
+  onDeleteInterest,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [internalSortMode, setInternalSortMode] = useState<SortMode>('featured');
@@ -299,8 +318,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           className="w-full rounded-full overflow-hidden"
           style={{
             height: 3,
-            backgroundColor: 'var(--bg-inset)',
-            boxShadow: 'inset 0 0 0 1px var(--border-subtle)',
+            backgroundColor: 'var(--ring-track)',
           }}
         >
           <div
@@ -624,6 +642,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const estimatedMinutes = Math.max(1, Math.ceil(totalGlobalDue * 0.33));
   const ringOffset = RING_CIRCUMFERENCE * (1 - goalPct / 100);
+  const currentStreak = Math.max(calculateStreak(), 0);
+  const longestStreak = Math.max(calculateLongestStreak(), 0);
+  const isStreakLit = todayDone > 0;
 
   // Classes compartilhadas dos itens de menu contextual
   const menuItemCls =
@@ -645,10 +666,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {currentFolderId === null ? (
             <div className="dash-head">
               <div className="min-w-0">
-                <p className="text-[13px] font-medium t-muted first-letter:uppercase">
+                <p className="text-[12.5px] font-medium t-muted first-letter:uppercase">
                   {todayFormatted}
                 </p>
-                <h1 className="mt-1 text-[30px] sm:text-[34px] font-semibold t-main tracking-[-0.03em] leading-[1.1]">
+                <h1 className="dash-greeting mt-1 text-[28px] sm:text-[34px]">
                   {getGreeting()}
                 </h1>
               </div>
@@ -756,7 +777,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-[22px] sm:text-[26px] font-semibold t-main tracking-[-0.025em] leading-tight truncate">
+                        <h2 className="app-page-title text-[22px] sm:text-[26px] truncate">
                           <TextWithFlags text={currentFolderObj.name} flagSize="md" />
                         </h2>
                         {currentFolderObj.badge && (
@@ -854,41 +875,90 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {/* ===================== RESUMO DO DIA (BENTO) ===================== */}
           {currentFolderId === null && !trimmedSearch && (
             <div className="dash-bento">
-              {/* Para revisar hoje (destaque) */}
+              {/* Para revisar hoje (destaque principal) */}
               <div className="dash-bento-hero vivid-card app-hero-card app-card-sheen border rounded-[20px] p-5 sm:p-6 flex flex-col justify-between gap-6">
-                <div>
+                <div className="space-y-5">
                   <div className="flex items-center justify-between gap-3">
                     <span className="app-eyebrow">Para revisar hoje</span>
                     {totalGlobalDue > 0 && (
-                      <span className="app-chip gap-1" title="Tempo estimado">
+                      <span className="app-chip gap-1 tabular-nums" title="Tempo estimado">
                         <Clock className="w-3 h-3" />~{estimatedMinutes} min
                       </span>
                     )}
                   </div>
-                  <div className="flex items-baseline gap-2 mt-3">
-                    <span className="app-display text-[48px] sm:text-[54px]">
+
+                  <div className="flex items-baseline gap-2.5">
+                    <span className="app-display text-[50px] sm:text-[58px]">
                       {totalGlobalDue}
                     </span>
                     <span className="text-[14px] font-medium t-muted">
-                      {totalGlobalDue > 0 ? 'cartões' : 'tudo em dia'}
+                      {totalGlobalDue === 1
+                        ? 'cartão pendente'
+                        : totalGlobalDue > 1
+                        ? 'cartões pendentes'
+                        : 'tudo em dia'}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-4 text-xs t-muted">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full dot-new" />
-                      <span className="font-semibold t-sec tabular-nums">{globalStats.new}</span>
-                      novos
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full dot-learn" />
-                      <span className="font-semibold t-sec tabular-nums">{globalStats.learning}</span>
-                      aprendendo
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full dot-review" />
-                      <span className="font-semibold t-sec tabular-nums">{globalStats.review}</span>
-                      revisões
-                    </span>
+
+                  {/* Barra segmentada de composição da fila do dia */}
+                  <div className="space-y-3">
+                    <div
+                      className="dash-compose"
+                      role="img"
+                      aria-label={`Composição: ${globalStats.new} novos, ${globalStats.learning} aprendendo, ${globalStats.review} revisões`}
+                    >
+                      {totalGlobalDue > 0 ? (
+                        <>
+                          {globalStats.new > 0 && (
+                            <div
+                              className="dash-compose-seg seg-new"
+                              style={{ flexGrow: globalStats.new }}
+                              title={`${globalStats.new} novos`}
+                            />
+                          )}
+                          {globalStats.learning > 0 && (
+                            <div
+                              className="dash-compose-seg seg-learn"
+                              style={{ flexGrow: globalStats.learning }}
+                              title={`${globalStats.learning} aprendendo`}
+                            />
+                          )}
+                          {globalStats.review > 0 && (
+                            <div
+                              className="dash-compose-seg seg-review"
+                              style={{ flexGrow: globalStats.review }}
+                              title={`${globalStats.review} revisões`}
+                            />
+                          )}
+                        </>
+                      ) : (
+                        <div className="dash-compose-empty" />
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="dash-legend">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium t-muted">
+                          <span className="w-1.5 h-1.5 rounded-full dot-new shrink-0" />
+                          <span className="truncate">Novos</span>
+                        </span>
+                        <span className="dash-legend-value">{globalStats.new}</span>
+                      </div>
+                      <div className="dash-legend">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium t-muted">
+                          <span className="w-1.5 h-1.5 rounded-full dot-learn shrink-0" />
+                          <span className="truncate">Aprendendo</span>
+                        </span>
+                        <span className="dash-legend-value">{globalStats.learning}</span>
+                      </div>
+                      <div className="dash-legend">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium t-muted">
+                          <span className="w-1.5 h-1.5 rounded-full dot-review shrink-0" />
+                          <span className="truncate">Revisões</span>
+                        </span>
+                        <span className="dash-legend-value">{globalStats.review}</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -900,92 +970,150 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     totalGlobalDue > 0 ? 'app-btn-primary' : 'app-btn-disabled'
                   }`}
                 >
-                  <Play className="w-3.5 h-3.5 fill-current" /> Começar revisão
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  {totalGlobalDue > 0 ? 'Começar revisão' : 'Tudo revisado hoje'}
                 </button>
               </div>
 
               {/* Meta diária */}
-              <div className="vivid-card app-card-sheen border rounded-[20px] p-5 sm:p-6 flex flex-col justify-between gap-5">
-                <div>
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <span className="app-eyebrow">Meta diária</span>
-                      <div className="flex items-baseline gap-1.5 mt-3">
-                        <span className="app-display text-[40px]">{todayDone}</span>
-                        <span className="text-[13px] font-medium t-muted">
-                          de {dailyGoal} cartões
-                        </span>
-                      </div>
+              <div className="dash-bento-goal vivid-card app-card-sheen border rounded-[20px] p-5 flex flex-col justify-between gap-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="app-eyebrow">Meta diária</span>
+                    <div className="flex items-baseline gap-1.5 mt-2.5">
+                      <span className="app-display text-[36px]">{todayDone}</span>
+                      <span className="text-[13px] font-medium t-muted tabular-nums">
+                        / {dailyGoal}
+                      </span>
                     </div>
+                    <p className="mt-2 text-xs t-muted tabular-nums">
+                      {todayDone > dailyGoal
+                        ? `+${todayDone - dailyGoal} além da meta`
+                        : goalPct >= 100
+                        ? 'Objetivo diário alcançado'
+                        : todayDone > 0
+                        ? `${todayDone} ${todayDone === 1 ? 'revisão' : 'revisões'} hoje`
+                        : 'Nenhuma revisão hoje'}
+                    </p>
+                  </div>
 
-                    <div
-                      className="relative w-[68px] h-[68px] shrink-0"
-                      role="img"
-                      aria-label={`Meta diária ${goalPct}% concluída`}
-                    >
-                      <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90">
+                  <div
+                    className="relative w-[64px] h-[64px] shrink-0"
+                    role="img"
+                    aria-label={`Meta diária ${goalPct}% concluída`}
+                  >
+                    <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90">
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r={RING_RADIUS}
+                        fill="none"
+                        strokeWidth="5.5"
+                        className="app-ring-track"
+                      />
+                      {goalPct > 0 && (
                         <circle
                           cx="32"
                           cy="32"
                           r={RING_RADIUS}
                           fill="none"
-                          strokeWidth="6"
-                          className="app-ring-track"
+                          strokeWidth="5.5"
+                          strokeLinecap="round"
+                          className="app-ring-value"
+                          strokeDasharray={RING_CIRCUMFERENCE}
+                          strokeDashoffset={ringOffset}
                         />
-                        {goalPct > 0 && (
-                          <circle
-                            cx="32"
-                            cy="32"
-                            r={RING_RADIUS}
-                            fill="none"
-                            strokeWidth="6"
-                            strokeLinecap="round"
-                            className="app-ring-value"
-                            strokeDasharray={RING_CIRCUMFERENCE}
-                            strokeDashoffset={ringOffset}
-                          />
-                        )}
-                      </svg>
-                      <span className="absolute inset-0 flex items-center justify-center text-[13px] font-semibold t-main tabular-nums">
-                        {goalPct}%
-                      </span>
-                    </div>
+                      )}
+                    </svg>
+                    <span className="absolute inset-0 flex items-center justify-center text-[12.5px] font-semibold t-main tabular-nums">
+                      {goalPct}%
+                    </span>
                   </div>
-
-                  <p className="mt-4 text-xs t-muted">
-                    {todayDone > dailyGoal
-                      ? `+${todayDone - dailyGoal} além da meta diária`
-                      : goalPct >= 100
-                      ? 'Objetivo diário alcançado'
-                      : todayDone > 0
-                      ? `${todayDone} ${todayDone === 1 ? 'revisão feita' : 'revisões feitas'} hoje`
-                      : 'Nenhuma revisão feita hoje'}
-                  </p>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-4 border-t app-divider text-xs">
-                  <span className={goalPct >= 100 ? 't-accent font-medium' : 't-muted'}>
+                <div className="flex items-center justify-between gap-2 pt-3 border-t app-divider text-xs">
+                  <span
+                    className={`tabular-nums ${
+                      goalPct >= 100 ? 't-accent font-medium' : 't-muted'
+                    }`}
+                  >
                     {goalPct >= 100
-                      ? 'Meta concluída hoje'
+                      ? 'Meta concluída'
                       : `Faltam ${Math.max(0, dailyGoal - todayDone)}`}
                   </span>
                   <button
                     type="button"
                     onClick={() => openCustomStudyModal('all', null)}
-                    className="app-btn-soft h-8 px-2.5 rounded-lg font-medium inline-flex items-center gap-1.5"
+                    className="app-btn-soft h-7 px-2.5 rounded-lg text-[11.5px] font-semibold inline-flex items-center gap-1.5"
                   >
-                    <SlidersHorizontal className="w-3.5 h-3.5" /> Treino livre
+                    <SlidersHorizontal className="w-3 h-3" /> Treino livre
                   </button>
                 </div>
               </div>
 
+              {/* Ofensiva */}
+              <div
+                onClick={() => setMainTab('stats')}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setMainTab('stats');
+                  }
+                }}
+                className="dash-bento-streak vivid-card vivid-card-hover app-card-sheen border rounded-[20px] p-5 flex flex-col justify-between gap-3.5 cursor-pointer text-left"
+                title="Abrir Calendário e Constância Anual"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="app-eyebrow">Ofensiva</span>
+                  <span
+                    className={`text-[11px] dash-streak-status ${
+                      isStreakLit ? 'is-lit' : 't-muted'
+                    }`}
+                  >
+                    {isStreakLit ? 'Ativa hoje' : 'Estude 1 cartão hoje'}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`dash-streak-badge ${isStreakLit ? 'is-lit' : ''}`}
+                    >
+                      <Flame
+                        className={`w-5 h-5 ${
+                          isStreakLit ? 'fill-current streak-flame-alive' : ''
+                        }`}
+                      />
+                    </span>
+                    <div className="flex items-baseline gap-1.5 min-w-0">
+                      <span className="app-display text-[32px]">
+                        {currentStreak}
+                      </span>
+                      <span className="text-[13px] font-medium t-muted">
+                        {currentStreak === 1 ? 'dia' : 'dias'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {longestStreak > 0 && (
+                    <span className="app-chip tabular-nums shrink-0">
+                      Recorde {longestStreak}d
+                    </span>
+                  )}
+                </div>
+              </div>
+
               {/* Hoje na agenda */}
-              <div className="vivid-card app-card-sheen border rounded-[20px] p-5 sm:p-6 flex flex-col gap-3 min-h-[196px]">
+              <div className="dash-bento-agenda vivid-card app-card-sheen border rounded-[20px] p-5 sm:p-6 flex flex-col gap-3 min-h-[210px]">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="app-eyebrow">Hoje na agenda</span>
                     {todayFocusItems.length > 0 && (
-                      <span className="app-chip">{todayFocusItems.length}</span>
+                      <span className="app-chip tabular-nums">
+                        {todayFocusItems.length}
+                      </span>
                     )}
                   </div>
                   <button
@@ -998,7 +1126,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
 
                 {todayFocusItems.length === 0 ? (
-                  <div className="flex-1 flex flex-col items-center justify-center text-center gap-2 py-2">
+                  <div className="flex-1 flex flex-col items-center justify-center text-center gap-2 py-4">
                     <div className="w-10 h-10 rounded-xl app-inset border flex items-center justify-center">
                       <CalendarDays className="w-[18px] h-[18px] t-faint" />
                     </div>
@@ -1015,7 +1143,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 ) : (
                   <div className="flex-1 flex flex-col -mx-2">
-                    {todayFocusItems.slice(0, 3).map((item) => {
+                    {todayFocusItems.slice(0, 4).map((item) => {
                       const pInfo = priorityBadgeStyle(item.priority);
                       const dotCls =
                         item.priority === 'high'
@@ -1077,13 +1205,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </div>
                       );
                     })}
-                    {todayFocusItems.length > 3 && (
+                    {todayFocusItems.length > 4 && (
                       <button
                         type="button"
                         onClick={() => setMainTab('stats')}
-                        className="mt-auto mx-2 pt-1.5 text-left text-[11px] font-medium t-muted"
+                        className="mt-auto mx-2 pt-2 text-left text-[11.5px] font-medium t-muted hover:underline tabular-nums"
                       >
-                        +{todayFocusItems.length - 3} na agenda
+                        +{todayFocusItems.length - 4} na agenda
                       </button>
                     )}
                   </div>
@@ -1097,10 +1225,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <section className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <h2 className="text-[16px] font-semibold t-main tracking-[-0.015em]">
+                  <h2 className="dash-section-title">
                     {currentFolderId ? 'Subcoleções' : 'Coleções'}
                   </h2>
-                  <span className="app-chip">{displayedFolders.length}</span>
+                  <span className="app-chip tabular-nums">{displayedFolders.length}</span>
                 </div>
                 <button
                   type="button"
@@ -1293,7 +1421,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3
-                            className="font-semibold t-main text-[15px] leading-snug truncate"
+                            className="dash-item-title truncate"
                             title={folder.name}
                           >
                             <TextWithFlags text={folder.name} flagSize="sm" />
@@ -1315,16 +1443,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </div>
 
                       <div className="space-y-3">
-                        <div className="flex items-center gap-2.5" title="Domínio da coleção">
-                          <div className="app-progress flex-1" style={{ height: 4 }}>
+                        <div className="space-y-1.5" title="Domínio da coleção">
+                          <div className="dash-meter-label">
+                            <span>Domínio</span>
+                            <span className="dash-meter-value">{folderMastery}%</span>
+                          </div>
+                          <div className="app-progress app-progress-sm">
                             <div
                               className="app-progress-bar"
                               style={{ width: `${folderMastery}%` }}
                             />
                           </div>
-                          <span className="text-[11px] font-semibold t-sec tabular-nums">
-                            {folderMastery}%
-                          </span>
                         </div>
 
                         {renderWeeklyGoalProgress(
@@ -1333,7 +1462,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         )}
 
                         <div className="pt-3 border-t app-divider flex items-center justify-between gap-2 min-h-[41px]">
-                          <span className="text-xs t-muted font-medium">
+                          <span className="dash-item-meta">
                             {folderDecksCount}{' '}
                             {folderDecksCount === 1 ? 'baralho' : 'baralhos'}
                           </span>
@@ -1389,10 +1518,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <section className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <h2 className="text-[16px] font-semibold t-main tracking-[-0.015em]">
-                    Baralhos
-                  </h2>
-                  <span className="app-chip">{displayedDecks.length}</span>
+                  <h2 className="dash-section-title">Baralhos</h2>
+                  <span className="app-chip tabular-nums">{displayedDecks.length}</span>
                 </div>
                 <button
                   type="button"
@@ -1619,7 +1746,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start gap-1.5">
                           <h3
-                            className="text-[15px] font-semibold t-main leading-snug line-clamp-2 break-words"
+                            className="dash-item-title line-clamp-2 break-words"
                             title={deck.name}
                           >
                             <TextWithFlags text={deck.name} flagSize="sm" />
@@ -1652,16 +1779,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
                       <div className="space-y-3">
                         {totalDeckCards > 0 && (
-                          <div className="flex items-center gap-2.5" title="Domínio do baralho">
-                            <div className="app-progress flex-1" style={{ height: 4 }}>
+                          <div className="space-y-1.5" title="Domínio do baralho">
+                            <div className="dash-meter-label">
+                              <span>Domínio</span>
+                              <span className="dash-meter-value">{masteryPct}%</span>
+                            </div>
+                            <div className="app-progress app-progress-sm">
                               <div
                                 className="app-progress-bar"
                                 style={{ width: `${masteryPct}%` }}
                               />
                             </div>
-                            <span className="text-[11px] font-semibold t-sec tabular-nums">
-                              {masteryPct}%
-                            </span>
                           </div>
                         )}
 
@@ -1671,7 +1799,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         )}
 
                         <div className="pt-3 border-t app-divider flex justify-between items-center gap-2">
-                          <span className="text-xs font-medium t-muted truncate">
+                          <span className="dash-item-meta truncate">
                             {totalDeckCards}{' '}
                             {totalDeckCards === 1 ? 'cartão' : 'cartões'}
                             {waitingNewCount > 0 && (
@@ -1802,6 +1930,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           desiredRetention={desiredRetention}
           startReview={startReview}
           openCustomStudyModal={openCustomStudyModal}
+        />
+      )}
+
+      {mainTab === 'interests' && onAddInterest && onUpdateInterest && onDeleteInterest && (
+        <InterestsView
+          interests={interests}
+          onAddInterest={onAddInterest}
+          onUpdateInterest={onUpdateInterest}
+          onDeleteInterest={onDeleteInterest}
         />
       )}
     </div>

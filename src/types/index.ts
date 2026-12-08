@@ -210,3 +210,23 @@ export interface FolderPathOption {
   id: string | null;
   path: string;
 }
+
+export type InterestCategory =
+  | 'books'
+  | 'movies_series'
+  | 'animes'
+  | 'videos_articles'
+  | 'other';
+
+export type InterestStatus = 'want' | 'in_progress' | 'completed';
+
+export interface InterestItem {
+  id: string;
+  title: string;
+  category: InterestCategory;
+  status: InterestStatus;
+  notes?: string;
+  url?: string;
+  createdAt: number;
+  updatedAt: number;
+}

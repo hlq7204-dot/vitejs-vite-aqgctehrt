@@ -622,3 +622,52 @@ export const applyDailyNewLimit = (
 
 export const calculateTotalDue = (stats: CardStats): number =>
   stats.new + stats.learning + stats.review;
+
+/**
+ * Embaralhamento imparcial Fisher-Yates (não muta o array original).
+ * Usado para a ordem de apresentação da sessão, mantendo a liberação diária (HSK) estritamente sequencial.
+ */
+export const shuffleFisherYates = <T>(
+  items: readonly T[],
+  rng: () => number = Math.random
+): T[] => {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = result[i];
+    result[i] = result[j];
+    result[j] = tmp;
+  }
+  return result;
+};
+
+/**
+ * Reinsere um cartão errado ("Errei") em uma posição variada mais à frente na fila
+ * sem reordenar os demais cartões restantes da sessão.
+ */
+export const insertMissedCardAhead = <T>(
+  queue: readonly T[],
+  currentIndex: number,
+  missedCard: T,
+  rng: () => number = Math.random
+): T[] => {
+  const result = [...queue];
+  const remainingAfterCurrent = Math.max(0, result.length - (currentIndex + 1));
+
+  if (remainingAfterCurrent <= 1) {
+    result.push(missedCard);
+    return result;
+  }
+
+  // Garante pelo menos 1 cartão de distância (minIndex = currentIndex + 2)
+  // e distribui aleatoriamente nas próximas posições (até 12 cartões à frente ou o fim da fila)
+  const minIndex = Math.min(result.length, currentIndex + 2);
+  const maxIndex = Math.min(
+    result.length,
+    currentIndex + Math.max(4, Math.min(12, remainingAfterCurrent + 1))
+  );
+  const span = Math.max(0, maxIndex - minIndex);
+  const targetIndex = minIndex + Math.floor(rng() * (span + 1));
+  result.splice(targetIndex, 0, missedCard);
+  return result;
+};

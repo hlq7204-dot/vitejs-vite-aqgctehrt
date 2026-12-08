@@ -1126,7 +1126,8 @@ const parsePinyinWord = (rawWord: string): ParsedSyllable[] | null => {
 export const tryConvertPinyinToHanzi = (
   plainText: string,
   isMandarinDeckContext: boolean,
-  cardContext?: Card | null
+  cardContext?: Card | null,
+  allowOppositeFaceHanzi = false
 ): string | null => {
   const normalized = normalizePinyinUnicode(plainText.trim());
   if (!normalized || HANZI_REGEX.test(normalized)) return null;
@@ -1197,7 +1198,7 @@ export const tryConvertPinyinToHanzi = (
 
   if (parsedSyllables.length === 0) return null;
 
-  if (cardContext) {
+  if (allowOppositeFaceHanzi && cardContext && (hasExclusivePinyinMark || hasNumberedPinyin)) {
     const otherCandidates = [cardContext.front, cardContext.back]
       .filter(Boolean)
       .map((h) => cleanHtmlForSpeech(h))
@@ -1516,14 +1517,17 @@ export const extractFrontProgressiveParts = (
   };
 };
 
+export type SpeechCardFace = 'front' | 'back';
+
 /**
- * Resolve o texto e mantém o idioma ESTRITAMENTE consistente com o baralho do usuário,
- * evitando trocas aleatórias de voz de um flashcard para outro.
+ * Resolve o texto e detecta o idioma ESTRITAMENTE com base no lado visível atual,
+ * nunca vazando o conteúdo do outro lado do cartão.
  */
 export const resolveSpeechPayload = (
   htmlContent: string | undefined,
   deck?: Deck | null,
-  card?: Card | null
+  card?: Card | null,
+  face?: SpeechCardFace
 ): { text: string; lang: string } | null => {
   const plainText = cleanHtmlForSpeech(htmlContent);
   if (!plainText) return null;
@@ -1531,6 +1535,30 @@ export const resolveSpeechPayload = (
   const effectiveDeckLang = resolveEffectiveDeckLang(deck);
   const deckBaseLang = effectiveDeckLang.toLowerCase().split('-')[0];
   const isMandarinDeck = deckBaseLang === 'zh';
+
+  const cardFrontPlain = card?.front ? cleanHtmlForSpeech(card.front) : '';
+  const cardBackPlain = card?.back ? cleanHtmlForSpeech(card.back) : '';
+
+  const isFrontSideOfCard =
+    face === 'front'
+      ? true
+      : face === 'back'
+      ? false
+      : Boolean(cardFrontPlain && cardFrontPlain === plainText && cardBackPlain !== plainText);
+
+  const isBackSideOfCard =
+    face === 'back'
+      ? true
+      : face === 'front'
+      ? false
+      : Boolean(cardBackPlain && cardBackPlain === plainText && cardFrontPlain !== plainText);
+
+  const oppositeFacePlain = isBackSideOfCard
+    ? cardFrontPlain
+    : isFrontSideOfCard
+    ? cardBackPlain
+    : '';
+  const oppositeHasHanzi = Boolean(oppositeFacePlain && HANZI_REGEX.test(oppositeFacePlain));
 
   // 1. Japonês (Kana presente ou baralho configurado para Japonês com Kanji)
   if (KANA_REGEX.test(plainText)) {
@@ -1545,7 +1573,7 @@ export const resolveSpeechPayload = (
     return { text: enhanceTextForNaturalIntonation(plainText, 'ko-KR'), lang: 'ko-KR' };
   }
 
-  // 3. Chinês / Mandarim com Hanzi presente no texto
+  // 3. Chinês / Mandarim com Hanzi presente no texto deste lado
   if (HANZI_REGEX.test(plainText)) {
     const targetZhLang =
       effectiveDeckLang.toLowerCase() === 'zh-tw' ? 'zh-TW' : 'zh-CN';
@@ -1553,58 +1581,88 @@ export const resolveSpeechPayload = (
     return { text: chineseText, lang: targetZhLang };
   }
 
-  // 4. Pinyin (com tons ou em baralho de Mandarim)
-  const convertedHanzi = tryConvertPinyinToHanzi(plainText, isMandarinDeck, card);
-  if (convertedHanzi) {
-    const targetZhLang =
-      effectiveDeckLang.toLowerCase() === 'zh-tw' ? 'zh-TW' : 'zh-CN';
-    return { text: convertedHanzi, lang: targetZhLang };
+  // 4. Pinyin (com tons exclusivos ou em baralho de Mandarim)
+  // Se o lado OPOSTO já contém Hanzi, este lado latino é a tradução (ex: "chá", "pai", "sala")
+  // — nunca converter tradução em PT para Hanzi nem puxar o Hanzi da frente!
+  const hasExclusivePinyinOrNumbered =
+    PINYIN_EXCLUSIVE_DIACRITIC_REGEX.test(plainText) ||
+    /\b[a-züv]{1,6}[1-5]\b/i.test(plainText);
+
+  if (!oppositeHasHanzi || hasExclusivePinyinOrNumbered) {
+    const convertedHanzi = tryConvertPinyinToHanzi(
+      plainText,
+      isMandarinDeck && !oppositeHasHanzi,
+      oppositeHasHanzi ? null : card,
+      false
+    );
+    if (convertedHanzi) {
+      const targetZhLang =
+        effectiveDeckLang.toLowerCase() === 'zh-tw' ? 'zh-TW' : 'zh-CN';
+      return { text: convertedHanzi, lang: targetZhLang };
+    }
   }
 
-  // 5. Baralhos CJK (Mandarim/Japonês/Coreano) quando o lado atual é a tradução em alfabeto latino
-  if (/^(zh|ja|ko)$/i.test(deckBaseLang)) {
-    return { text: enhanceTextForNaturalIntonation(plainText, 'pt-BR'), lang: 'pt-BR' };
-  }
-
-  // 6. Baralhos ocidentais estrangeiros (Inglês, Espanhol, Francês, Alemão):
-  // Mantém SEMPRE a voz do baralho na frente dos cartões; só usa pt-BR se for claramente uma tradução em Português
-  // (por exemplo, verso do cartão ou texto com ç/ã/õ/ê/ô sem palavras estrangeiras).
   const mainTextWithoutParens =
     plainText
       .replace(/\([^()\n]*\)|\[[^\]\n]*\]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim() || plainText;
 
-  const isFrontSideOfCard = Boolean(
-    card &&
-      card.front &&
-      cleanHtmlForSpeech(card.front) === plainText &&
-      cleanHtmlForSpeech(card.back) !== plainText
-  );
-  const isBackSideOfCard = Boolean(
-    card &&
-      card.back &&
-      cleanHtmlForSpeech(card.back) === plainText &&
-      cleanHtmlForSpeech(card.front) !== plainText
-  );
+  const ptScore = scoreTextAsPortuguese(mainTextWithoutParens);
+  const enScore = scoreTextAsEnglish(mainTextWithoutParens);
 
+  // 5. Baralhos CJK (Mandarim/Japonês/Coreano) quando o lado atual é tradução em alfabeto latino
+  if (/^(zh|ja|ko)$/i.test(deckBaseLang)) {
+    if (
+      !PORTUGUESE_EXCLUSIVE_DIACRITIC_REGEX.test(mainTextWithoutParens) &&
+      enScore >= 3 &&
+      enScore > ptScore
+    ) {
+      return { text: enhanceTextForNaturalIntonation(plainText, 'en-US'), lang: 'en-US' };
+    }
+    return { text: enhanceTextForNaturalIntonation(plainText, 'pt-BR'), lang: 'pt-BR' };
+  }
+
+  // 6. Baralhos ocidentais estrangeiros (Inglês, Espanhol, Francês, Alemão)
   if (deckBaseLang !== 'pt') {
     const targetFace = card ? resolveAutoPlayFace(card, deck) : 'front';
-    const isPortuguesePromptSide =
-      (isFrontSideOfCard && targetFace === 'back') ||
-      (isBackSideOfCard &&
-        targetFace === 'front' &&
-        (isUnmistakablyPortugueseTranslation(mainTextWithoutParens) ||
-          (deckBaseLang === 'en' &&
-            scoreTextAsPortuguese(mainTextWithoutParens) >
-              scoreTextAsEnglish(mainTextWithoutParens) &&
-            scoreTextAsPortuguese(mainTextWithoutParens) >= 2.5)));
 
-    if (
-      PORTUGUESE_EXCLUSIVE_DIACRITIC_REGEX.test(mainTextWithoutParens) ||
-      isPortuguesePromptSide
-    ) {
+    if (PORTUGUESE_EXCLUSIVE_DIACRITIC_REGEX.test(mainTextWithoutParens)) {
       return { text: enhanceTextForNaturalIntonation(plainText, 'pt-BR'), lang: 'pt-BR' };
+    }
+
+    // Lado da frente em cartão reversível (PT -> idioma-alvo)
+    if (isFrontSideOfCard && targetFace === 'back') {
+      return { text: enhanceTextForNaturalIntonation(plainText, 'pt-BR'), lang: 'pt-BR' };
+    }
+
+    // Lado do verso quando a frente é o idioma-alvo:
+    // Mantém o idioma-alvo apenas se o verso também estiver claramente nele (ex: definição EN->EN);
+    // caso contrário lê como tradução em pt-BR (ex: "Livro", "Casa", "Gato", "Água").
+    if (isBackSideOfCard && targetFace === 'front') {
+      const isClearlyTargetForeignBack =
+        deckBaseLang === 'en'
+          ? enScore >= 2 && enScore > ptScore
+          : !isUnmistakablyPortugueseTranslation(mainTextWithoutParens) && ptScore === 0 && (
+              SPANISH_EXCLUSIVE_CHAR_REGEX.test(mainTextWithoutParens) ||
+              mainTextWithoutParens
+                .toLowerCase()
+                .split(/\s+/)
+                .some((w) => FOREIGN_STOPWORDS.has(w.replace(/[^a-z']/g, '')))
+            );
+
+      if (!isClearlyTargetForeignBack) {
+        return { text: enhanceTextForNaturalIntonation(plainText, 'pt-BR'), lang: 'pt-BR' };
+      }
+    }
+  } else {
+    // Baralho em Português ou 'auto' resolvido para pt-BR: detecta frases claramente em Inglês
+    if (
+      !PORTUGUESE_EXCLUSIVE_DIACRITIC_REGEX.test(mainTextWithoutParens) &&
+      enScore >= 3 &&
+      enScore > ptScore
+    ) {
+      return { text: enhanceTextForNaturalIntonation(plainText, 'en-US'), lang: 'en-US' };
     }
   }
 
@@ -1706,6 +1764,7 @@ let activeAudioEl: HTMLAudioElement | null = null;
 let pendingSpeakTimer: ReturnType<typeof setTimeout> | null = null;
 let isSessionActive = false;
 let currentPlayToken = 0;
+let activePlaySig = '';
 let lastAutoTriggerSig = '';
 let lastAutoTriggerAt = 0;
 
@@ -2000,6 +2059,7 @@ const disposeAudioElement = (el: HTMLAudioElement | null): void => {
 export const stopActiveSpeech = (): void => {
   currentPlayToken += 1;
   isSessionActive = false;
+  activePlaySig = '';
 
   if (pendingSpeakTimer) {
     clearTimeout(pendingSpeakTimer);
@@ -2021,9 +2081,7 @@ export const stopActiveSpeech = (): void => {
 
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
-      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-        window.speechSynthesis.cancel();
-      }
+      window.speechSynthesis.cancel();
     } catch {}
   }
 };
@@ -2277,6 +2335,7 @@ export interface SpeakOptions {
   htmlContent?: string;
   deck?: Deck | null;
   card?: Card | null;
+  face?: SpeechCardFace;
   rate?: number;
   forcePlay?: boolean;
   onStateChange?: (speaking: boolean) => void;
@@ -2287,6 +2346,7 @@ export const speakSmartCardText = ({
   htmlContent,
   deck,
   card,
+  face,
   rate = 1.0,
   forcePlay = false,
   onStateChange,
@@ -2299,13 +2359,7 @@ export const speakSmartCardText = ({
     ('speechSynthesis' in window &&
       (window.speechSynthesis.speaking || window.speechSynthesis.pending));
 
-  if (!forcePlay && wasSpeakingBefore) {
-    stopActiveSpeech();
-    onStateChange?.(false);
-    return;
-  }
-
-  const payload = resolveSpeechPayload(htmlContent, deck, card);
+  const payload = resolveSpeechPayload(htmlContent, deck, card, face);
   if (!payload || !payload.text) {
     stopActiveSpeech();
     onStateChange?.(false);
@@ -2316,10 +2370,18 @@ export const speakSmartCardText = ({
   }
 
   const { text, lang } = payload;
+  const sig = `${face || 'any'}::${lang}::${text}`;
+
+  // Só funciona como toggle de pausa se o MESMO lado/texto já estiver tocando;
+  // se for outro lado (ex: virou para o verso), cancela o anterior e fala o lado novo imediatamente.
+  if (!forcePlay && wasSpeakingBefore && activePlaySig === sig) {
+    stopActiveSpeech();
+    onStateChange?.(false);
+    return;
+  }
 
   // Evita disparos automáticos duplicados do mesmo cartão em < 250ms
   const now = Date.now();
-  const sig = `${lang}::${text}`;
   if (
     forcePlay &&
     isSessionActive &&
@@ -2334,6 +2396,7 @@ export const speakSmartCardText = ({
   lastAutoTriggerAt = now;
 
   const token = ++currentPlayToken;
+  activePlaySig = sig;
   isSessionActive = true;
 
   const handleStart = () => {
@@ -2346,6 +2409,7 @@ export const speakSmartCardText = ({
   const handleEnd = () => {
     if (token === currentPlayToken) {
       isSessionActive = false;
+      activePlaySig = '';
       onStateChange?.(false);
     }
   };

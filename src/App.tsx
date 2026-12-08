@@ -43,6 +43,8 @@ import {
   getCardStats,
   calculateTotalDue,
   selectFractionalNewCards,
+  shuffleFisherYates,
+  insertMissedCardAhead,
 } from './utils/helpers';
 import { shouldShowHskProjectionForDeck } from './utils/hskProjection';
 import {
@@ -142,6 +144,7 @@ export default function App() {
   const firstLoadRefProfile = useRef(true);
   const firstLoadRefFolders = useRef(true);
   const firstLoadRefDecks = useRef(true);
+  const firstLoadRefInterests = useRef(true);
   const latestPrefsRef = useRef<any>({});
   const isProcessingRef = useRef(false);
   const hasCleanedUpPhantoms = useRef(false);
@@ -157,6 +160,16 @@ export default function App() {
   const [folders, setFolders] = useState(() => {
     try { const saved = localStorage.getItem('lumina_folders'); if (saved) { const p = JSON.parse(saved); return Array.isArray(p) ? p : initialFolders; } } catch (e) {}
     return initialFolders;
+  });
+  const [interests, setInterests] = useState(() => {
+    try {
+      const saved = localStorage.getItem('lumina_interests');
+      if (saved) {
+        const p = JSON.parse(saved);
+        return Array.isArray(p) ? p : [];
+      }
+    } catch (e) {}
+    return [];
   });
   const [activityMap, setActivityMap] = useState(() => {
     try { const saved = localStorage.getItem('lumina_activity'); if (saved) { const p = JSON.parse(saved); return typeof p === 'object' && !Array.isArray(p) ? p : {}; } } catch (e) {}
@@ -309,6 +322,14 @@ export default function App() {
   const [streakRecoveryDate, setStreakRecoveryDate] = useState(null);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [isPwaInstalled, setIsPwaInstalled] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return Boolean(
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+        (window.navigator as any)?.standalone === true
+    );
+  });
 
   const [cardType, setCardType] = useState('standard');
   const [newCardFront, setNewCardFront] = useState('');
@@ -602,6 +623,7 @@ export default function App() {
 
   useEffect(() => { try { localStorage.setItem('lumina_decks', JSON.stringify(decks)); } catch(e){} }, [decks]);
   useEffect(() => { try { localStorage.setItem('lumina_folders', JSON.stringify(folders)); } catch(e){} }, [folders]);
+  useEffect(() => { try { localStorage.setItem('lumina_interests', JSON.stringify(interests)); } catch(e){} }, [interests]);
   useEffect(() => { try { localStorage.setItem('lumina_activity', JSON.stringify(activityMap)); } catch(e){} }, [activityMap]);
   useEffect(() => { try { localStorage.setItem('lumina_streakRecoveries', JSON.stringify(streakRecoveries)); } catch(e){} }, [streakRecoveries]);
   useEffect(() => { try { localStorage.setItem('lumina_dailyGoal', String(dailyGoal)); } catch(e){} }, [dailyGoal]);
@@ -618,9 +640,75 @@ export default function App() {
       localStorage.setItem('lumina_ambientTheme', ambientTheme);
     } catch (e) {}
     if (typeof document !== 'undefined') {
-      document.documentElement.setAttribute('data-theme', ambientTheme);
+      const root = document.documentElement;
+      root.setAttribute('data-theme', ambientTheme);
+
+      const syncThemeColorMeta = () => {
+        const computedCanvas = getComputedStyle(root)
+          .getPropertyValue('--bg-canvas')
+          .trim();
+        const themeObj = AMBIENT_THEMES.find((t) => t.id === ambientTheme);
+        const resolvedColor =
+          computedCanvas || themeObj?.canvasHex || '#0a0e14';
+
+        let meta = document.querySelector('meta[name="theme-color"]');
+        if (!meta) {
+          meta = document.createElement('meta');
+          meta.setAttribute('name', 'theme-color');
+          document.head.appendChild(meta);
+        }
+        meta.setAttribute('content', resolvedColor);
+        root.style.backgroundColor = resolvedColor;
+      };
+
+      syncThemeColorMeta();
+      const rafId = window.requestAnimationFrame(syncThemeColorMeta);
+      return () => window.cancelAnimationFrame(rafId);
     }
   }, [ambientTheme]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleBeforeInstallPrompt = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const handleAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsPwaInstalled(true);
+      showToast('App instalado com sucesso!');
+    };
+    const standaloneMedia = window.matchMedia?.('(display-mode: standalone)');
+    const handleDisplayModeChange = (ev) => {
+      if (ev.matches) {
+        setIsPwaInstalled(true);
+        setDeferredInstallPrompt(null);
+      }
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    standaloneMedia?.addEventListener?.('change', handleDisplayModeChange);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+      standaloneMedia?.removeEventListener?.('change', handleDisplayModeChange);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!deferredInstallPrompt) return;
+    try {
+      await deferredInstallPrompt.prompt();
+      const choiceResult = await deferredInstallPrompt.userChoice;
+      if (choiceResult?.outcome === 'accepted') {
+        setDeferredInstallPrompt(null);
+      }
+    } catch (err) {
+      console.error('Erro ao iniciar instalação do PWA:', err);
+    }
+  };
   useEffect(() => {
     if (!activeMenuId) return;
     const handleEsc = (e: KeyboardEvent) => {
@@ -676,6 +764,7 @@ export default function App() {
       firstLoadRefProfile.current = true;
       firstLoadRefFolders.current = true;
       firstLoadRefDecks.current = true;
+      firstLoadRefInterests.current = true;
       setUser(u || null);
       setAuthError(null);
       setIsAuthLoading(false);
@@ -747,6 +836,7 @@ export default function App() {
       firstLoadRefProfile.current = true;
       firstLoadRefFolders.current = true;
       firstLoadRefDecks.current = true;
+      firstLoadRefInterests.current = true;
       setUser(null);
       setCurrentView('dashboard');
       setMainTab('home');
@@ -1033,7 +1123,30 @@ export default function App() {
         });
     }, console.error);
 
-    return () => { unsubProfile(); unsubFolders(); unsubDecks(); };
+    const interestsRef = collection(db, 'artifacts', appId, 'users', user.uid, 'interests');
+    const unsubInterests = onSnapshot(interestsRef, (snap) => {
+      const cloudData = [];
+      snap.forEach((itemDoc) => cloudData.push(itemDoc.data()));
+      setInterests((currentLocal) => {
+        if (
+          firstLoadRefInterests.current &&
+          cloudData.length === 0 &&
+          currentLocal.length > 0 &&
+          !snap.metadata.hasPendingWrites
+        ) {
+          currentLocal.forEach((localItem) => {
+            const cleanItem = JSON.parse(JSON.stringify(localItem));
+            setDoc(doc(interestsRef, localItem.id), cleanItem).catch(console.error);
+          });
+          firstLoadRefInterests.current = false;
+          return currentLocal;
+        }
+        firstLoadRefInterests.current = false;
+        return cloudData;
+      });
+    }, console.error);
+
+    return () => { unsubProfile(); unsubFolders(); unsubDecks(); unsubInterests(); };
   }, [user]);
 
   useEffect(() => { 
@@ -1091,16 +1204,31 @@ export default function App() {
     syncPreferencesToCloud({ speechRate: safeRate });
   };
 
-  const speakCardText = (htmlContent, e, forcePlay = false, rateOverride = null) => {
+  const speakCardText = (
+    htmlContent,
+    e,
+    forcePlay = false,
+    rateOverride = null,
+    face = undefined
+  ) => {
     if (e) e.stopPropagation();
     const rateToUse =
       typeof rateOverride === 'number' && Number.isFinite(rateOverride)
         ? rateOverride
         : effectiveReviewSpeechRate;
+    const resolvedFace =
+      face === 'front' || face === 'back'
+        ? face
+        : currentView === 'review'
+        ? isFlipped
+          ? 'back'
+          : 'front'
+        : 'front';
     speakSmartCardText({
       htmlContent,
       deck: effectiveReviewDeck,
       card: activeReviewCard,
+      face: resolvedFace,
       rate: rateToUse,
       forcePlay,
       onStateChange: setIsSpeaking,
@@ -1119,6 +1247,7 @@ export default function App() {
       htmlContent: card?.front,
       deck: resolveDeckWithFolderLang(activeDeck),
       card,
+      face: 'front',
       rate: deckRate,
       forcePlay: false,
       onStateChange: setIsSpeaking,
@@ -1418,10 +1547,94 @@ export default function App() {
     });
   };
 
+  // Atualiza `latestDecksRef.current` sincronamente antes do `saveDeckToCloud` para
+  // impedir que o `onSnapshot` intermediário do Firestore leia o estado anterior.
+  const applyLocalDecksUpdate = (updater) => {
+    const prevList = Array.isArray(latestDecksRef.current)
+      ? latestDecksRef.current
+      : decks;
+    const nextList = updater(prevList);
+    latestDecksRef.current = nextList;
+    setDecks(nextList);
+    return nextList;
+  };
+
   const updateFolderInCloud = (folderData) => {
     if (!isCloudUser) return;
     const cleanData = JSON.parse(JSON.stringify(folderData));
     setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'folders', folderData.id), cleanData).catch(e => console.error("Firebase sync error", e));
+  };
+
+  const handleAddInterest = ({ title, category, status = 'want', notes, url }) => {
+    const trimmedTitle = String(title || '').trim();
+    if (!trimmedTitle) return;
+    const nowTs = Date.now();
+    const newItem = {
+      id: `int-${nowTs}-${Math.random().toString(36).slice(2, 6)}`,
+      title: trimmedTitle,
+      category: category || 'other',
+      status: status || 'want',
+      ...(notes && String(notes).trim() ? { notes: String(notes).trim() } : {}),
+      ...(url && String(url).trim() ? { url: String(url).trim() } : {}),
+      createdAt: nowTs,
+      updatedAt: nowTs,
+    };
+    setInterests((prev) => [newItem, ...prev]);
+    if (isCloudUser) {
+      const cleanData = JSON.parse(JSON.stringify(newItem));
+      setDoc(
+        doc(db, 'artifacts', appId, 'users', user.uid, 'interests', newItem.id),
+        cleanData
+      ).catch((e) => {
+        console.error('Firebase sync error (interests):', e);
+        showToast('Erro ao salvar interesse na nuvem.', 'error');
+      });
+    }
+    showToast('Interesse adicionado!');
+  };
+
+  const handleUpdateInterest = (updatedItem) => {
+    if (!updatedItem?.id) return;
+    const cleanItem = {
+      id: updatedItem.id,
+      title: String(updatedItem.title || '').trim(),
+      category: updatedItem.category || 'other',
+      status: updatedItem.status || 'want',
+      createdAt: updatedItem.createdAt || Date.now(),
+      updatedAt: updatedItem.updatedAt || Date.now(),
+      ...(updatedItem.notes && String(updatedItem.notes).trim()
+        ? { notes: String(updatedItem.notes).trim() }
+        : {}),
+      ...(updatedItem.url && String(updatedItem.url).trim()
+        ? { url: String(updatedItem.url).trim() }
+        : {}),
+    };
+    setInterests((prev) =>
+      prev.map((item) => (item.id === cleanItem.id ? cleanItem : item))
+    );
+    if (isCloudUser) {
+      setDoc(
+        doc(db, 'artifacts', appId, 'users', user.uid, 'interests', cleanItem.id),
+        JSON.parse(JSON.stringify(cleanItem))
+      ).catch((e) => {
+        console.error('Firebase sync error (interests):', e);
+        showToast('Erro ao atualizar interesse na nuvem.', 'error');
+      });
+    }
+  };
+
+  const handleDeleteInterest = (id) => {
+    if (!id) return;
+    setInterests((prev) => prev.filter((item) => item.id !== id));
+    if (isCloudUser) {
+      deleteDoc(
+        doc(db, 'artifacts', appId, 'users', user.uid, 'interests', id)
+      ).catch((e) => {
+        console.error('Firebase delete error (interests):', e);
+        showToast('Erro ao excluir interesse na nuvem.', 'error');
+      });
+    }
+    showToast('Interesse removido.');
   };
 
   const toggleIgnoreDeck = (deck, e) => {
@@ -1544,7 +1757,8 @@ export default function App() {
 
     let orderedQueue = [...dueCards];
     if (selectedOrder === 'hardest') {
-      orderedQueue.sort(
+      // Pré-embaralha para variar empates de dificuldade (incluindo cartões novos)
+      orderedQueue = shuffleFisherYates(orderedQueue).sort(
         (a, b) => (Number(b.difficulty) || 5) - (Number(a.difficulty) || 5)
       );
     } else if (selectedOrder === 'sequential') {
@@ -1564,16 +1778,10 @@ export default function App() {
         })
         .map((x) => x.card);
     } else {
-      // Mistura revisões, mas preserva ordem sequencial dos novos importados com `order`
-      const reviewsPart = orderedQueue
-        .filter((c) => c.state !== 0 && !!c.reviews)
-        .sort(() => Math.random() - 0.5);
-      const newPart = orderedQueue.filter((c) => c.state === 0 || !c.reviews);
-      const hasExplicitOrder = newPart.some((c) => typeof c.order === 'number');
-      if (!hasExplicitOrder) {
-        newPart.sort(() => Math.random() - 0.5);
-      }
-      orderedQueue = [...reviewsPart, ...newPart];
+      // A liberação diária já selecionou os novos na ordem curricular (HSK 1 → 4).
+      // Na apresentação da sessão, embaralha toda a fila (revisões + novos liberados hoje)
+      // com Fisher-Yates e mantém essa ordem estável até a sessão terminar.
+      orderedQueue = shuffleFisherYates(orderedQueue);
     }
 
     setReviewSessionMode(forceAll ? 'free' : 'regular');
@@ -1666,7 +1874,7 @@ export default function App() {
       return;
     }
 
-    const shuffled = [...matched].sort(() => Math.random() - 0.5);
+    const shuffled = shuffleFisherYates(matched);
     const sliced = customStudyConfig.limit > 0 ? shuffled.slice(0, customStudyConfig.limit) : shuffled;
     const finalQueue = customStudyConfig.invertCards
       ? sliced.map((c) => {
@@ -1878,7 +2086,12 @@ export default function App() {
       }
     }
 
-    if (quality === 0) newQueue.push({ ...updatedCard, _deckId: currentCard._deckId });
+    if (quality === 0) {
+      newQueue = insertMissedCardAhead(newQueue, currentCardIndex, {
+        ...updatedCard,
+        _deckId: currentCard._deckId,
+      });
+    }
 
     if (newlyBuriedCount > 0) {
       showToast(
@@ -1978,26 +2191,76 @@ export default function App() {
 
   const handleDeleteReviewCard = () => {
     const currentCard = reviewQueue[currentCardIndex];
-    const targetDeckId = currentCard._deckId || activeDeckId;
-    const currentDeck = validDecks.find(d => d.id === targetDeckId);
-    
-    if (currentDeck) {
-      const updatedDeck = { ...currentDeck, cards: currentDeck.cards.filter(c => c.id !== currentCard.id) };
-      setDecks(prev => prev.map(d => d.id === currentDeck.id ? updatedDeck : d));
-      updateDeckInCloud(updatedDeck);
-      removeDeletedCardsFromActivity(new Set([currentCard.id]));
-      
-      const newQueue = reviewQueue.filter(c => c.id !== currentCard.id);
-      
-      if (newQueue.length === 0) setCurrentView('finished');
-      else {
-        setReviewQueue(newQueue);
-        if (currentCardIndex >= newQueue.length) setCurrentCardIndex(newQueue.length - 1);
-        setIsFlipped(false); setReviewInteraction(null); setTypedInput(''); setEliminatedOptions(new Set());
-      }
-      setReviewHistory([]);
-      showToast("Cartão excluído com sucesso!");
+    if (!currentCard) return;
+
+    stopActiveSpeech();
+    setIsSpeaking(false);
+
+    const freshestDecks = Array.isArray(latestDecksRef.current)
+      ? latestDecksRef.current
+      : decks;
+    const preferredDeckId = currentCard._deckId || activeDeckId;
+    const currentDeck =
+      freshestDecks.find(
+        (d) =>
+          d.id === preferredDeckId &&
+          Array.isArray(d.cards) &&
+          d.cards.some((c) => c.id === currentCard.id)
+      ) ||
+      freshestDecks.find(
+        (d) => Array.isArray(d.cards) && d.cards.some((c) => c.id === currentCard.id)
+      ) ||
+      freshestDecks.find((d) => d.id === preferredDeckId);
+
+    if (!currentDeck) return;
+
+    const updatedDeck = {
+      ...currentDeck,
+      cards: (currentDeck.cards || []).filter((c) => c.id !== currentCard.id),
+    };
+    applyLocalDecksUpdate((prev) =>
+      prev.map((d) => (d.id === currentDeck.id ? updatedDeck : d))
+    );
+    updateDeckInCloud(updatedDeck);
+    removeDeletedCardsFromActivity(new Set([currentCard.id]));
+
+    if (editingCardId === currentCard.id) {
+      resetCardForm();
     }
+    setSelectedCardIds((prev) => {
+      if (!prev.has(currentCard.id)) return prev;
+      const next = new Set(prev);
+      next.delete(currentCard.id);
+      return next;
+    });
+
+    const removedBeforeCurrent = reviewQueue
+      .slice(0, currentCardIndex)
+      .filter((c) => c.id === currentCard.id).length;
+    const newQueue = reviewQueue.filter((c) => c.id !== currentCard.id);
+
+    if (newQueue.length === 0) {
+      setReviewQueue([]);
+      setCurrentCardIndex(0);
+      setIsFlipped(false);
+      setReviewInteraction(null);
+      setTypedInput('');
+      setEliminatedOptions(new Set());
+      setCurrentView('finished');
+    } else {
+      const nextIndex = Math.min(
+        Math.max(0, currentCardIndex - removedBeforeCurrent),
+        newQueue.length - 1
+      );
+      setReviewQueue(newQueue);
+      setCurrentCardIndex(nextIndex);
+      setIsFlipped(false);
+      setReviewInteraction(null);
+      setTypedInput('');
+      setEliminatedOptions(new Set());
+    }
+    setReviewHistory([]);
+    showToast('Cartão excluído com sucesso!');
   };
 
   const handleBuryReviewCard = () => {
@@ -2821,19 +3084,51 @@ export default function App() {
   };
 
   const handleBulkDeleteCards = () => {
-    if (!activeDeck || selectedCardIds.size === 0) return;
-    const count = selectedCardIds.size;
+    if (selectedCardIds.size === 0) return;
+    const freshestDecks = Array.isArray(latestDecksRef.current)
+      ? latestDecksRef.current
+      : decks;
+    const currentDeck =
+      freshestDecks.find((d) => d.id === activeDeckId) || activeDeck;
+    if (!currentDeck) return;
+
     const idsToRemove = new Set(selectedCardIds);
+    const existingCards = Array.isArray(currentDeck.cards) ? currentDeck.cards : [];
+    const remainingCards = existingCards.filter((c) => !idsToRemove.has(c.id));
+    const removedIds = new Set(
+      existingCards.filter((c) => idsToRemove.has(c.id)).map((c) => c.id)
+    );
+    const actualDeletedCount = removedIds.size;
+
+    if (actualDeletedCount === 0) {
+      setSelectedCardIds(new Set());
+      setIsSelectMode(false);
+      return;
+    }
+
     const updatedDeck = {
-      ...activeDeck,
-      cards: (activeDeck.cards || []).filter(c => !idsToRemove.has(c.id)),
+      ...currentDeck,
+      cards: remainingCards,
     };
-    setDecks(prev => prev.map(d => d.id === activeDeck.id ? updatedDeck : d));
+    applyLocalDecksUpdate((prev) =>
+      prev.map((d) => (d.id === currentDeck.id ? updatedDeck : d))
+    );
     updateDeckInCloud(updatedDeck);
-    removeDeletedCardsFromActivity(idsToRemove);
+    removeDeletedCardsFromActivity(removedIds);
+
+    if (editingCardId && removedIds.has(editingCardId)) {
+      resetCardForm();
+    }
+    setReviewQueue((prev) =>
+      prev.length > 0 ? prev.filter((c) => !removedIds.has(c.id)) : prev
+    );
     setSelectedCardIds(new Set());
     setIsSelectMode(false);
-    showToast(`${count} ${count === 1 ? 'cartão excluído' : 'cartões excluídos'}!`);
+    showToast(
+      `${actualDeletedCount} ${
+        actualDeletedCount === 1 ? 'cartão excluído' : 'cartões excluídos'
+      }!`
+    );
   };
 
   const handleBulkToggleSuspendCards = () => {
@@ -3035,12 +3330,52 @@ export default function App() {
   };
 
   const deleteCard = (cardId) => {
-    const targetDeckId = reviewQueue[currentCardIndex]?._deckId || activeDeckId;
-    const currentDeck = validDecks.find(d => d.id === targetDeckId);
-    if(currentDeck) {
-      const updatedDeck = { ...currentDeck, cards: currentDeck.cards.filter(c => c.id !== cardId) };
-      setDecks(prev => prev.map(d => d.id === currentDeck.id ? updatedDeck : d)); updateDeckInCloud(updatedDeck); removeDeletedCardsFromActivity(new Set([cardId]));
+    if (!cardId) return;
+    const freshestDecks = Array.isArray(latestDecksRef.current)
+      ? latestDecksRef.current
+      : decks;
+    const preferredDeckId =
+      currentView === 'review'
+        ? reviewQueue[currentCardIndex]?._deckId || activeDeckId
+        : activeDeckId;
+
+    const currentDeck =
+      freshestDecks.find(
+        (d) =>
+          d.id === preferredDeckId &&
+          Array.isArray(d.cards) &&
+          d.cards.some((c) => c.id === cardId)
+      ) ||
+      freshestDecks.find(
+        (d) => Array.isArray(d.cards) && d.cards.some((c) => c.id === cardId)
+      );
+
+    if (!currentDeck) return;
+
+    const existingCards = Array.isArray(currentDeck.cards) ? currentDeck.cards : [];
+    const remainingCards = existingCards.filter((c) => c.id !== cardId);
+    if (remainingCards.length === existingCards.length) return;
+
+    const updatedDeck = { ...currentDeck, cards: remainingCards };
+    applyLocalDecksUpdate((prev) =>
+      prev.map((d) => (d.id === currentDeck.id ? updatedDeck : d))
+    );
+    updateDeckInCloud(updatedDeck);
+    removeDeletedCardsFromActivity(new Set([cardId]));
+
+    if (editingCardId === cardId) {
+      resetCardForm();
     }
+    setSelectedCardIds((prev) => {
+      if (!prev.has(cardId)) return prev;
+      const next = new Set(prev);
+      next.delete(cardId);
+      return next;
+    });
+    setReviewQueue((prev) =>
+      prev.length > 0 ? prev.filter((c) => c.id !== cardId) : prev
+    );
+    showToast('Cartão excluído com sucesso!');
   };
 
   const activeReviewCardType = reviewQueue[currentCardIndex]?.type || 'standard';
@@ -3150,6 +3485,8 @@ export default function App() {
         }}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullScreen}
+        canInstallPwa={Boolean(deferredInstallPrompt && !isPwaInstalled)}
+        onInstallPwa={handleInstallPwa}
         onLogout={handleLogout}
         fileInputRef={fileInputRef}
         backupInputRef={backupInputRef}
@@ -3221,6 +3558,10 @@ export default function App() {
               onUpdateCalendarEvents={handleUpdateCalendarEvents}
               sortMode={sortMode}
               setSortMode={handleChangeSortMode}
+              interests={interests}
+              onAddInterest={handleAddInterest}
+              onUpdateInterest={handleUpdateInterest}
+              onDeleteInterest={handleDeleteInterest}
             />
           )}
             {currentView === 'deck-detail' && (
@@ -3330,7 +3671,14 @@ export default function App() {
                 handleAnswer={handleAnswer}
                 handleUndo={handleUndo}
                 canUndo={reviewHistory.length > 0}
-                onExit={() => setCurrentView('dashboard')}
+                onExit={() => {
+                  stopActiveSpeech();
+                  setIsSpeaking(false);
+                  setReviewQueue([]);
+                  setCurrentCardIndex(0);
+                  setIsFlipped(false);
+                  setCurrentView('dashboard');
+                }}
                 activeMenuId={activeMenuId}
                 setActiveMenuId={setActiveMenuId}
                 onEditCurrentCard={(card) => {
@@ -3357,7 +3705,12 @@ export default function App() {
             {currentView === 'finished' && (
               <FinishedView
                 reviewedCount={sessionStats.reviewed}
-                onFinish={() => setCurrentView('dashboard')}
+                onFinish={() => {
+                  setReviewQueue([]);
+                  setCurrentCardIndex(0);
+                  setIsFlipped(false);
+                  setCurrentView('dashboard');
+                }}
               />
             )}
       </main>

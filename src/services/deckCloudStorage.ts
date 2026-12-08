@@ -36,10 +36,47 @@ export type FirestoreBatchOp =
 
 const lastSyncedChunkMap = new Map<string, Map<string, string>>();
 const lastSyncedTsMap = new Map<string, number>();
-const inFlightDeckKeys = new Set<string>();
+const inFlightDeckCounts = new Map<string, number>();
+const deckWriteQueues = new Map<string, Promise<unknown>>();
 
 const makeDeckCacheKey = (userId: string, deckId: string): string =>
   `${userId}:${deckId}`;
+
+const incrementInFlight = (cacheKey: string): void => {
+  inFlightDeckCounts.set(cacheKey, (inFlightDeckCounts.get(cacheKey) || 0) + 1);
+};
+
+const decrementInFlight = (cacheKey: string): void => {
+  const next = (inFlightDeckCounts.get(cacheKey) || 1) - 1;
+  if (next <= 0) {
+    inFlightDeckCounts.delete(cacheKey);
+  } else {
+    inFlightDeckCounts.set(cacheKey, next);
+  }
+};
+
+const enqueueDeckWrite = <T>(
+  cacheKey: string,
+  task: () => Promise<T>
+): Promise<T> => {
+  const previous = deckWriteQueues.get(cacheKey) || Promise.resolve();
+  const next = previous
+    .catch(() => undefined)
+    .then(() => task());
+
+  const settled = next.then(
+    () => undefined,
+    () => undefined
+  );
+  deckWriteQueues.set(cacheKey, settled);
+  settled.finally(() => {
+    if (deckWriteQueues.get(cacheKey) === settled) {
+      deckWriteQueues.delete(cacheKey);
+    }
+  });
+
+  return next;
+};
 
 export const estimateUtf8Bytes = (str: string): number => {
   if (typeof TextEncoder !== 'undefined') {
@@ -139,7 +176,20 @@ export interface SaveDeckToCloudResult {
  *   `cardChunks/chunk-XXXX` em lotes sequenciais de no máximo 400 operações,
  *   mantendo apenas metadados no documento principal do baralho.
  */
-export const saveDeckToCloud = async ({
+export const saveDeckToCloud = async (
+  params: SaveDeckToCloudParams
+): Promise<SaveDeckToCloudResult> => {
+  const cacheKey = makeDeckCacheKey(params.userId, params.deck.id);
+  // Marca in-flight imediatamente para proteger o estado local contra onSnapshot intermediários
+  incrementInFlight(cacheKey);
+  try {
+    return await enqueueDeckWrite(cacheKey, () => saveDeckToCloudInternal(params));
+  } finally {
+    decrementInFlight(cacheKey);
+  }
+};
+
+const saveDeckToCloudInternal = async ({
   db,
   appId,
   userId,
@@ -158,7 +208,7 @@ export const saveDeckToCloud = async ({
 
   const deckRef = doc(db, 'artifacts', appId, 'users', userId, 'decks', cleanDeck.id);
   const cacheKey = makeDeckCacheKey(userId, cleanDeck.id);
-  const nowTs = Date.now();
+  const nowTs = Math.max(Date.now(), (lastSyncedTsMap.get(cacheKey) || 0) + 1);
 
   if (!shouldChunk) {
     const inlinePayload: Record<string, unknown> = {
@@ -170,25 +220,20 @@ export const saveDeckToCloud = async ({
     };
     delete inlinePayload.cardsChunkCount;
 
-    inFlightDeckKeys.add(cacheKey);
     lastSyncedTsMap.set(cacheKey, nowTs);
-    try {
-      onProgress?.({
-        currentBatch: 1,
-        totalBatches: 1,
-        processedCards: totalCards,
-        totalCards,
-        phase: 'saving',
-        label: 'Importando lote 1 de 1...',
-      });
-      await commitBatchedFirestoreOps(db, [
-        { type: 'set', ref: deckRef, data: inlinePayload },
-      ]);
-      lastSyncedChunkMap.delete(cacheKey);
-      return { cardsUpdatedAt: nowTs, storage: 'inline', chunkCount: 0 };
-    } finally {
-      inFlightDeckKeys.delete(cacheKey);
-    }
+    onProgress?.({
+      currentBatch: 1,
+      totalBatches: 1,
+      processedCards: totalCards,
+      totalCards,
+      phase: 'saving',
+      label: 'Importando lote 1 de 1...',
+    });
+    await commitBatchedFirestoreOps(db, [
+      { type: 'set', ref: deckRef, data: inlinePayload },
+    ]);
+    lastSyncedChunkMap.delete(cacheKey);
+    return { cardsUpdatedAt: nowTs, storage: 'inline', chunkCount: 0 };
   }
 
   const chunks = splitCardsIntoChunks(cards);
@@ -227,25 +272,34 @@ export const saveDeckToCloud = async ({
     }
   }
 
-  // Descobre chunks obsoletos quando o baralho encolheu após exclusões em massa
-  const staleChunkRefs: DocumentReference[] = [];
+  // Descobre TODOS os chunks obsoletos quando o baralho encolheu após exclusões individuais ou em massa
+  const staleChunkIdSet = new Set<string>();
   if (prevChunkCache) {
     for (const prevId of prevChunkCache.keys()) {
       if (!nextChunkCache.has(prevId)) {
-        staleChunkRefs.push(doc(chunksCol, prevId));
+        staleChunkIdSet.add(prevId);
       }
     }
-  } else if (
+  }
+  if (
     typeof cleanDeck.cardsChunkCount === 'number' &&
     cleanDeck.cardsChunkCount > chunks.length
   ) {
     for (let i = chunks.length; i < cleanDeck.cardsChunkCount; i++) {
-      staleChunkRefs.push(doc(chunksCol, getChunkDocId(i)));
+      staleChunkIdSet.add(getChunkDocId(i));
     }
-  } else if (cleanDeck.cardsStorage === 'chunks' && chunks.length === 0) {
-    const existingSnap = await getDocs(chunksCol);
-    existingSnap.forEach((d) => staleChunkRefs.push(d.ref));
   }
+  if (!prevChunkCache && cleanDeck.cardsStorage === 'chunks') {
+    const existingSnap = await getDocs(chunksCol);
+    existingSnap.forEach((d) => {
+      if (!nextChunkCache.has(d.id)) {
+        staleChunkIdSet.add(d.id);
+      }
+    });
+  }
+  const staleChunkRefs: DocumentReference[] = Array.from(staleChunkIdSet).map((id) =>
+    doc(chunksCol, id)
+  );
 
   const { cards: _omittedCards, ...deckMetadata } = cleanDeck;
   void _omittedCards;
@@ -258,82 +312,56 @@ export const saveDeckToCloud = async ({
     cardsUpdatedAt: nowTs,
   };
 
-  inFlightDeckKeys.add(cacheKey);
   lastSyncedTsMap.set(cacheKey, nowTs);
-  try {
-    if (forceSequentialPerChunk) {
-      // Grava cada bloco (<= 400 cartões) sequencialmente para atualizar o progresso em tempo real.
-      // O documento principal do baralho só é gravado no lote final para evitar leitura parcial no onSnapshot.
-      const totalSteps = Math.max(1, dirtyChunks.length);
-      let processedCards =
-        totalCards -
-        dirtyChunks.reduce((sum, ch) => sum + ch.cards.length, 0);
+  if (forceSequentialPerChunk) {
+    // Grava cada bloco (<= 400 cartões) sequencialmente para atualizar o progresso em tempo real.
+    // O documento principal do baralho só é gravado no lote final para evitar leitura parcial no onSnapshot.
+    const totalSteps = Math.max(1, dirtyChunks.length);
+    let processedCards =
+      totalCards -
+      dirtyChunks.reduce((sum, ch) => sum + ch.cards.length, 0);
 
-      if (staleChunkRefs.length > FIRESTORE_MAX_BATCH_OPS - 2) {
-        const staleOps: FirestoreBatchOp[] = staleChunkRefs.map((ref) => ({
-          type: 'delete',
-          ref,
-        }));
-        await commitBatchedFirestoreOps(db, staleOps, FIRESTORE_MAX_BATCH_OPS);
-        staleChunkRefs.length = 0;
-      }
+    if (staleChunkRefs.length > FIRESTORE_MAX_BATCH_OPS - 2) {
+      const staleOps: FirestoreBatchOp[] = staleChunkRefs.map((ref) => ({
+        type: 'delete',
+        ref,
+      }));
+      await commitBatchedFirestoreOps(db, staleOps, FIRESTORE_MAX_BATCH_OPS);
+      staleChunkRefs.length = 0;
+    }
 
-      if (dirtyChunks.length === 0) {
-        const finalOps: FirestoreBatchOp[] = [
-          ...staleChunkRefs.map((ref): FirestoreBatchOp => ({ type: 'delete', ref })),
-          { type: 'set', ref: deckRef, data: parentMetadataDoc },
-        ];
+    if (dirtyChunks.length === 0) {
+      const finalOps: FirestoreBatchOp[] = [
+        ...staleChunkRefs.map((ref): FirestoreBatchOp => ({ type: 'delete', ref })),
+        { type: 'set', ref: deckRef, data: parentMetadataDoc },
+      ];
+      onProgress?.({
+        currentBatch: 1,
+        totalBatches: 1,
+        processedCards: totalCards,
+        totalCards,
+        phase: 'saving',
+        label: 'Importando lote 1 de 1...',
+      });
+      await commitBatchedFirestoreOps(db, finalOps, FIRESTORE_MAX_BATCH_OPS);
+    } else {
+      for (let i = 0; i < dirtyChunks.length; i++) {
+        const item = dirtyChunks[i];
+        const isLast = i === dirtyChunks.length - 1;
+        const batchNum = i + 1;
+        processedCards = Math.min(totalCards, processedCards + item.cards.length);
+
         onProgress?.({
-          currentBatch: 1,
-          totalBatches: 1,
-          processedCards: totalCards,
+          currentBatch: batchNum,
+          totalBatches: totalSteps,
+          processedCards,
           totalCards,
           phase: 'saving',
-          label: 'Importando lote 1 de 1...',
+          label: `Importando lote ${batchNum} de ${totalSteps}...`,
         });
-        await commitBatchedFirestoreOps(db, finalOps, FIRESTORE_MAX_BATCH_OPS);
-      } else {
-        for (let i = 0; i < dirtyChunks.length; i++) {
-          const item = dirtyChunks[i];
-          const isLast = i === dirtyChunks.length - 1;
-          const batchNum = i + 1;
-          processedCards = Math.min(totalCards, processedCards + item.cards.length);
 
-          onProgress?.({
-            currentBatch: batchNum,
-            totalBatches: totalSteps,
-            processedCards,
-            totalCards,
-            phase: 'saving',
-            label: `Importando lote ${batchNum} de ${totalSteps}...`,
-          });
-
-          const stepOps: FirestoreBatchOp[] = [
-            {
-              type: 'set',
-              ref: item.ref,
-              data: {
-                index: item.index,
-                cards: item.cards,
-                updatedAt: nowTs,
-              },
-            },
-          ];
-
-          if (isLast) {
-            for (const staleRef of staleChunkRefs) {
-              stepOps.push({ type: 'delete', ref: staleRef });
-            }
-            stepOps.push({ type: 'set', ref: deckRef, data: parentMetadataDoc });
-          }
-
-          await commitBatchedFirestoreOps(db, stepOps, FIRESTORE_MAX_BATCH_OPS);
-        }
-      }
-    } else {
-      const ops: FirestoreBatchOp[] = [
-        ...dirtyChunks.map(
-          (item): FirestoreBatchOp => ({
+        const stepOps: FirestoreBatchOp[] = [
+          {
             type: 'set',
             ref: item.ref,
             data: {
@@ -341,23 +369,44 @@ export const saveDeckToCloud = async ({
               cards: item.cards,
               updatedAt: nowTs,
             },
-          })
-        ),
-        ...staleChunkRefs.map((ref): FirestoreBatchOp => ({ type: 'delete', ref })),
-        { type: 'set', ref: deckRef, data: parentMetadataDoc },
-      ];
-      await commitBatchedFirestoreOps(db, ops, FIRESTORE_MAX_BATCH_OPS);
-    }
+          },
+        ];
 
-    lastSyncedChunkMap.set(cacheKey, nextChunkCache);
-    return {
-      cardsUpdatedAt: nowTs,
-      storage: 'chunks',
-      chunkCount: chunks.length,
-    };
-  } finally {
-    inFlightDeckKeys.delete(cacheKey);
+        if (isLast) {
+          for (const staleRef of staleChunkRefs) {
+            stepOps.push({ type: 'delete', ref: staleRef });
+          }
+          stepOps.push({ type: 'set', ref: deckRef, data: parentMetadataDoc });
+        }
+
+        await commitBatchedFirestoreOps(db, stepOps, FIRESTORE_MAX_BATCH_OPS);
+      }
+    }
+  } else {
+    const ops: FirestoreBatchOp[] = [
+      ...dirtyChunks.map(
+        (item): FirestoreBatchOp => ({
+          type: 'set',
+          ref: item.ref,
+          data: {
+            index: item.index,
+            cards: item.cards,
+            updatedAt: nowTs,
+          },
+        })
+      ),
+      ...staleChunkRefs.map((ref): FirestoreBatchOp => ({ type: 'delete', ref })),
+      { type: 'set', ref: deckRef, data: parentMetadataDoc },
+    ];
+    await commitBatchedFirestoreOps(db, ops, FIRESTORE_MAX_BATCH_OPS);
   }
+
+  lastSyncedChunkMap.set(cacheKey, nextChunkCache);
+  return {
+    cardsUpdatedAt: nowTs,
+    storage: 'chunks',
+    chunkCount: chunks.length,
+  };
 };
 
 export interface HydrateDecksParams {
@@ -402,8 +451,9 @@ export const hydrateDecksFromSnapshot = async ({
       const expectedCount =
         typeof rawDeck.cardsTotalCount === 'number' ? rawDeck.cardsTotalCount : 0;
 
+      const isInFlight = (inFlightDeckCounts.get(cacheKey) || 0) > 0;
       const matchesLocalWrite =
-        inFlightDeckKeys.has(cacheKey) ||
+        isInFlight ||
         (typeof rawDeck.cardsUpdatedAt === 'number' &&
           lastSyncedTsMap.get(cacheKey) === rawDeck.cardsUpdatedAt);
 
@@ -411,7 +461,7 @@ export const hydrateDecksFromSnapshot = async ({
         matchesLocalWrite &&
         existingLocal &&
         Array.isArray(existingLocal.cards) &&
-        (expectedCount === 0 || existingLocal.cards.length > 0)
+        (isInFlight || expectedCount === 0 || existingLocal.cards.length > 0)
       ) {
         return {
           ...rawDeck,
@@ -513,11 +563,13 @@ export const deleteDeckFromCloud = async ({
   const cacheKey = makeDeckCacheKey(userId, deckId);
   lastSyncedChunkMap.delete(cacheKey);
   lastSyncedTsMap.delete(cacheKey);
-  inFlightDeckKeys.delete(cacheKey);
+  inFlightDeckCounts.delete(cacheKey);
+  deckWriteQueues.delete(cacheKey);
 };
 
 export const clearDeckCloudCache = (): void => {
   lastSyncedChunkMap.clear();
   lastSyncedTsMap.clear();
-  inFlightDeckKeys.clear();
+  inFlightDeckCounts.clear();
+  deckWriteQueues.clear();
 };

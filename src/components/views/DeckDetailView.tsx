@@ -462,7 +462,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5 text-[10.5px] t-muted tabular-nums">
-            <div className="app-progress flex-1" style={{ height: 4 }}>
+            <div className="app-progress app-progress-sm flex-1">
               <div
                 className="app-progress-bar transition-all duration-300"
                 style={{ width: `${milestone.progressPct}%` }}
@@ -522,7 +522,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="text-[24px] sm:text-[28px] font-semibold t-main tracking-[-0.025em] leading-tight">
+                <h1 className="app-page-title text-[24px] sm:text-[28px]">
                   <TextWithFlags text={activeDeck.name} flagSize="lg" />
                 </h1>
                 {activeDeck.badge && (
@@ -584,9 +584,11 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>Revisar</span>
               <span
-                className={`min-w-[24px] h-5 px-1.5 rounded-md text-[11px] font-bold flex items-center justify-center tabular-nums ${
-                  canStartDue ? 'bg-white/20 text-white' : 'app-inset t-faint'
-                }`}
+                className={
+                  canStartDue
+                    ? 'app-cta-count'
+                    : 'min-w-[24px] h-5 px-1.5 rounded-md text-[11px] font-bold flex items-center justify-center tabular-nums app-inset t-faint'
+                }
               >
                 {activeDeck.isIgnored ? '0' : due}
               </span>
@@ -692,7 +694,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
 
           {totalDeckCardsCount > 0 && (
             <div className="flex items-center gap-3 text-[11.5px] t-muted">
-              <div className="app-progress flex-1" style={{ height: 5 }}>
+              <div className="app-progress app-progress-sm flex-1">
                 <div
                   className="app-progress-bar"
                   style={{ width: `${masteryPct}%` }}
@@ -1145,10 +1147,8 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
         <div className="lg:col-span-8 space-y-4 relative">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h2 className="text-[16px] font-semibold t-main tracking-[-0.015em]">
-                Cartões
-              </h2>
-              <span className="app-chip">
+              <h2 className="dash-section-title">Cartões</h2>
+              <span className="app-chip tabular-nums">
                 {filteredDeckCards.length !== allDeckCards.length
                   ? `${filteredDeckCards.length} de ${allDeckCards.length}`
                   : allDeckCards.length}
@@ -1431,7 +1431,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                         dangerouslySetInnerHTML={{ __html: card.front }}
                       />
                       {card.phonetic && (
-                        <div className="text-xs font-mono t-accent mt-1.5">
+                        <div className="text-[12.5px] font-medium t-accent mt-1.5 tracking-[0.01em]">
                           <ColoredPinyin
                             text={card.phonetic}
                             enabled={colorPinyin}
@@ -1509,12 +1509,14 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                       <button
                         type="button"
                         onClick={(e) => {
+                          e.preventDefault();
                           e.stopPropagation();
                           deleteCard(card.id);
                         }}
                         className="app-icon-btn is-danger opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100"
                         style={{ width: 32, height: 32, borderRadius: 9 }}
                         title="Eliminar"
+                        aria-label="Excluir cartão"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1610,7 +1612,10 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
 
           {/* Barra flutuante de ações em lote */}
           {selectedCardIds.size > 0 && (
-            <div className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 w-[94vw] max-w-3xl app-menu app-card-sheen p-3.5 rounded-2xl flex flex-col gap-3 z-50">
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 w-[94vw] max-w-3xl app-menu app-card-sheen p-3.5 rounded-2xl flex flex-col gap-3 z-50"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="app-chip app-chip-accent">

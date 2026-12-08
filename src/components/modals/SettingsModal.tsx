@@ -76,6 +76,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Configurações"
         className="app-modal app-card-sheen rounded-[22px] w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -83,18 +86,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="shrink-0 px-5 sm:px-6 pt-5 sm:pt-6 pb-3 border-b app-divider space-y-3.5">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
-                style={{
-                  backgroundColor: 'var(--accent-soft)',
-                  color: 'var(--accent-primary)',
-                  borderColor: 'var(--accent-border)',
-                }}
-              >
+              <div className="app-icon-badge w-10 h-10">
                 <Settings className="w-[18px] h-[18px]" />
               </div>
               <div>
-                <h3 className="text-[19px] sm:text-[21px] font-semibold t-main tracking-[-0.02em] leading-tight">
+                <h3 className="app-modal-title text-[18px] sm:text-[20px]">
                   Configurações
                 </h3>
                 <p className="text-xs t-muted mt-0.5">
@@ -469,15 +465,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 app-btn-secondary h-10 rounded-xl text-[13px] font-medium"
+              className="flex-1 app-btn-secondary h-10 px-3 rounded-xl text-[13px] font-medium whitespace-nowrap"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="flex-1 app-btn-primary h-10 rounded-xl text-[13px] font-semibold flex items-center justify-center gap-1.5"
+              className="flex-[1.35] sm:flex-1 app-btn-primary h-10 px-3.5 rounded-xl text-[12.5px] sm:text-[13px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <Check className="w-4 h-4" /> Salvar Preferências
+              <Check className="w-4 h-4 shrink-0" /> Salvar Preferências
             </button>
           </div>
         </form>

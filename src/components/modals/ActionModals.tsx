@@ -22,13 +22,16 @@ export const StreakRecoveryModal: React.FC<StreakRecoveryModalProps> = ({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Recuperar Ofensiva"
         className="app-modal app-card-sheen rounded-[22px] w-full max-w-sm p-6 text-center"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-12 h-12 bg-gradient-to-br from-orange-500/20 via-amber-500/20 to-rose-500/20 text-amber-400 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-orange-500/30">
           <Flame className="w-6 h-6 fill-current" />
         </div>
-        <h3 className="text-[18px] font-semibold t-main tracking-[-0.02em] mb-2">
+        <h3 className="app-modal-title text-[18px] mb-2">
           Recuperar Ofensiva?
         </h3>
         <p className="t-muted mb-6 text-[13px] leading-relaxed">
@@ -86,23 +89,19 @@ export const MoveItemModal: React.FC<MoveItemModalProps> = ({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Mover item"
         className="app-modal app-card-sheen rounded-[22px] w-full max-w-md p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                color: 'var(--accent-primary)',
-                borderColor: 'var(--accent-border)',
-              }}
-            >
+            <div className="app-icon-badge w-10 h-10">
               <CornerUpRight className="w-[18px] h-[18px]" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-[17px] font-semibold t-main tracking-[-0.015em] truncate">
+              <h3 className="app-modal-title text-[17px] truncate">
                 Mover &ldquo;{itemToMove?.name}&rdquo;
               </h3>
               <p className="text-xs t-muted mt-0.5">
@@ -188,23 +187,19 @@ export const MoveCardsModal: React.FC<MoveCardsModalProps> = ({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Mover cartões"
         className="app-modal app-card-sheen rounded-[22px] w-full max-w-md p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 mb-5">
           <div className="flex items-center gap-3">
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                color: 'var(--accent-primary)',
-                borderColor: 'var(--accent-border)',
-              }}
-            >
+            <div className="app-icon-badge w-10 h-10">
               <CornerUpRight className="w-[18px] h-[18px]" />
             </div>
             <div>
-              <h3 className="text-[17px] font-semibold t-main tracking-[-0.015em]">
+              <h3 className="app-modal-title text-[17px] tabular-nums">
                 Mover {selectedCount} {selectedCount === 1 ? 'cartão' : 'cartões'}
               </h3>
               <p className="text-xs t-muted mt-0.5">
@@ -283,13 +278,16 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Confirmar exclusão"
         className="app-modal app-card-sheen rounded-[22px] w-full max-w-sm p-6 text-center"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-12 h-12 bg-rose-500/15 text-rose-400 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-rose-500/25">
           <Trash2 className="w-5 h-5" />
         </div>
-        <h3 className="text-[18px] font-semibold t-main tracking-[-0.02em] mb-1.5">
+        <h3 className="app-modal-title text-[18px] mb-1.5">
           Eliminar {itemToDelete.type === 'folder' ? 'Coleção' : 'Baralho'}?
         </h3>
         <p className="t-muted mb-6 text-[13px] leading-relaxed">
