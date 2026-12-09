@@ -27,6 +27,10 @@ import type {
 } from '../../types';
 import { DECK_THEMES } from '../../constants/themes';
 import { forgetting_curve, getCardRatingBreakdown } from '../../utils/fsrs';
+import {
+  getReleasedActiveCards,
+  type DeckFractionalStats,
+} from '../../utils/helpers';
 import { SubjectRadarPanel } from '../stats/SubjectRadarPanel';
 import { EmojiIcon, TextWithFlags } from '../ui/EmojiIcon';
 import { matchesSmartSearch } from '../../utils/smartSearch';
@@ -40,6 +44,7 @@ interface ReportsViewProps {
   selectedDeckIds: string[] | null;
   setSelectedDeckIds: React.Dispatch<React.SetStateAction<string[] | null>>;
   desiredRetention: number;
+  getDeckStats?: (deck: Deck) => DeckFractionalStats;
   startReview?: (
     deckId: string | null,
     forceAll?: boolean,
@@ -69,6 +74,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   selectedDeckIds,
   setSelectedDeckIds,
   desiredRetention,
+  getDeckStats,
   startReview,
   openCustomStudyModal,
 }) => {
@@ -320,13 +326,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   }
 
   const targetCards: Card[] = useMemo(
-    () => effectiveSelectedDecks.flatMap((d) => d.cards || []),
-    [effectiveSelectedDecks]
+    () =>
+      effectiveSelectedDecks.flatMap((d) =>
+        getReleasedActiveCards(d, getDeckStats ? getDeckStats(d) : null)
+      ),
+    [effectiveSelectedDecks, getDeckStats]
   );
 
   const selectedCardIdSet = useMemo(
-    () => new Set(targetCards.map((c) => c.id)),
-    [targetCards]
+    () =>
+      new Set(
+        effectiveSelectedDecks.flatMap((d) => (d.cards || []).map((c) => c.id))
+      ),
+    [effectiveSelectedDecks]
   );
 
   let totalReviewsPeriod = 0;
@@ -754,7 +766,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                                 const isChecked =
                                   !isAllActiveMode &&
                                   customSelectedIdSet.has(deck.id);
-                                const cardsCount = deck.cards?.length || 0;
+                                const cardsCount = getReleasedActiveCards(
+                                  deck,
+                                  getDeckStats ? getDeckStats(deck) : null
+                                ).length;
 
                                 return (
                                   <div
@@ -1064,6 +1079,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         desiredRetention={desiredRetention}
         selectedDeckIds={selectedDeckIds}
         setSelectedDeckIds={setSelectedDeckIds}
+        getDeckStats={getDeckStats}
         startReview={startReview}
         openCustomStudyModal={openCustomStudyModal}
       />

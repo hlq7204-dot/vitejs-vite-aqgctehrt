@@ -25,6 +25,7 @@ import {
   type SubjectRadarItem,
   type SubjectStatusTier,
 } from '../../utils/subjectRadar';
+import type { DeckFractionalStats } from '../../utils/helpers';
 import { GlassSelect } from '../ui/GlassSelect';
 import { EmojiIcon, TextWithFlags } from '../ui/EmojiIcon';
 
@@ -36,6 +37,7 @@ interface SubjectRadarPanelProps {
   desiredRetention: number;
   selectedDeckIds: string[] | null;
   setSelectedDeckIds: React.Dispatch<React.SetStateAction<string[] | null>>;
+  getDeckStats?: (deck: Deck) => DeckFractionalStats;
   startReview?: (
     deckId: string | null,
     forceAll?: boolean,
@@ -106,11 +108,12 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
   desiredRetention,
   selectedDeckIds,
   setSelectedDeckIds,
+  getDeckStats,
   startReview,
   openCustomStudyModal,
 }) => {
   const [scopeId, setScopeId] = useState<string>(() =>
-    pickDefaultRadarScopeId(folders, validDecks)
+    pickDefaultRadarScopeId(folders, validDecks, getDeckStats)
   );
   const [sortBy, setSortBy] = useState<RadarSortMode>('bottleneck');
   const [comparisonMode, setComparisonMode] =
@@ -120,9 +123,9 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
   // Caso a pasta selecionada seja excluída, volta para o escopo padrão válido
   useEffect(() => {
     if (scopeId !== 'overview' && !folders.some((f) => f.id === scopeId)) {
-      setScopeId(pickDefaultRadarScopeId(folders, validDecks));
+      setScopeId(pickDefaultRadarScopeId(folders, validDecks, getDeckStats));
     }
-  }, [folders, validDecks, scopeId]);
+  }, [folders, validDecks, scopeId, getDeckStats]);
 
   const report = useMemo(
     () =>
@@ -133,8 +136,17 @@ export const SubjectRadarPanel: React.FC<SubjectRadarPanelProps> = ({
         reportPeriod,
         desiredRetention,
         scopeId,
+        getDeckStats,
       }),
-    [folders, validDecks, activityMap, reportPeriod, desiredRetention, scopeId]
+    [
+      folders,
+      validDecks,
+      activityMap,
+      reportPeriod,
+      desiredRetention,
+      scopeId,
+      getDeckStats,
+    ]
   );
 
   const sortedSubjects = useMemo(() => {

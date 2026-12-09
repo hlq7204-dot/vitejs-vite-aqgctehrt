@@ -55,7 +55,9 @@ import {
 import {
   applyDailyNewLimit,
   buildEarliestActivityMap,
+  calculateActiveMasteryPct,
   countWeeklyNewCards,
+  getActiveCardsTotalFromStats,
   getCardStats,
   getDeckFractionalStats,
   calculateTotalDue,
@@ -501,14 +503,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         );
       }
       if (sortMode === 'mastery') {
-        const aCards = getDecksInFolder(a.id).flatMap((d) => d.cards || []);
-        const bCards = getDecksInFolder(b.id).flatMap((d) => d.cards || []);
-        const aM = aCards.length
-          ? getCardStats(aCards).learned / aCards.length
-          : 0;
-        const bM = bCards.length
-          ? getCardStats(bCards).learned / bCards.length
-          : 0;
+        const aStats = getFolderStats(a.id);
+        const bStats = getFolderStats(b.id);
+        const aTotal = getActiveCardsTotalFromStats(aStats);
+        const bTotal = getActiveCardsTotalFromStats(bStats);
+        const aM = aTotal > 0 ? aStats.learned / aTotal : 0;
+        const bM = bTotal > 0 ? bStats.learned / bTotal : 0;
         return bM - aM;
       }
       return 0;
@@ -556,17 +556,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         return bDue - aDue;
       }
       if (sortMode === 'mastery') {
-        const aM = a.cards?.length
-          ? getCardStats(a.cards).learned / a.cards.length
-          : 0;
-        const bM = b.cards?.length
-          ? getCardStats(b.cards).learned / b.cards.length
-          : 0;
+        const aStats = getDeckStats
+          ? getDeckStats(a).effectiveStats
+          : getCardStats(a.cards);
+        const bStats = getDeckStats
+          ? getDeckStats(b).effectiveStats
+          : getCardStats(b.cards);
+        const aTotal = getActiveCardsTotalFromStats(aStats);
+        const bTotal = getActiveCardsTotalFromStats(bStats);
+        const aM = aTotal > 0 ? aStats.learned / aTotal : 0;
+        const bM = bTotal > 0 ? bStats.learned / bTotal : 0;
         return bM - aM;
       }
       return 0;
     });
-  }, [validDecks, currentFolderId, trimmedSearch, folderFullPathMap, sortMode]);
+  }, [validDecks, currentFolderId, trimmedSearch, folderFullPathMap, sortMode, getDeckStats]);
 
   const totalGlobalDue = calculateTotalDue(globalStats);
   const todayDone = getDailyCount(todayStr);
@@ -1137,14 +1141,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   const nestedDecks = getDecksInFolder(folder.id);
                   const folderDecksCount = nestedDecks.length;
                   const fStats = getFolderStats(folder.id);
-                  const totalFolderCards = nestedDecks.reduce(
-                    (acc, d) => acc + (d.cards?.length || 0),
-                    0
+                  const activeFolderCards = getActiveCardsTotalFromStats(fStats);
+                  const folderMastery = calculateActiveMasteryPct(
+                    fStats.learned,
+                    activeFolderCards
                   );
-                  const folderMastery =
-                    totalFolderCards > 0
-                      ? Math.round((fStats.learned / totalFolderCards) * 100)
-                      : 0;
+                  const hasFolderAnyCards = nestedDecks.some(
+                    (d) => !d.isIgnored && (d.cards?.length || 0) > 0
+                  );
                   const folderDue = calculateTotalDue(fStats);
                   const folderCardProps = getCardStyleProps(
                     folder.cardStyle,
@@ -1369,7 +1373,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               Estudar
                             </button>
                           ) : (
-                            totalFolderCards > 0 && (
+                            hasFolderAnyCards && (
                               <span className="text-[11px] font-medium t-faint">
                                 Em dia
                               </span>
@@ -1431,18 +1435,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         allDecks: validDecks,
                         earliestActivityByCardId,
                       });
-                  const rawStats = fractional.rawStats;
                   const effectiveStats = fractional.effectiveStats;
-                  const waitingNewCount = fractional.waitingNewCount;
                   const due = calculateTotalDue(effectiveStats);
                   const isMenuOpen = activeMenuId === deck.id;
                   const colorClass = deck.color || DECK_THEMES[0].color;
                   const playDisabled = due === 0 || deck.isIgnored;
                   const totalDeckCards = deck.cards?.length || 0;
-                  const masteryPct =
-                    totalDeckCards > 0
-                      ? Math.round((rawStats.learned / totalDeckCards) * 100)
-                      : 0;
+                  const activeDeckCards = getActiveCardsTotalFromStats(effectiveStats);
+                  const masteryPct = calculateActiveMasteryPct(
+                    effectiveStats.learned,
+                    activeDeckCards
+                  );
                   const deckCardProps = getCardStyleProps(
                     deck.cardStyle,
                     colorClass
@@ -1669,7 +1672,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </div>
 
                       <div className="space-y-3">
-                        {totalDeckCards > 0 && (
+                        {activeDeckCards > 0 && (
                           <div className="flex items-center gap-2.5" title="Domínio do baralho">
                             <div className="app-progress flex-1" style={{ height: 4 }}>
                               <div
@@ -1690,17 +1693,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
                         <div className="pt-3 border-t app-divider flex justify-between items-center gap-2">
                           <span className="text-xs font-medium t-muted truncate">
-                            {totalDeckCards}{' '}
-                            {totalDeckCards === 1 ? 'cartão' : 'cartões'}
-                            {waitingNewCount > 0 && (
-                              <span
-                                className="t-faint"
-                                title={`${waitingNewCount} cartões inéditos na fila de espera para os próximos dias`}
-                              >
-                                {' '}
-                                · {waitingNewCount} na fila
-                              </span>
-                            )}
+                            {activeDeckCards}{' '}
+                            {activeDeckCards === 1 ? 'cartão' : 'cartões'}
                           </span>
                           <button
                             onClick={(e) => {
@@ -1791,6 +1785,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           folders={folders}
           getDecksInFolder={getDecksInFolder}
           getDeckStats={getDeckStats}
+          remainingNewQuota={remainingNewQuota}
           startReview={startReview}
           calendarMonth={calendarMonth}
           setCalendarMonth={setCalendarMonth}
@@ -1818,6 +1813,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           selectedDeckIds={reportSelectedDeckIds}
           setSelectedDeckIds={setReportSelectedDeckIds}
           desiredRetention={desiredRetention}
+          getDeckStats={getDeckStats}
           startReview={startReview}
           openCustomStudyModal={openCustomStudyModal}
         />

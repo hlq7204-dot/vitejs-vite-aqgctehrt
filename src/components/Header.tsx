@@ -347,7 +347,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Lista rolável suave ordenada por espectro cromático */}
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-2.5 space-y-3">
+        <div className="flex-1 min-h-0 max-h-80 overflow-y-auto custom-scrollbar p-2.5 space-y-3">
           {showDark && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between px-1.5">

@@ -7,6 +7,8 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  font-optical-sizing: auto;
+  font-kerning: normal;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
@@ -22,9 +24,26 @@ html, body {
 }
 
 body {
-  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  /* Inter para UI/títulos; Noto Sans SC assume automaticamente os glifos chineses (Inter não tem CJK) */
+  font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'calt';
+  /* Algarismos de largura fixa: contadores, cronômetros, estatísticas e datas não "tremem" */
+  font-variant-numeric: tabular-nums;
   line-height: 1.5;
+}
+
+/* Números sempre tabulares em elementos tipicamente numéricos */
+time, table, td, th, progress, meter, output, svg text, .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Texto em chinês: prioriza Noto Sans SC, sem tracking negativo e com respiro vertical */
+:lang(zh), :lang(zh-CN), :lang(zh-Hans), :lang(zh-TW), :lang(zh-Hant) {
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Inter', sans-serif;
+  font-feature-settings: normal;
+  letter-spacing: 0;
+  line-height: 1.6;
 }
 
 #root {

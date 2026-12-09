@@ -5,7 +5,11 @@ import {
   getCardRatingBreakdown,
   isCardLeech,
 } from './fsrs';
-import { getCardStats } from './helpers';
+import {
+  getCardStats,
+  getReleasedActiveCards,
+  type DeckFractionalStats,
+} from './helpers';
 
 export type SubjectStatusTier =
   | 'critical'
@@ -118,6 +122,7 @@ function evaluateSubjectMetrics(params: {
   periodDates: Set<string> | null;
   periodStartMs: number;
   desiredRetention: number;
+  getDeckStats?: (deck: Deck) => DeckFractionalStats;
 }): SubjectRadarItem {
   const {
     id,
@@ -132,11 +137,14 @@ function evaluateSubjectMetrics(params: {
     periodDates,
     periodStartMs,
     desiredRetention,
+    getDeckStats,
   } = params;
 
   const deckIds = decks.map((d) => d.id);
   const allRawCards: Card[] = decks.flatMap((d) => d.cards || []);
-  const activeCards = allRawCards.filter((c) => !c.isSuspended);
+  const activeCards: Card[] = decks.flatMap((d) =>
+    getReleasedActiveCards(d, getDeckStats ? getDeckStats(d) : null)
+  );
   const cardIdSet = new Set(allRawCards.map((c) => c.id));
 
   const totalCards = activeCards.length;
@@ -379,7 +387,8 @@ function evaluateSubjectMetrics(params: {
 
 export function pickDefaultRadarScopeId(
   folders: Folder[],
-  validDecks: Deck[]
+  validDecks: Deck[],
+  getDeckStats?: (deck: Deck) => DeckFractionalStats
 ): string {
   const activeDecks = validDecks.filter((d) => !d.isIgnored);
   const rootFolders = folders.filter((f) => f.parentId === null);
@@ -392,7 +401,11 @@ export function pickDefaultRadarScopeId(
     const subs = folders.filter((sub) => sub.parentId === rf.id);
     if (subs.length >= 2) {
       const decks = collectNestedDecks(rf.id, folders, activeDecks);
-      const cardsCount = decks.reduce((s, d) => s + (d.cards?.length || 0), 0);
+      const cardsCount = decks.reduce(
+        (s, d) =>
+          s + getReleasedActiveCards(d, getDeckStats ? getDeckStats(d) : null).length,
+        0
+      );
       if (cardsCount > bestCardCount) {
         bestCardCount = cardsCount;
         bestEditalId = rf.id;
@@ -410,6 +423,7 @@ export function buildSubjectRadarReport(params: {
   reportPeriod: string;
   desiredRetention: number;
   scopeId?: string | null;
+  getDeckStats?: (deck: Deck) => DeckFractionalStats;
 }): SubjectRadarReport {
   const {
     folders,
@@ -418,11 +432,15 @@ export function buildSubjectRadarReport(params: {
     reportPeriod,
     desiredRetention,
     scopeId,
+    getDeckStats,
   } = params;
 
   const activeDecks = validDecks.filter((d) => !d.isIgnored);
   const rootFolders = folders.filter((f) => f.parentId === null);
   const rootDecks = activeDecks.filter((d) => d.parentId === null);
+
+  const countReleasedDeckCards = (d: Deck) =>
+    getReleasedActiveCards(d, getDeckStats ? getDeckStats(d) : null).length;
 
   const scopes: RadarScopeOption[] = [
     {
@@ -431,7 +449,7 @@ export function buildSubjectRadarReport(params: {
       hasSubfolders: true,
       subjectCount: rootFolders.length + (rootDecks.length > 0 ? 1 : 0),
       totalCards: activeDecks.reduce(
-        (sum, d) => sum + (d.cards || []).filter((c) => !c.isSuspended).length,
+        (sum, d) => sum + countReleasedDeckCards(d),
         0
       ),
     },
@@ -441,7 +459,7 @@ export function buildSubjectRadarReport(params: {
     const subs = folders.filter((sub) => sub.parentId === rf.id);
     const rfDecks = collectNestedDecks(rf.id, folders, activeDecks);
     const rfCards = rfDecks.reduce(
-      (sum, d) => sum + (d.cards || []).filter((c) => !c.isSuspended).length,
+      (sum, d) => sum + countReleasedDeckCards(d),
       0
     );
     scopes.push({
@@ -491,6 +509,7 @@ export function buildSubjectRadarReport(params: {
           periodDates,
           periodStartMs,
           desiredRetention,
+          getDeckStats,
         })
       );
     }
@@ -508,6 +527,7 @@ export function buildSubjectRadarReport(params: {
           periodDates,
           periodStartMs,
           desiredRetention,
+          getDeckStats,
         })
       );
     }
@@ -537,6 +557,7 @@ export function buildSubjectRadarReport(params: {
             periodDates,
             periodStartMs,
             desiredRetention,
+            getDeckStats,
           })
         );
       }
@@ -554,6 +575,7 @@ export function buildSubjectRadarReport(params: {
             periodDates,
             periodStartMs,
             desiredRetention,
+            getDeckStats,
           })
         );
       }
@@ -575,6 +597,7 @@ export function buildSubjectRadarReport(params: {
             periodDates,
             periodStartMs,
             desiredRetention,
+            getDeckStats,
           })
         );
       }

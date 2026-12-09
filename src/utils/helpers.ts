@@ -392,6 +392,124 @@ export const isCardLockedInWaitingQueue = (
   return false;
 };
 
+export interface PartitionedDeckCards {
+  /** Cartões liberados/ativos até hoje: todos já iniciados + novos liberados hoje dentro da cota */
+  activeCards: Card[];
+  /** Cartões inéditos bloqueados na fila de espera futura (próximos dias / irmãos enterrados hoje) */
+  waitingCards: Card[];
+  /** Cartões suspensos manualmente */
+  suspendedCards: Card[];
+}
+
+/**
+ * Separa os cartões de um baralho em:
+ * - `activeCards`: todos os cartões já iniciados (`reviews > 0 && state !== 0`) somados apenas aos
+ *   cartões novos efetivamente liberados para hoje dentro da cota diária/semanal do baralho.
+ * - `waitingCards`: cartões inéditos ainda bloqueados na fila de espera futura (ou enterrados hoje).
+ * - `suspendedCards`: cartões suspensos.
+ */
+export const partitionDeckCardsByRelease = (
+  deck: Deck | null | undefined,
+  fractional?: Pick<
+    DeckFractionalStats,
+    'releasedNewIds' | 'waitingNewCount' | 'dailyNewCap'
+  > | null
+): PartitionedDeckCards => {
+  const activeCards: Card[] = [];
+  const waitingCards: Card[] = [];
+  const suspendedCards: Card[] = [];
+
+  for (const card of deck?.cards || []) {
+    if (!card) continue;
+    if (card.isSuspended) {
+      suspendedCards.push(card);
+      continue;
+    }
+
+    const reviews = card.reviews || 0;
+    const state = card.state !== undefined ? card.state : reviews > 0 ? 2 : 0;
+    const isUnstartedNew = state === 0 || reviews === 0;
+
+    if (!isUnstartedNew) {
+      activeCards.push(card);
+      continue;
+    }
+
+    if (fractional) {
+      if (isCardLockedInWaitingQueue(card, fractional)) {
+        waitingCards.push(card);
+      } else {
+        activeCards.push(card);
+      }
+    } else if (isCardBuried(card)) {
+      waitingCards.push(card);
+    } else {
+      activeCards.push(card);
+    }
+  }
+
+  return { activeCards, waitingCards, suspendedCards };
+};
+
+/**
+ * Retorna exclusivamente os cartões liberados/ativos até hoje de um baralho,
+ * desconsiderando cartões suspensos e a fila de espera futura.
+ */
+export const getReleasedActiveCards = (
+  deck: Deck | null | undefined,
+  fractional?: Pick<
+    DeckFractionalStats,
+    'releasedNewIds' | 'waitingNewCount' | 'dailyNewCap'
+  > | null
+): Card[] => partitionDeckCardsByRelease(deck, fractional).activeCards;
+
+/**
+ * Soma total de cartões liberados/ativos (novos liberados hoje + aprendendo + revisar + dominados)
+ * a partir de um `CardStats` efetivo.
+ */
+export const getActiveCardsTotalFromStats = (stats: CardStats): number =>
+  stats.new + stats.learning + stats.review + stats.learned;
+
+/**
+ * Calcula a porcentagem de domínio (0–100) exclusivamente sobre os cartões liberados até hoje.
+ */
+export const calculateActiveMasteryPct = (
+  learnedCount: number,
+  activeTotalCount: number
+): number => {
+  if (activeTotalCount <= 0) return 0;
+  return Math.min(
+    100,
+    Math.max(0, Math.round((learnedCount / activeTotalCount) * 100))
+  );
+};
+
+/**
+ * Agrega as estatísticas efetivas (ignorando cartões bloqueados na fila de espera futura)
+ * para um conjunto de baralhos.
+ */
+export const aggregateActiveCardStats = (
+  decks: readonly Deck[],
+  getDeckStats?: (deck: Deck) => DeckFractionalStats,
+  remainingNewQuota: number | null = null
+): CardStats => {
+  const summed = decks.reduce<CardStats>(
+    (acc, deck) => {
+      const eff = getDeckStats
+        ? getDeckStats(deck).effectiveStats
+        : getCardStats(deck.cards);
+      acc.new += eff.new;
+      acc.learning += eff.learning;
+      acc.review += eff.review;
+      acc.learned += eff.learned;
+      acc.suspended = (acc.suspended || 0) + (eff.suspended || 0);
+      return acc;
+    },
+    { new: 0, learning: 0, review: 0, learned: 0, suspended: 0 }
+  );
+  return applyDailyNewLimit(summed, remainingNewQuota);
+};
+
 export const getDeckFractionalStats = (
   deck: Deck | null | undefined,
   ctx: FractionalQuotaContext

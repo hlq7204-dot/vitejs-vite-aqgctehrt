@@ -24,7 +24,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Noto+Sans+SC:wght@400;500;700&display=swap"
     />
 
     <script>
@@ -121,7 +121,9 @@
         margin: 0;
         padding: 0;
         background-color: var(--splash-bg, #0a0e14);
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
       }
       .app-boot-splash {
         min-height: 100vh;
@@ -164,8 +166,27 @@
     </style>
 
     <script id="tailwind-cdn" src="https://cdn.tailwindcss.com"></script>
-    <script type="module" crossorigin src="/assets/index-DMZwX1Nl.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-BnnlNk-Z.css">
+    <script>
+      // Alinha a pilha "font-sans" do Tailwind (preflight e utilitário) ao pareamento Inter + Noto Sans SC
+      try {
+        if (window.tailwind) {
+          var prevCfg = window.tailwind.config || {};
+          var prevTheme = prevCfg.theme || {};
+          var prevExtend = prevTheme.extend || {};
+          window.tailwind.config = Object.assign({}, prevCfg, {
+            theme: Object.assign({}, prevTheme, {
+              extend: Object.assign({}, prevExtend, {
+                fontFamily: Object.assign({}, prevExtend.fontFamily || {}, {
+                  sans: ['Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif']
+                })
+              })
+            })
+          });
+        }
+      } catch (e) {}
+    </script>
+    <script type="module" crossorigin src="/assets/index-_nXk9O0n.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-COsWVSda.css">
   </head>
   <body>
     <div id="root">

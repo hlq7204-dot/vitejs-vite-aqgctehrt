@@ -40,6 +40,8 @@ import {
   isCardUnlearned,
 } from '../../utils/fsrs';
 import {
+  calculateActiveMasteryPct,
+  getActiveCardsTotalFromStats,
   getCardStats,
   calculateTotalDue,
   parseTagsString,
@@ -371,11 +373,12 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
   const isUsingWeeklySchedule = Boolean(fractionalStats?.isUsingWeeklySchedule);
   const due = calculateTotalDue(stats);
   const totalDeckCardsCount = (activeDeck.cards || []).length;
+  const activeDeckCardsCount = getActiveCardsTotalFromStats(stats);
   const inReviewCount = rawStats.learning + rawStats.review;
-  const masteryPct =
-    totalDeckCardsCount > 0
-      ? Math.round((rawStats.learned / totalDeckCardsCount) * 100)
-      : 0;
+  const masteryPct = calculateActiveMasteryPct(
+    rawStats.learned,
+    activeDeckCardsCount
+  );
 
   const weeklyScheduleTooltip =
     isUsingWeeklySchedule && activeDeck.weeklyNewLimits
@@ -631,7 +634,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                 <span className="app-display text-[28px] sm:text-[32px]">
                   {rawStats.learned}
                 </span>
-                {totalDeckCardsCount > 0 && (
+                {activeDeckCardsCount > 0 && (
                   <span className="text-xs font-medium t-muted tabular-nums">
                     ({masteryPct}%)
                   </span>
@@ -690,7 +693,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
             </div>
           </div>
 
-          {totalDeckCardsCount > 0 && (
+          {activeDeckCardsCount > 0 && (
             <div className="flex items-center gap-3 text-[11.5px] t-muted">
               <div className="app-progress flex-1" style={{ height: 5 }}>
                 <div
@@ -699,7 +702,7 @@ export const DeckDetailView: React.FC<DeckDetailViewProps> = ({
                 />
               </div>
               <span className="font-medium tabular-nums shrink-0">
-                {rawStats.learned} de {totalDeckCardsCount} dominados
+                {rawStats.learned} de {activeDeckCardsCount} dominados
               </span>
             </div>
           )}

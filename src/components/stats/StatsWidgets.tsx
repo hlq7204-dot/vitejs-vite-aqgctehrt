@@ -38,8 +38,11 @@ import type {
 } from '../../types';
 import { checkCardDue, isCardBuried } from '../../utils/fsrs';
 import {
+  aggregateActiveCardStats,
+  calculateActiveMasteryPct,
   calculateTotalDue,
-  getCardStats,
+  getActiveCardsTotalFromStats,
+  getReleasedActiveCards,
   getTodayStr,
   type DeckFractionalStats,
 } from '../../utils/helpers';
@@ -430,6 +433,7 @@ interface StatsViewProps {
   folders?: Folder[];
   getDecksInFolder?: (folderId: string | null) => Deck[];
   getDeckStats?: (deck: Deck) => DeckFractionalStats;
+  remainingNewQuota?: number | null;
   startReview?: (
     deckId: string | null,
     forceAll?: boolean,
@@ -456,6 +460,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   folders = [],
   getDecksInFolder,
   getDeckStats,
+  remainingNewQuota = null,
   startReview,
   calendarMonth,
   setCalendarMonth,
@@ -611,18 +616,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
     activeDecksList.forEach((deck) => {
       const fractional = getDeckStats ? getDeckStats(deck) : null;
-      (deck.cards || []).forEach((c) => {
-        if (c.isSuspended || isCardBuried(c)) return;
-        const isNewCard = c.state === 0 || !c.reviews;
-        if (
-          isNewCard &&
-          fractional &&
-          fractional.waitingNewCount > 0 &&
-          !fractional.releasedNewIds.has(c.id)
-        ) {
-          // Cartão inédito na fila de espera não infla a carga pendente de hoje no calendário
-          return;
-        }
+      // Cartões inéditos bloqueados na fila futura são ignorados pela função compartilhada
+      getReleasedActiveCards(deck, fractional).forEach((c) => {
+        if (isCardBuried(c)) return;
         const isDueNow = checkCardDue(c);
         const isDueToday =
           !c.dueDate || isDueNow || c.dueDate <= endOfToday.getTime();
@@ -1334,12 +1330,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
     const selectedIsToday = selectedDate === todayStr;
     const selectedCount = getDailyCount(selectedDate);
     const selectedForecastCount = forecastByDateStr[selectedDate] || 0;
-    const todayDueCardsCount = activeDecksList.reduce((acc, d) => {
-      const s = getDeckStats
-        ? getDeckStats(d).effectiveStats
-        : getCardStats(d.cards);
-      return acc + s.new + s.learning + s.review;
-    }, 0);
+    const todayDueCardsCount = calculateTotalDue(masteryData.gStats);
     const selectedIsRecovered = streakRecoveries.includes(selectedDate);
     const selectedCanRecover =
       selectedIsPast && selectedCount === 0 && !selectedIsRecovered;
@@ -2289,13 +2280,16 @@ export const StatsView: React.FC<StatsViewProps> = ({
   };
 
   const masteryData = useMemo(() => {
-    const gCards = activeDecksList.flatMap((d) => d.cards || []);
-    const gStats = getCardStats(gCards);
-    const totalC = gCards.length || 1;
-    const masteryPct =
-      gCards.length > 0 ? Math.round((gStats.learned / totalC) * 100) : 0;
-    return { gCardsCount: gCards.length, gStats, totalC, masteryPct };
-  }, [activeDecksList]);
+    const gStats = aggregateActiveCardStats(
+      activeDecksList,
+      getDeckStats,
+      remainingNewQuota
+    );
+    const gCardsCount = getActiveCardsTotalFromStats(gStats);
+    const totalC = gCardsCount || 1;
+    const masteryPct = calculateActiveMasteryPct(gStats.learned, gCardsCount);
+    return { gCardsCount, gStats, totalC, masteryPct };
+  }, [activeDecksList, getDeckStats, remainingNewQuota]);
 
   const renderMastery = () => {
     const { gCardsCount, gStats, totalC, masteryPct } = masteryData;
@@ -2431,17 +2425,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
     activeDecksList.forEach((deck) => {
       const fractional = getDeckStats ? getDeckStats(deck) : null;
-      (deck.cards || []).forEach((c) => {
-        if (c.isSuspended) return;
-        const isNewCard = c.state === 0 || !c.reviews;
-        if (
-          isNewCard &&
-          fractional &&
-          fractional.waitingNewCount > 0 &&
-          !fractional.releasedNewIds.has(c.id)
-        ) {
-          return;
-        }
+      getReleasedActiveCards(deck, fractional).forEach((c) => {
         const isDueNow = checkCardDue(c);
         const isDueToday =
           !isCardBuried(c) &&
